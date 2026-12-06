@@ -52,6 +52,11 @@ const ROUTE_POLICIES: RoutePolicy[] = [
 export function AppRouteGuard({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() || '/';
   const { role, isFounder, permissions } = useAuth();
+  if (/^\/territory(?:\/.*)?$/.test(pathname)) {
+    if (role === 'TERRITORY_SUPER_ADMIN') return <>{children}</>;
+    return <RouteGuard requiredPermission={PERMISSIONS.TERRITORY_MANAGE}>{children}</RouteGuard>;
+  }
+  if (role === 'TERRITORY_SUPER_ADMIN' && /^\/field\/planner\/?$/.test(pathname)) return <>{children}</>;
   if (/^\/books\/access\/?$/.test(pathname)) return <RouteGuard allowedRoles={['CA_LEAD']}>{children}</RouteGuard>;
   if (/^\/books\/account\/?$/.test(pathname)) return <RouteGuard allowedRoles={['CA', 'CA_LEAD']}>{children}</RouteGuard>;
   if (/^\/books\/?$/.test(pathname) && (isFounder || (role === 'CA' || role === 'CA_LEAD') || permissions.some(p => p.startsWith('books.')))) return <>{children}</>;

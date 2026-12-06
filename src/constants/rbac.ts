@@ -5,6 +5,7 @@ export type Role =
   | 'SUPER_ADMIN'
   | 'SALES_MANAGER'
   | 'SALES_EXECUTIVE'
+  | 'TERRITORY_SUPER_ADMIN'
   | 'IMPLEMENTATION_MANAGER'
   | 'IMPLEMENTATION_EXECUTIVE'
   | 'SUPPORT_MANAGER'
@@ -23,6 +24,7 @@ export const ROLES: Record<string, Role> = {
   SUPER_ADMIN: 'SUPER_ADMIN',
   SALES_MANAGER: 'SALES_MANAGER',
   SALES_EXECUTIVE: 'SALES_EXECUTIVE',
+  TERRITORY_SUPER_ADMIN: 'TERRITORY_SUPER_ADMIN',
   IMPLEMENTATION_MANAGER: 'IMPLEMENTATION_MANAGER',
   IMPLEMENTATION_EXECUTIVE: 'IMPLEMENTATION_EXECUTIVE',
   SUPPORT_MANAGER: 'SUPPORT_MANAGER',
@@ -42,6 +44,7 @@ export const ROLE_LABELS: Record<Role, string> = {
   SUPER_ADMIN: 'Super Admin',
   SALES_MANAGER: 'Sales Manager',
   SALES_EXECUTIVE: 'Sales Executive',
+  TERRITORY_SUPER_ADMIN: 'Territory SuperAdmin',
   IMPLEMENTATION_MANAGER: 'Implementation Manager',
   IMPLEMENTATION_EXECUTIVE: 'Implementation Executive',
   SUPPORT_MANAGER: 'Support Manager',
@@ -61,6 +64,7 @@ export const ROLE_BADGE_COLORS: Record<Role, { bg: string; text: string; border:
   SUPER_ADMIN: { bg: 'rgba(175, 82, 222, 0.15)', text: '#AF52DE', border: 'rgba(175, 82, 222, 0.3)' },
   SALES_MANAGER: { bg: 'rgba(10, 132, 255, 0.15)', text: '#0A84FF', border: 'rgba(10, 132, 255, 0.3)' },
   SALES_EXECUTIVE: { bg: 'rgba(100, 210, 255, 0.15)', text: '#64D2FF', border: 'rgba(100, 210, 255, 0.3)' },
+  TERRITORY_SUPER_ADMIN: { bg: 'rgba(10, 132, 255, 0.15)', text: '#0A84FF', border: 'rgba(10, 132, 255, 0.3)' },
   IMPLEMENTATION_MANAGER: { bg: 'rgba(51, 95, 144, 0.15)', text: '#335F90', border: 'rgba(51, 95, 144, 0.3)' },
   IMPLEMENTATION_EXECUTIVE: { bg: 'rgba(51, 95, 144, 0.15)', text: '#335F90', border: 'rgba(51, 95, 144, 0.3)' },
   SUPPORT_MANAGER: { bg: 'rgba(255, 159, 10, 0.15)', text: '#FF9F0A', border: 'rgba(255, 159, 10, 0.3)' },
@@ -105,6 +109,7 @@ export const PERMISSIONS = {
   DEPLOYMENTS_APPROVE: 'deployments.approve',
   USERS_CREATE: 'users.create',
   USERS_MANAGE: 'users.manage',
+  TERRITORY_MANAGE: 'territory.manage',
   USERS_READ_TEAM: 'users.read.team',
   AUDIT_READ: 'audit.read',
   ANALYTICS_READ: 'analytics.read',
@@ -128,7 +133,7 @@ export function isFounderOrSuperAdmin(role: string | null | undefined): boolean 
 export function isSalesRole(role: string | null | undefined): boolean {
   if (!role) return false;
   const norm = role.trim().toUpperCase();
-  return norm === 'SALES_MANAGER' || norm === 'SALES_EXECUTIVE';
+  return norm === 'SALES_MANAGER' || norm === 'SALES_EXECUTIVE' || norm === 'TERRITORY_SUPER_ADMIN';
 }
 
 export function isImplementationRole(role: string | null | undefined): boolean {

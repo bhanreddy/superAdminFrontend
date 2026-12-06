@@ -5,6 +5,7 @@ import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, Alert } from 
 import { useRouter } from 'expo-router';
 import { Calendar, Search, X } from 'lucide-react-native';
 import { useTheme } from '../../contexts/ThemeContext';
+import { useAuth } from '../../hooks/useAuth';
 import { fieldVisitApi } from '../../services/fieldVisitService';
 import { ConsoleAmbientBackground, GlassCard, SkeletonActionList } from '../founder/founderUi';
 
@@ -30,6 +31,7 @@ const TIMES = ['09:00', '10:30', '12:00', '14:00', '16:00'];
 export default function FieldPlannerScreen() {
   const { colors } = useTheme();
   const router = useRouter();
+  const { role } = useAuth();
   const [date, setDate] = useState(localDate(1));
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<any[]>([]);
@@ -255,8 +257,8 @@ export default function FieldPlannerScreen() {
           </GlassCard>
         ))}
 
-        <Pressable accessibilityRole="button" onPress={() => router.push('/(app)/field/today' as any)} style={styles.primary}>
-          <Text style={styles.primaryText}>See today's mission</Text>
+        <Pressable accessibilityRole="button" onPress={() => router.push((role === 'TERRITORY_SUPER_ADMIN' ? '/(app)/territory' : '/(app)/field/today') as never)} style={styles.primary}>
+          <Text style={styles.primaryText}>{role === 'TERRITORY_SUPER_ADMIN' ? 'Open My Territory' : "See today's mission"}</Text>
         </Pressable>
       </ScrollView>
     </ConsoleAmbientBackground>

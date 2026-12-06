@@ -16,7 +16,10 @@
       "**/*"
     ],
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Use your location while recording a school visit or verifying a campus pin."
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -24,7 +27,9 @@
         "backgroundColor": "#0A0A0F"
       },
       "permissions": [
-        "android.permission.DETECT_SCREEN_CAPTURE"
+        "android.permission.DETECT_SCREEN_CAPTURE",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION"
       ],
       "package": "com.bhan_reddy.nexsyrussuperadmin"
     },

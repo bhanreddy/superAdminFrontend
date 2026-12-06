@@ -20,6 +20,7 @@ export default function DashboardScreen() {
         }
       />
     );
+  if (role === 'TERRITORY_SUPER_ADMIN') return <Redirect href={'/(app)/territory' as never} />;
   if (isFounderOrSuperAdmin(role)) return <ExecutiveDashboard />;
   if (role === 'SALES_MANAGER') return <SalesManagerDashboard />;
   if (role === 'SALES_EXECUTIVE') return <SalesExecutiveDashboard />;

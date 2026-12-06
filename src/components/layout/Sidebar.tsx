@@ -86,6 +86,16 @@ function getNavGroupsForRole(
   isSupport: boolean,
   can: (permission: string) => boolean
 ): NavGroup[] {
+  if (role === 'TERRITORY_SUPER_ADMIN') {
+    const items: NavItem[] = [
+      { key: 'territory', label: 'My Territory', icon: (c,s) => <School color={c} size={s} />, route: '/(app)/territory' },
+      { key: 'field-planner', label: 'Planner', icon: (c,s) => <Calendar color={c} size={s} />, route: '/(app)/field/planner' },
+    ];
+    if (can('schools.read.assigned')) items.push({
+      key: 'schools', label: 'Assigned Schools', icon: (c,s) => <School color={c} size={s} />, route: '/(app)/schools/',
+    });
+    return [{ title: 'SCHOOLIMS SALES', items }];
+  }
   if (role === 'CA' || role === 'CA_LEAD')
     return [
       {
@@ -275,6 +285,12 @@ function getNavGroupsForRole(
               <ClipboardList size={s} color={c} strokeWidth={1.8} />
             ),
             route: '/(app)/console/field-feedback',
+          },
+          {
+            key: 'territory',
+            label: 'SchoolIMS Territories',
+            icon: (c, s) => <School size={s} color={c} strokeWidth={1.8} />,
+            route: '/(app)/territory',
           },
           {
             key: 'field-board',
@@ -818,6 +834,7 @@ function organizeFounderNavigation(groups: NavGroup[]): NavGroup[] {
         'enquiries',
         'school-prospects',
         'sales-command',
+        'territory',
         'field-board',
         'field-feedback',
         'tracking-links',
@@ -891,6 +908,11 @@ export const Sidebar = React.memo(function Sidebar({
       isSupport,
       can
     );
+    if (can('territory.manage') && !groups.some((group)=>group.items.some((item)=>item.key==='territory'))) {
+      groups.unshift({ title:'SCHOOLIMS SALES', items:[
+        {key:'territory',label:'SchoolIMS Territories',icon:(c,s)=><School color={c} size={s}/>,route:'/(app)/territory'},
+      ] });
+    }
     if (role)
       groups.splice(1, 0, {
         items: [
