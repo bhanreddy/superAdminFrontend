@@ -4,7 +4,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { View, Text, ScrollView, TextInput, Pressable, StyleSheet, Linking } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
-import { BookOpen, ArrowRight, Search, MapPin, Brain, MessageSquare, ClipboardList, Check, ChevronDown, ChevronRight, Copy, ArrowUpRight, Target, ShieldCheck, Clock3, X, Users, Monitor, TrendingUp, Flag, Sparkles, GraduationCap, Quote } from 'lucide-react-native';
+import { BookOpen, ArrowRight, Search, MapPin, Brain, MessageSquare, ClipboardList, Check, ChevronDown, ChevronRight, Copy, ArrowUpRight, Target, ShieldCheck, Clock3, X, Users, Monitor, TrendingUp, Flag, GraduationCap, Quote } from 'lucide-react-native';
 import { useTheme } from '../../contexts/ThemeContext';
 import { playbookChapters } from '../../content/salesPlaybook';
 import { regionalGuides, stakeholderGuides, psychologyPrinciples, fieldObjections, researchSources, visitChecklist, meetingPriorities, meetingStages, buildVisitPlan, SchoolRegion } from '../../content/salesFieldGuide';
@@ -24,7 +24,7 @@ const journey = [
   { title: 'Agree', caption: 'Owner + action + date', chapter: 'close', icon: Flag, color: brandColors.rose, background: brandColors.roseSoft },
 ];
 
-export default function SalesPlaybookScreen() {
+export default function SalesPlaybookScreen({ onOpenMeetings }: { onOpenMeetings?: () => void }) {
   const { isDark, colors } = useTheme();
   const router = useRouter();
   const { chapter } = useLocalSearchParams<{ chapter?: string | string[] }>();
@@ -146,6 +146,11 @@ export default function SalesPlaybookScreen() {
     <ScrollView ref={scrollRef} style={{ backgroundColor: pageBackground }} contentContainerStyle={[ui.playbookPage, { padding: compact ? 16 : 28 }]}
       onLayout={(event) => { const next = event.nativeEvent.layout.width; if (next > 0) setWidth(next); }}>
       <View style={ui.workspace}>
+        {onOpenMeetings && <Pressable accessibilityRole="button" onPress={onOpenMeetings}
+          style={[ui.trainingLink, { alignSelf: 'flex-start', backgroundColor: card.backgroundColor, borderColor: border }]}>
+          <Monitor size={17} color={accent} /><Text style={[ui.smallBold, ink]}>Meeting playbook</Text>
+          <ArrowRight size={16} color={accent} />
+        </Pressable>}
         <View style={ui.headingRow}>
           <View style={ui.brandRow}>
             <View style={[ui.brandIcon, { backgroundColor: tint }]}><BookOpen size={22} color={accent} /></View>
@@ -161,7 +166,7 @@ export default function SalesPlaybookScreen() {
           <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[ui.heroOrbitInner, { borderColor: isDark ? '#3C3456' : '#DDD5F4' }]} />
           <View style={ui.heroRow}>
             <View style={ui.heroCopy}>
-              <View style={[ui.heroBadge, { backgroundColor: isDark ? brandColors.redNight : '#FFFFFFAA' }]}><Sparkles size={13} color={accent} /><Text style={[ui.heroBadgeText, { color: accent }]}>THE REGIONAL FIELD EDITION</Text></View>
+              <View style={[ui.heroBadge, { backgroundColor: isDark ? brandColors.redNight : '#FFFFFFAA' }]}><Text style={[ui.heroBadgeText, { color: accent }]}>THE REGIONAL FIELD EDITION</Text></View>
               <Text accessibilityRole="header" style={[ui.heroTitle, ink, { fontSize: compact ? 30 : wide ? 44 : 37, lineHeight: compact ? 37 : wide ? 53 : 46 }]}>Better conversations.{'\n'}<Text style={{ color: accent }}>Stronger school{wide ? ' ' : '\n'}partnerships.</Text></Text>
               <Text style={[ui.heroSubtitle, { color: isDark ? experienceColors.dark.muted : brandColors.muted }]}>A little preparation. A deeper understanding. Your field guide to meaningful school partnerships in Telangana & Karnataka.</Text>
               <Pressable accessibilityRole="button" accessibilityLabel="Prepare my next visit" onPress={() => switchTab('Visit planner')} style={({ pressed }) => [ui.heroButton, { opacity: pressed ? 0.85 : 1, transform: [{ translateY: pressed ? 1 : 0 }] }]}>
