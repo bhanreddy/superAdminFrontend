@@ -1,7 +1,17 @@
 import { brandColors, liquidGlossColors, salesColors } from '../../constants/experienceColors';
 
-const controls = ':where(button, a[href], label:has(input[type="checkbox"], input[type="radio"]), input:not([type="hidden"]), textarea, select, [contenteditable="true"], [role="button"], [role="tab"], [role="link"], [role="checkbox"], [role="radio"], [role="menuitem"], [role="option"], [role="switch"], [role="treeitem"], [tabindex="0"]:not([role="dialog"], [role="grid"]))';
-const targets = `:where(:is(${controls}, tbody tr, [data-liquid-row], [data-liquid-surface]):not([data-liquid-backdrop], .workspace-id-grip))`;
+const editable = `:is(
+  input:not([type="hidden"], [type="checkbox"], [type="radio"], [type="button"], [type="submit"],
+    [type="reset"], [type="image"], [type="range"], [type="color"], [type="file"]),
+  textarea, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="searchbox"]
+)`;
+const controls = `:where(
+  button, a[href], label:has(input[type="checkbox"], input[type="radio"]), input:not([type="hidden"]),
+  select, ${editable}, [data-field-frame], [role="button"], [role="tab"], [role="link"], [role="checkbox"],
+  [role="radio"], [role="menuitem"], [role="option"], [role="switch"], [role="treeitem"],
+  [tabindex="0"]:not([role="dialog"], [role="grid"])
+)`;
+const targets = `:where(:is(${controls}, tbody tr, [data-liquid-row], [data-liquid-surface]):not(${editable}, [data-liquid-backdrop], .workspace-id-grip))`;
 const scope = ':where([data-liquid-gloss])';
 const enabled = ':not(:disabled, [aria-disabled="true"], [readonly])';
 
@@ -34,6 +44,7 @@ export function syncLiquidGloss(isDark: boolean) {
       background-blend-mode: var(--liquid-blend);
       transition: background-size 460ms cubic-bezier(.22,1,.36,1), border-color 190ms ease, box-shadow 190ms ease !important;
     }
+    ${scope} [data-field-frame] { background-clip: padding-box; }
     ${scope} :is([data-liquid-surface], [data-liquid-fill]) {
       background-image: linear-gradient(var(--liquid-color), var(--liquid-color)),
         linear-gradient(158deg, var(--liquid-shine), transparent 48%);
@@ -56,12 +67,14 @@ export function syncLiquidGloss(isDark: boolean) {
     .workspace-profile :is(.workspace-profile-trigger, .workspace-id-close) { --liquid-color: var(--id-inset); }
     .workspace-profile .workspace-id-grip:focus-visible { outline-offset: 4px; }
     @media (hover: hover) and (pointer: fine) {
-      ${scope} ${targets}${enabled}:hover { --liquid-width: 100%; }
+      ${scope} ${targets}${enabled}:not([data-field-frame]):hover,
+      ${scope} [data-field-frame]:hover:has(> ${editable}${enabled}) { --liquid-width: 100%; }
       ${scope} :is(tbody tr, [data-liquid-row], [data-liquid-surface]):not([role="button"]):has(${controls}:hover) {
         --liquid-width: 0%;
       }
     }
     ${scope} ${targets}${enabled}:focus-visible { --liquid-width: 100%; }
+    ${scope} [data-field-frame]:has(> ${editable}${enabled}:focus-visible) { --liquid-width: 100%; }
     @media (prefers-reduced-motion: reduce) {
       ${scope} ${targets} { transition: none !important; }
     }

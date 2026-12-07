@@ -57,6 +57,13 @@ const allowedPaths = new Set([
   "/console/collections",
   "/console/sprint",
 ]);
+function canOpenNotification(item: NotificationItem) {
+  if (!item.action_path) return false;
+  if (allowedPaths.has(item.action_path)) return true;
+  if (item.kind !== "school_visit.reminder") return false;
+  const id = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
+  return new RegExp(`^(?:/field/visit/${id}|/territory/school/${id}\\?panel=visit)$`, "i").test(item.action_path);
+}
 const Row = memo(function Row({
   item,
   label,
@@ -131,7 +138,7 @@ const Row = memo(function Row({
         })}
       </Text>
       <View style={styles.rowActions}>
-        {item.action_path && allowedPaths.has(item.action_path) && (
+        {canOpenNotification(item) && (
           <Button
             title="Open workspace"
             variant="secondary"
@@ -399,7 +406,7 @@ export default function NotificationCenterScreen() {
   );
   const open = useCallback(
     (item: NotificationItem) => {
-      if (!item.action_path || !allowedPaths.has(item.action_path)) return;
+      if (!canOpenNotification(item)) return;
       if (!item.read_at) void act(item, "read");
       router.push(`/(app)${item.action_path}` as any);
     },

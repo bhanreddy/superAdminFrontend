@@ -5,7 +5,6 @@ import {
   View,
   Text,
   StyleSheet,
-  Pressable,
   Platform,
   useWindowDimensions,
 } from 'react-native';
@@ -55,6 +54,7 @@ export const TopBar = React.memo(function TopBar({
   const { width } = useWindowDimensions();
   const { data: notifications, error: notificationError } = useNotifications();
   const compact = width < 600;
+  const connectInDrawer = showMenu && Boolean(role) && width < 380;
   const name = currentAdmin?.full_name || founder?.full_name || 'Team member';
   const module = workspaceModules[workspaceModule];
   const iconStyle = ({ pressed }: any) => [
@@ -67,6 +67,7 @@ export const TopBar = React.memo(function TopBar({
       {...liquidChromeProps}
       style={[
         styles.topbar,
+        compact && styles.topbarCompact,
         {
           backgroundColor: colors.topbarBg,
           borderBottomColor: colors.topbarBorder,
@@ -131,16 +132,16 @@ export const TopBar = React.memo(function TopBar({
             </MotionPressable>
           )}
       </View>
-      <View style={styles.right}>
+      <View style={[styles.right, compact && styles.rightCompact]}>
         <FingerprintSecurityControl />
-        <MotionPressable
+        {!connectInDrawer && <MotionPressable
           accessibilityRole="button"
           accessibilityLabel="Open NexSyrus Connect"
           onPress={() => router.push('/(app)/connect' as any)}
           style={iconStyle}
         >
           <MessageCircle size={19} color={colors.primary} />
-        </MotionPressable>
+        </MotionPressable>}
         <MotionPressable
           accessibilityRole="button"
           accessibilityLabel={
@@ -203,6 +204,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     gap: 8,
   },
+  topbarCompact: { minHeight: 60, paddingVertical: 5 },
   left: {
     flex: 1,
     minWidth: 0,
@@ -232,6 +234,7 @@ const styles = StyleSheet.create({
   },
   moduleLabel: { fontSize: 14, fontWeight: '700', marginBottom: 2 },
   right: { flexDirection: 'row', alignItems: 'center', gap: 3, flexShrink: 0 },
+  rightCompact: { gap: 0 },
   iconButton: {
     width: 44,
     height: 44,

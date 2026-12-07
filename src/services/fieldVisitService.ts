@@ -34,16 +34,20 @@ async function writeQueue(items: QueueItem[]) {
   await AsyncStorage.setItem(QUEUE_KEY, JSON.stringify(items));
 }
 
+let queueWrite = Promise.resolve();
+function updateQueue(update: (items: QueueItem[]) => QueueItem[]) {
+  const result = queueWrite.then(async () => writeQueue(update(await readQueue())));
+  queueWrite = result.catch(() => {});
+  return result;
+}
+
 export async function enqueueOp(kind: QueueItem['kind'], payload: any): Promise<QueueItem> {
-  const items = await readQueue();
+  const client_key = payload.client_key || newClientKey();
   const item: QueueItem = {
-    client_key: payload.client_key || newClientKey(),
-    kind, payload: { ...payload, client_key: payload.client_key || undefined },
+    client_key, kind, payload: { ...payload, client_key },
     event_time: new Date().toISOString(), status: 'pending', attempts: 0,
   };
-  item.payload.client_key = item.client_key;
-  items.push(item);
-  await writeQueue(items);
+  await updateQueue((items) => [...items.filter((entry) => entry.client_key !== client_key || entry.kind !== kind), item]);
   return item;
 }
 
@@ -58,35 +62,45 @@ async function postKind(item: QueueItem) {
   return (await crmClient.patch(`/api/super-admin/field/visits/${visit_id}`, rest)).data;
 }
 
-/** Sync exactly once (server dedupes on client_key). Returns remaining pending count. */
-export async function syncQueue(): Promise<{ synced: number; failed: number; pending: number }> {
-  const items = await readQueue();
-  let synced = 0; let failed = 0;
-  for (const item of items) {
-    if (item.status === 'synced') continue;
-    item.status = 'syncing';
-    await writeQueue(items);
-    try {
-      await postKind(item);
-      item.status = 'synced';
-      synced += 1;
-    } catch (e: any) {
-      item.attempts += 1;
-      item.status = 'failed';
-      item.error = e?.response?.data?.error || e?.message || 'Sync failed';
-      failed += 1;
+type SyncResult = { synced: number; failed: number; pending: number };
+let activeSync: Promise<SyncResult> | undefined;
+
+/** Keep the current queue intact when another visit is saved during a replay. */
+export function syncQueue(): Promise<SyncResult> {
+  if (activeSync) return activeSync;
+  activeSync = (async () => {
+    const items = await readQueue();
+    let synced = 0;
+    let failed = 0;
+    for (const item of items) {
+      if (item.status === 'synced') continue;
+      const match = (entry: QueueItem) => entry.client_key === item.client_key &&
+        entry.kind === item.kind && entry.event_time === item.event_time;
+      try {
+        await postKind(item);
+        await updateQueue((current) => current.filter((entry) => !match(entry)));
+        synced += 1;
+      } catch (cause: any) {
+        await updateQueue((current) => current.map((entry) => match(entry) ? {
+          ...entry, status: 'failed', attempts: entry.attempts + 1, error: cause?.response?.data?.error || cause?.message,
+        } : entry));
+        failed += 1;
+      }
     }
-    await writeQueue(items);
-  }
-  // prune synced older than one entry batch to keep storage small (keep last 50)
-  const pruned = (await readQueue()).filter((i) => i.status !== 'synced').concat(
-    (await readQueue()).filter((i) => i.status === 'synced').slice(-20),
-  );
-  await writeQueue(pruned);
-  return { synced, failed, pending: pruned.filter((i) => i.status === 'pending' || i.status === 'failed').length };
+    const pending = (await readQueue()).filter((item) => item.status !== 'synced').length;
+    return { synced, failed, pending };
+  })().finally(() => { activeSync = undefined; });
+  return activeSync;
 }
 
 export async function getQueue() { return readQueue(); }
+
+export class FieldVisitQueuedError extends Error {}
+
+function isRetryable(error: unknown) {
+  const status = (error as { response?: { status?: number } })?.response?.status;
+  return !status || status === 429 || status >= 500;
+}
 
 export const fieldVisitApi = {
   async startDay(payload: any) {
@@ -105,15 +119,27 @@ export const fieldVisitApi = {
   },
   async checkIn(payload: any) {
     try { return (await crmClient.post('/api/super-admin/field/visits/check-in', payload)).data; }
-    catch (e) { await enqueueOp('CHECK_IN', payload); throw e; }
+    catch (e) {
+      if (!isRetryable(e) || payload.unplanned) throw e;
+      await enqueueOp('CHECK_IN', payload);
+      throw new FieldVisitQueuedError('Check-in saved on this device for retry.');
+    }
   },
   async updateVisit(visit_id: string, payload: any) {
     try { return (await crmClient.patch(`/api/super-admin/field/visits/${visit_id}`, payload)).data; }
     catch (e) { await enqueueOp('UPDATE', { visit_id, ...payload }); throw e; }
   },
   async completeVisit(visit_id: string, payload: any) {
-    try { return (await crmClient.post(`/api/super-admin/field/visits/${visit_id}/complete`, payload)).data; }
-    catch (e) { await enqueueOp('COMPLETE', { visit_id, ...payload }); throw e; }
+    let response;
+    try { response = (await crmClient.post(`/api/super-admin/field/visits/${visit_id}/complete`, payload)).data; }
+    catch (cause) {
+      if (!isRetryable(cause)) throw cause;
+      await enqueueOp('COMPLETE', { visit_id, ...payload });
+      throw new FieldVisitQueuedError('Visit saved on this device. The next visit will be scheduled after sync.');
+    }
+    await updateQueue((items) => items.filter((item) => item.client_key !== payload.client_key || item.kind !== 'COMPLETE'))
+      .catch(() => {});
+    return response;
   },
   async skipVisit(visit_id: string, reason: string) {
     return (await crmClient.post(`/api/super-admin/field/visits/${visit_id}/skip`, { reason })).data;
@@ -134,13 +160,15 @@ export const fieldVisitApi = {
   async team() { return (await crmClient.get('/api/super-admin/field/team')).data; },
 };
 
-export async function saveDraft(visitId: string, stage: string, data: any) {
-  try {
+let draftWrite = Promise.resolve();
+export function saveDraft(visitId: string, stage: string, data: any) {
+  draftWrite = draftWrite.then(async () => {
     const raw = await AsyncStorage.getItem(DRAFT_KEY);
     const all = raw ? JSON.parse(raw) : {};
     all[`${visitId}:${stage}`] = { data, saved_at: new Date().toISOString() };
     await AsyncStorage.setItem(DRAFT_KEY, JSON.stringify(all));
-  } catch { /* storage best-effort */ }
+  }).catch(() => {});
+  return draftWrite;
 }
 
 export async function loadDraft(visitId: string, stage: string) {

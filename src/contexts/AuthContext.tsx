@@ -7,8 +7,10 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { isAxiosError } from 'axios';
 import { authService } from '../services/authService';
-import { getStoredAccessToken, clearTokens } from '../services/apiService';
+import type { ProfileResult } from '../services/authService';
+import { clearTokens, getStoredAccessToken, getStoredRefreshToken, getTokenScope } from '../api/tokens';
 import { setAuthInvalidationHandler } from '../api/superAdminClient';
 import { AuthState } from '../types/auth';
 import {
@@ -56,6 +58,7 @@ const loggedOutState: AuthState = {
 };
 
 export type AuthContextValue = AuthState & {
+  sessionRestoreFailed: boolean;
   signOut: () => Promise<void>;
   refreshSessionProfile: () => Promise<void>;
   can: (permission: string) => boolean;
@@ -69,98 +72,109 @@ export type AuthContextValue = AuthState & {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+function buildAuthState(profile: ProfileResult, accessToken: string): AuthState | null {
+  if (!profile?.user) return null;
+  const rawUser = profile.user;
+  const status = rawUser.status || 'ACTIVE';
+  if (status !== 'ACTIVE') {
+    return null;
+  }
+
+  const role = (profile.role || rawUser.role || null) as Role | null;
+  if (!role) return null;
+  const employeeId = rawUser.employeeId || rawUser.employee_id || null;
+  const permissions = Array.isArray(profile.permissions) ? profile.permissions : [];
+  const assignedSchools = Array.isArray(profile.assignedSchools) ? profile.assignedSchools : [];
+  const isFounder = isFounderOrSuperAdmin(role);
+
+  return {
+    user: {
+      id: rawUser.id,
+      email: rawUser.email,
+      user_metadata: { full_name: rawUser.fullName || rawUser.full_name },
+    },
+    session: {
+      access_token: accessToken,
+      user: rawUser,
+    },
+    loading: false,
+    mustChangePassword: Boolean(rawUser.mustChangePassword),
+    isSuperAdmin: isFounder,
+    currentAdmin: profile.admin || {
+      id: rawUser.id,
+      email: rawUser.email,
+      full_name: rawUser.fullName || rawUser.full_name,
+      is_active: true,
+    } as any,
+    founder: profile.founder,
+    internalUser: rawUser,
+    role,
+    employeeId,
+    permissions,
+    assignedSchools,
+    status,
+  };
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const { selectedCluster } = useCluster();
+  const { selectedCluster, isClusterReady } = useCluster();
   const [state, setState] = useState<AuthState>(initialState);
   const mountedRef = useRef(true);
 
-  /**
-   * Validate an existing access token by calling the backend /auth/me
-   * endpoint. Returns null when the token is invalid / expired or user deactivated.
-   */
-  const validateAndBuildState = useCallback(
-    async (accessToken: string): Promise<AuthState | null> => {
-      try {
-        const profile = await authService.getProfile();
-        if (!profile || !profile.user) {
-          return null;
-        }
+  const [sessionRestoreFailed, setSessionRestoreFailed] = useState(false);
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | undefined>();
 
-        const rawUser = profile.user;
-        const status = rawUser.status || 'ACTIVE';
-        if (status !== 'ACTIVE') {
-          return null;
-        }
+  const restoreSession = useCallback(async function restore(): Promise<void> {
+    clearTimeout(retryTimer.current);
+    const scope = getTokenScope();
+    const isCurrent = () => mountedRef.current && scope === getTokenScope();
 
-        const role = (profile.role || rawUser.role || null) as Role | null;
-        if (!role) return null;
-        const employeeId = rawUser.employeeId || rawUser.employee_id || null;
-        const permissions = Array.isArray(profile.permissions) ? profile.permissions : [];
-        const assignedSchools = Array.isArray(profile.assignedSchools) ? profile.assignedSchools : [];
-        const isFounder = isFounderOrSuperAdmin(role);
-
-        return {
-          user: {
-            id: rawUser.id,
-            email: rawUser.email,
-            user_metadata: { full_name: rawUser.fullName || rawUser.full_name },
-          },
-          session: {
-            access_token: accessToken,
-            user: rawUser,
-          },
-          loading: false,
-          mustChangePassword: Boolean(rawUser.mustChangePassword),
-          isSuperAdmin: isFounder,
-          currentAdmin: profile.admin || {
-            id: rawUser.id,
-            email: rawUser.email,
-            full_name: rawUser.fullName || rawUser.full_name,
-            is_active: true,
-          } as any,
-          founder: profile.founder,
-          internalUser: rawUser,
-          role,
-          employeeId,
-          permissions,
-          assignedSchools,
-          status,
-        };
-      } catch {
-        return null;
+    try {
+      const storedAccess = await getStoredAccessToken(scope);
+      const storedRefresh = storedAccess ? null : await getStoredRefreshToken(scope);
+      if (!isCurrent()) return;
+      if (!storedAccess && !storedRefresh) {
+        setSessionRestoreFailed(false);
+        setState(loggedOutState);
+        return;
       }
-    },
-    [],
-  );
 
-  /** Restore session from the locally stored JWT. Called on mount. */
-  const restoreSession = useCallback(async () => {
-    const token = await getStoredAccessToken();
-    if (!token) {
-      if (mountedRef.current) setState(loggedOutState);
-      return;
+      const profile = await authService.getProfile();
+      const accessToken = await getStoredAccessToken(scope);
+      if (!isCurrent()) return;
+      const resolved = accessToken && buildAuthState(profile, accessToken);
+      if (resolved) {
+        setState(resolved);
+      } else {
+        if (!(await clearTokens(scope))) return;
+        if (mountedRef.current) setState(loggedOutState);
+      }
+      setSessionRestoreFailed(false);
+    } catch (error) {
+      if (!isCurrent()) return;
+      const status = isAxiosError(error) ? error.response?.status : undefined;
+      if (status === 401 || status === 403) {
+        const cleared = await clearTokens(scope);
+        if (cleared && mountedRef.current) {
+          setSessionRestoreFailed(false);
+          setState(loggedOutState);
+        }
+        return;
+      }
+
+      setSessionRestoreFailed(true);
+      retryTimer.current = setTimeout(() => {
+        if (isCurrent()) void restore();
+      }, 5000);
     }
-
-    const resolved = await validateAndBuildState(token);
-    if (!mountedRef.current) return;
-
-    if (resolved) {
-      setState(resolved);
-    } else {
-      await clearTokens();
-      setState(loggedOutState);
-    }
-  }, [validateAndBuildState]);
-
-  /** Refresh after a login or external change. */
-  const refreshSessionProfile = useCallback(async () => {
-    await restoreSession();
-  }, [restoreSession]);
+  }, []);
 
   const signOut = useCallback(async () => {
+    clearTimeout(retryTimer.current);
     setAnalyticsActor(null);
     clearSalesCommandCache();
     await authService.signOut();
+    setSessionRestoreFailed(false);
     setState(loggedOutState);
   }, []);
 
@@ -169,33 +183,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!state.user) clearSalesCommandCache();
   }, [state.user?.id]);
 
-  // On mount + on cluster change – restore session
-  useEffect(() => {
-    mountedRef.current = true;
-    restoreSession();
-    return () => {
-      mountedRef.current = false;
-    };
-  }, [restoreSession, selectedCluster?.cluster_id]);
-
   useEffect(() => {
     setAuthInvalidationHandler(() => {
-      if (mountedRef.current) setState(loggedOutState);
+      if (!mountedRef.current) return;
+      clearTimeout(retryTimer.current);
+      setSessionRestoreFailed(false);
+      setState(loggedOutState);
     });
     return () => setAuthInvalidationHandler(null);
   }, []);
 
+  // Wait for ClusterProvider to restore the token namespace before reading storage.
+  useEffect(() => {
+    if (!isClusterReady) return;
+    mountedRef.current = true;
+    setState(initialState);
+    setSessionRestoreFailed(false);
+    void restoreSession();
+    return () => {
+      mountedRef.current = false;
+      clearTimeout(retryTimer.current);
+    };
+  }, [restoreSession, isClusterReady, selectedCluster?.cluster_id]);
+
   // Refresh the CA menu after owner grants change; the API enforces grants on every request.
   useEffect(() => {
-    if ((state.role !== 'CA' && state.role !== 'CA_LEAD')) return;
-    const timer = setInterval(async () => {
-      const token = await getStoredAccessToken();
-      if (!token) return;
-      const resolved = await validateAndBuildState(token);
-      if (resolved && mountedRef.current) setState(resolved);
-    }, 30000);
+    if (state.role !== 'CA' && state.role !== 'CA_LEAD') return;
+    const timer = setInterval(() => void restoreSession(), 30000);
     return () => clearInterval(timer);
-  }, [state.role, validateAndBuildState]);
+  }, [state.role, restoreSession]);
 
   // Centralized permission check helper: can("students.import")
   const can = useCallback(
@@ -231,8 +247,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<AuthContextValue>(
     () => ({
       ...state,
+      sessionRestoreFailed,
       signOut,
-      refreshSessionProfile,
+      refreshSessionProfile: restoreSession,
       can,
       canAccessSchool,
       isFounder,
@@ -243,8 +260,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }),
     [
       state,
+      sessionRestoreFailed,
       signOut,
-      refreshSessionProfile,
+      restoreSession,
       can,
       canAccessSchool,
       isFounder,

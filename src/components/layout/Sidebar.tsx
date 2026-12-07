@@ -1,4 +1,4 @@
-import { liquidChromeProps } from '../ui/liquidMaterial';
+import { fieldFrameProps, liquidChromeProps } from '../ui/liquidMaterial';
 import { MotionPressable } from '../ui/MotionPressable';
 import React, { useState, useCallback, useMemo, useEffect } from 'react';
 import {
@@ -1043,6 +1043,7 @@ export const Sidebar = React.memo(function Sidebar({
       </View>
       {!collapsed && (
         <View
+          {...fieldFrameProps}
           style={[
             styles.search,
             {

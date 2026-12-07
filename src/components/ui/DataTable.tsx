@@ -1,4 +1,4 @@
-import { liquidRowProps, liquidSurfaceProps } from './liquidMaterial';
+import { fieldFrameProps, liquidRowProps, liquidSurfaceProps } from './liquidMaterial';
 import { MotionPressable } from './MotionPressable';
 import { borderRadius } from '../../constants/theme';
 import React, { useState, useMemo } from 'react';
@@ -212,6 +212,7 @@ export function DataTable<T extends Record<string, any>>({
         <View style={[s.toolbar, isPhone && s.toolbarPhone]}>
           {searchable && (
             <View
+              {...fieldFrameProps}
               style={
                 [
                   s.searchBox,

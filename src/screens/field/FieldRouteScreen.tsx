@@ -9,9 +9,7 @@ import {
   Pressable,
   RefreshControl,
   Linking,
-  Alert,
   Platform,
-  ActivityIndicator,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import {
@@ -27,50 +25,9 @@ import {
   Building2,
 } from 'lucide-react-native';
 import { useTheme } from '../../contexts/ThemeContext';
-import { fieldVisitApi, newClientKey } from '../../services/fieldVisitService';
+import { fieldVisitApi } from '../../services/fieldVisitService';
 import { GlassCard, SkeletonActionList } from '../founder/founderUi';
 import { SalesHero, useSalesLayout } from '../sales/salesUi';
-
-async function getQuickLocation(
-  timeoutMs = 3000,
-): Promise<{ lat: number; lng: number; accuracy: number | null } | null> {
-  if (typeof navigator === 'undefined' || !(navigator as any)?.geolocation) return null;
-  return new Promise((resolve) => {
-    let resolved = false;
-    const timer = setTimeout(() => {
-      if (!resolved) {
-        resolved = true;
-        resolve(null);
-      }
-    }, timeoutMs);
-
-    try {
-      (navigator as any).geolocation.getCurrentPosition(
-        (pos: any) => {
-          if (!resolved) {
-            resolved = true;
-            clearTimeout(timer);
-            resolve({
-              lat: pos.coords?.latitude,
-              lng: pos.coords?.longitude,
-              accuracy: pos.coords?.accuracy ?? null,
-            });
-          }
-        },
-        () => {
-          if (!resolved) {
-            resolved = true;
-            clearTimeout(timer);
-            resolve(null);
-          }
-        },
-        { enableHighAccuracy: false, timeout: timeoutMs, maximumAge: 60000 },
-      );
-    } catch {
-      resolve(null);
-    }
-  });
-}
 
 export default function FieldRouteScreen() {
   const { colors, isDark } = useTheme();
@@ -79,7 +36,6 @@ export default function FieldRouteScreen() {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [checking, setChecking] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -96,55 +52,6 @@ export default function FieldRouteScreen() {
   useEffect(() => {
     load();
   }, [load]);
-
-  const checkIn = async (visit: any) => {
-    setChecking(visit.id);
-    try {
-      const gps = await getQuickLocation(3000);
-      const payload: any = {
-        client_key: newClientKey('ci'),
-        visit_id: visit.status === 'PLANNED' ? visit.id : undefined,
-        school_account_id: visit.school_account_id,
-        lead_id: visit.lead_id,
-        checkin_lat: gps?.lat,
-        checkin_lng: gps?.lng,
-        gps_accuracy: gps?.accuracy,
-        planned: true,
-      };
-      await fieldVisitApi.checkIn(payload);
-      await load();
-      router.push(`/(app)/field/visit/${visit.id}` as any);
-    } catch (e: any) {
-      const msg = e?.response?.data?.error || e?.message;
-      if (e?.response?.data?.code === 'REMOTE_REASON_REQUIRED') {
-        // Retry with meeting reason
-        try {
-          const gps = await getQuickLocation(2000);
-          await fieldVisitApi.checkIn({
-            client_key: newClientKey('ci'),
-            visit_id: visit.status === 'PLANNED' ? visit.id : undefined,
-            school_account_id: visit.school_account_id,
-            lead_id: visit.lead_id,
-            checkin_lat: gps?.lat,
-            checkin_lng: gps?.lng,
-            gps_accuracy: gps?.accuracy,
-            planned: true,
-            remote_reason: 'Meeting executive off-campus',
-          });
-          await load();
-          router.push(`/(app)/field/visit/${visit.id}` as any);
-          return;
-        } catch {
-          router.push(`/(app)/field/visit/${visit.id}` as any);
-        }
-      } else {
-        Alert.alert('Check-in status', msg || 'Offline — saved on device, will sync automatically.');
-        router.push(`/(app)/field/visit/${visit.id}` as any);
-      }
-    } finally {
-      setChecking(null);
-    }
-  };
 
   const visits = data?.visits || [];
   const distanceKm = data?.totals?.distance_km ?? data?.day?.total_distance_km ?? 0;
@@ -244,17 +151,12 @@ export default function FieldRouteScreen() {
                     </Pressable>
                   ) : (
                     <Pressable accessibilityRole="button"
-                      onPress={() => checkIn(v)}
-                      disabled={Boolean(checking)}
+                      onPress={() => router.push(`/(app)/field/visit/${v.id}` as any)}
                       style={styles.checkBtn}
                     >
-                      {checking === v.id ? (
-                        <ActivityIndicator size="small" color="#fff" />
-                      ) : (
-                        <MapPin size={15} color="#fff" />
-                      )}
+                      <MapPin size={15} color="#fff" />
                       <Text style={styles.checkText}>
-                        {checking === v.id ? 'Locating…' : 'Check In'}
+                        Open visit
                       </Text>
                     </Pressable>
                   )}

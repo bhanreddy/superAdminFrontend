@@ -4,8 +4,19 @@ const path = require('node:path');
 const React = require('react');
 const { Slot } = require('@radix-ui/react-slot');
 const { StyleSheet } = require('react-native-web');
-const { create, act } = require('react-test-renderer');
+const { create: render, act } = require('react-test-renderer');
 const { frontend, textOf } = require('./helpers.cjs');
+
+const screens = new Set();
+function create(element) {
+  const screen = render(element);
+  screens.add(screen);
+  return screen;
+}
+test.afterEach(() => {
+  act(() => screens.forEach((screen) => screen.unmount()));
+  screens.clear();
+});
 
 // Mock dependencies for testing LoginScreen in Node environment
 function createAuthLoader(options = {}) {
@@ -30,7 +41,7 @@ function createAuthLoader(options = {}) {
     ActivityIndicator: 'ActivityIndicator',
     Modal: ({ visible, children }) => (visible ? React.createElement('Modal', null, children) : null),
     KeyboardAvoidingView: ({ children }) => React.createElement('KeyboardAvoidingView', null, children),
-    Image: ({ source, ...props }) => React.createElement('Image', { ...props }),
+    Image: 'Image',
     Platform: { OS: 'web', select: (obj) => obj.web || obj.default },
     StyleSheet: { create: (s) => s, flatten: StyleSheet.flatten, absoluteFill: {} },
     useWindowDimensions: () => ({ width: windowWidth, height: windowHeight }),
@@ -137,6 +148,9 @@ function createAuthLoader(options = {}) {
     'lucide-react-native': lucideMocks,
     'expo-router': expoRouter,
     [path.join(frontend, 'assets/logo.png')]: 'mock-logo.png',
+    [path.join(frontend, 'assets/sign-in/campus.jpg')]: 'campus.jpg',
+    [path.join(frontend, 'assets/sign-in/finance.jpg')]: 'finance.jpg',
+    [path.join(frontend, 'assets/sign-in/staff.jpg')]: 'staff.jpg',
     [path.join(frontend, 'src/contexts/ThemeContext.tsx')]: themeContext,
     [path.join(frontend, 'src/contexts/ClusterContext.tsx')]: clusterContext,
     [path.join(frontend, 'src/contexts/AuthContext.tsx')]: authContext,
@@ -188,6 +202,31 @@ test('Mobile layout renders compact command header without horizontal overflow',
   assert.ok(content.includes('Sign in to Command Centre'), 'renders action button');
   // Left panel statement omitted on mobile
   assert.ok(!content.includes('A clearer view.'), 'omits heavy desktop copy on mobile');
+});
+
+test('Sign-in photos advance in order, loop, and pause on request', async (context) => {
+  context.mock.timers.enable({ apis: ['setInterval'] });
+  const { LoginScreen } = createAuthLoader();
+  let screen;
+  await act(async () => { screen = create(React.createElement(LoginScreen)); });
+  const currentPhoto = () => screen.root.findAllByType('Image')
+    .find(({ props }) => props.style?.[1]?.opacity === 1)?.props.source;
+  const advance = () => act(() => context.mock.timers.tick(5000));
+  assert.equal(currentPhoto(), 'campus.jpg');
+  advance();
+  assert.equal(currentPhoto(), 'finance.jpg');
+  advance();
+  assert.equal(currentPhoto(), 'staff.jpg');
+  const pause = screen.root.findAllByType('Pressable')
+    .find(({ props }) => props.accessibilityLabel === 'Pause photo slideshow');
+  act(() => pause.props.onPress());
+  advance();
+  assert.equal(currentPhoto(), 'staff.jpg');
+  const play = screen.root.findAllByType('Pressable')
+    .find(({ props }) => props.accessibilityLabel === 'Play photo slideshow');
+  act(() => play.props.onPress());
+  advance();
+  assert.equal(currentPhoto(), 'campus.jpg');
 });
 
 test('CA Mode renders Chartered Accountant branding and Books workspace access notice', async () => {

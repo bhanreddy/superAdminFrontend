@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 
 export const liquidSurfaceProps = Platform.OS === 'web' ? { dataSet: { liquidSurface: 'true' } } : {};
+export const fieldFrameProps = Platform.OS === 'web' ? { dataSet: { fieldFrame: 'true' } } : {};
 export const liquidChromeProps = Platform.OS === 'web' ? { dataSet: { liquidChrome: 'true' } } : {};
 export const liquidAccentChromeProps = Platform.OS === 'web' ? { dataSet: { liquidChrome: 'accent' } } : {};
 export const liquidRowProps = Platform.OS === 'web' ? { dataSet: { liquidRow: 'true' } } : {};

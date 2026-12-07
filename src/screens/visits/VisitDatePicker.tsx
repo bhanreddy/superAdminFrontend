@@ -1,0 +1,85 @@
+import React, { useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Button } from '../../components/ui/Button';
+import { formatDay, indiaDate } from '../territory/territoryUi';
+import { useSalesLayout } from '../sales/salesUi';
+
+export function visitDateOffset(days: number, start = indiaDate()) {
+  const date = new Date(`${start}T12:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+export function VisitDatePicker({ label, value, onChange, earliest, latest, allowClear = true }: {
+  label: string;
+  value?: string;
+  onChange: (value: string) => void;
+  earliest: string;
+  latest: string;
+  allowClear?: boolean;
+}) {
+  const { palette } = useSalesLayout();
+  const [open, setOpen] = useState(false);
+  const initial = value && value >= earliest && value <= latest ? value : earliest;
+  const [month, setMonth] = useState(initial.slice(0, 7));
+  const calendarMonth = month >= earliest.slice(0, 7) && month <= latest.slice(0, 7) ? month : initial.slice(0, 7);
+  const first = new Date(`${calendarMonth}-01T12:00:00Z`);
+  const year = first.getUTCFullYear();
+  const index = first.getUTCMonth();
+  const offset = (first.getUTCDay() + 6) % 7;
+  const days = new Date(Date.UTC(year, index + 1, 0)).getUTCDate();
+  const shiftMonth = (delta: number) => setMonth(new Date(Date.UTC(year, index + delta, 1)).toISOString().slice(0, 7));
+
+  return (
+    <View style={styles.container}>
+      <View style={styles.controls}>
+        <Button title={value ? `${label} · ${formatDay(value)}` : label} variant="outline" size="sm"
+          onPress={() => { if (!open) setMonth(initial.slice(0, 7)); setOpen(!open); }} />
+        {!!value && allowClear && <Button title="Clear" variant="ghost" size="sm" accessibilityLabel={`Clear ${label.replace(/^Choose /, '').toLowerCase()}`}
+          onPress={() => { onChange(''); setOpen(false); }} />}
+      </View>
+      {open && (
+        <View style={[styles.calendar, { borderColor: palette.line, backgroundColor: palette.surface }]}>
+          <View style={styles.month}>
+            <Button title="‹" accessibilityLabel="Previous month" variant="ghost" size="sm"
+              disabled={calendarMonth <= earliest.slice(0, 7)} onPress={() => shiftMonth(-1)} />
+            <Text accessibilityLiveRegion="polite" style={{ color: palette.ink, fontWeight: '700' }}>
+              {new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(first)}
+            </Text>
+            <Button title="›" accessibilityLabel="Next month" variant="ghost" size="sm"
+              disabled={calendarMonth >= latest.slice(0, 7)} onPress={() => shiftMonth(1)} />
+          </View>
+          <View style={styles.grid}>
+            {['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map((day) => (
+              <Text key={day} style={[styles.cell, styles.weekday, { color: palette.muted }]}>{day}</Text>
+            ))}
+            {Array.from({ length: offset + days }, (_, position) => {
+              const day = position - offset + 1;
+              if (day < 1) return <View key={position} style={styles.cell} />;
+              const date = `${calendarMonth}-${String(day).padStart(2, '0')}`;
+              const selected = date === value;
+              const disabled = date < earliest || date > latest;
+              return <Pressable key={position} accessibilityRole="button" accessibilityLabel={formatDay(date)}
+                accessibilityState={{ selected, disabled }} disabled={disabled}
+                onPress={() => { onChange(date); setOpen(false); }}
+                style={[styles.cell, styles.day, { backgroundColor: selected ? palette.inset : palette.surface, opacity: disabled ? 0.4 : 1 }]}>
+                <Text style={{ color: selected ? palette.action : palette.ink, fontWeight: selected ? '800' : '500' }}>{day}</Text>
+              </Pressable>;
+            })}
+          </View>
+        </View>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { gap: 8 },
+  controls: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  calendar: { width: '100%', maxWidth: 360, borderWidth: 1, borderRadius: 12, padding: 8 },
+  month: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  grid: { flexDirection: 'row', flexWrap: 'wrap' },
+  cell: { width: '14.28%' },
+  weekday: { textAlign: 'center', paddingVertical: 6 },
+  day: { minHeight: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 8 },
+});

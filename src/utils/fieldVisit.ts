@@ -14,27 +14,3 @@ export function verifyProximity(m: number | null): 'VERIFIED' | 'WARNING' | 'OUT
   if (m <= 500) return 'WARNING';
   return 'OUTSIDE';
 }
-
-export const VISIT_STAGES = ['Arrive', 'School', 'Contact', 'Discover', 'Demo', 'Outcome', 'Next Step', 'Complete'] as const;
-
-export const OUTCOMES = [
-  'INTERESTED', 'DEMO_COMPLETED', 'FOLLOW_UP_REQUIRED', 'PROPOSAL_REQUESTED',
-  'PILOT_REQUESTED', 'NEGOTIATION', 'NOT_INTERESTED', 'DM_UNAVAILABLE',
-  'REVISIT_REQUIRED', 'CLOSED_WON', 'CLOSED_LOST',
-] as const;
-
-export const NEX_PRODUCTS = [
-  'SchoolIMS', 'NEX MAXX AI', 'Curriculum', 'Academic Pilot Engine', 'Teacher Copilot',
-  'Mastery Intelligence', 'Assessment Intelligence', 'Transport', 'Fees', 'Attendance',
-  'Biometric Integration', 'Parent App', 'Staff App',
-];
-
-export const CONTACT_ROLES = ['Owner', 'Chairman', 'Correspondent', 'Principal', 'Director', 'Administrator', 'Accountant', 'IT Coordinator', 'Academic Coordinator', 'Other'];
-
-export function suggestNextAction(outcome: string): string {
-  if (outcome === 'PROPOSAL_REQUESTED') return 'Send Proposal';
-  if (outcome === 'DM_UNAVAILABLE') return 'Schedule Decision-Maker Meeting';
-  if (outcome === 'DEMO_COMPLETED') return 'Send Proposal';
-  if (outcome === 'INTERESTED') return 'Schedule Demo';
-  return 'Visit Again';
-}

@@ -21,6 +21,7 @@ import {
 } from 'lucide-react-native';
 import { brandColors } from '../../constants/experienceColors';
 import { COMMAND_CENTER } from '../../constants/commandCenterTheme';
+import { fieldFrameProps } from '../ui/liquidMaterial';
 
 export interface CommandCenterInputProps extends TextInputProps {
   label: string;
@@ -120,6 +121,7 @@ export const CommandCenterInput = forwardRef<
 
         {/* Input Wrapper with Liquid-Glass Border & Glow */}
         <View
+          {...fieldFrameProps}
           style={[
             styles.wrapper,
             focused && styles.wrapperFocused,

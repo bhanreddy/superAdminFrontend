@@ -1,5 +1,5 @@
 import { superAdminClient } from '../api/superAdminClient';
-import { storeTokens, clearTokens, getStoredAccessToken } from './apiService';
+import { storeTokens, clearTokens, getStoredAccessToken, getTokenScope } from '../api/tokens';
 import { SuperAdmin } from '../types/superAdmin';
 import { FounderRow } from '../types/founder';
 import { InternalUser, Session, User } from '../types/auth';
@@ -53,6 +53,7 @@ export const authService = {
    * Sign in via the backend with Email, Phone, or Employee ID.
    */
   async signIn(identifier: string, password: string, caOnly = false): Promise<LoginResult> {
+    const scope = getTokenScope();
     try {
       const response = await superAdminClient.post(caOnly ? '/api/super-admin/auth/ca/login' : '/api/super-admin/auth/login', {
         identifier,
@@ -62,7 +63,7 @@ export const authService = {
       const data = response.data;
 
       if (data.session) {
-        await storeTokens(data.session.access_token, data.session.refresh_token);
+        await storeTokens(data.session.access_token, data.session.refresh_token, scope);
       }
 
       const userData = data.user || null;
@@ -113,12 +114,13 @@ export const authService = {
 
   /** Sign out — clear local tokens and notify backend */
   async signOut(): Promise<void> {
+    const scope = getTokenScope();
     try {
       await superAdminClient.post('/api/super-admin/auth/logout');
     } catch {
       // ignore
     } finally {
-      await clearTokens();
+      await clearTokens(scope);
     }
   },
 
@@ -130,13 +132,9 @@ export const authService = {
   },
 
   /** Fetch current authenticated profile & effective permissions from the backend */
-  async getProfile(): Promise<ProfileResult | null> {
-    try {
-      const response = await superAdminClient.get('/api/super-admin/auth/me');
-      return response.data;
-    } catch {
-      return null;
-    }
+  async getProfile(): Promise<ProfileResult> {
+    const response = await superAdminClient.get('/api/super-admin/auth/me');
+    return response.data;
   },
 
   /** Legacy helper */

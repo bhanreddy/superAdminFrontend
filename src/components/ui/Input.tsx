@@ -6,12 +6,12 @@ import {
   Text,
   StyleSheet,
   TextInputProps,
-  Pressable,
   ViewStyle,
   Platform,
 } from 'react-native';
 import { useTheme } from '../../contexts/ThemeContext';
 import { darkTheme, borderRadius } from '../../constants/theme';
+import { fieldFrameProps } from './liquidMaterial';
 
 interface InputProps extends TextInputProps {
   label?: string;
@@ -60,6 +60,7 @@ export const Input = React.memo(
           </View>
         )}
         <View
+          {...fieldFrameProps}
           style={[
             styles.wrapper,
             {

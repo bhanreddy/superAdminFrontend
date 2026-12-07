@@ -54,6 +54,12 @@ function ensureTransitionStyles() {
       [tabindex]:focus-visible, a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible {
         outline: 3px solid var(--nex-focus, #B52E35) !important; outline-offset: 3px;
       }
+      @supports selector(:has(*)) {
+        [data-field-frame]:has(> :is(input, textarea):focus-visible) {
+          outline: 3px solid var(--nex-focus, #B52E35); outline-offset: 3px;
+        }
+        [data-field-frame] > :is(input, textarea):focus-visible { outline: none !important; }
+      }
       @media (prefers-reduced-motion: reduce) {
         *, *::before, *::after {
           animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: 0s !important; scroll-behavior: auto !important;

@@ -4,6 +4,7 @@ import { Platform, Linking } from 'react-native';
 import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { crmClient, getCrmBaseUrl } from '../api/crmClient';
+import type { SchoolVisitAnswers } from '../screens/visits/SchoolVisitForm';
 
 const base = '/api/super-admin/territory';
 export const sourceFiles = ['master','coverage','workbook','Arun','Naveen','Kiran'] as const;
@@ -28,7 +29,7 @@ export interface School extends SchoolRow {
   pin_source?: string; pin_accuracy_m?: string; pin_reviewed_at?: string;
   contacts: Contact[]; events: Event[]; followups: Followup[];
   demos: { id: string; starts_at: string; ends_at: string; status: string; agenda?: string }[];
-  visits: { id: string; status: string; checkin_at: string; visit_outcome?: string; notes?: string }[];
+  visits: { id: string; status: string; checkin_at: string; visit_outcome?: string; notes?: string; contact_name?: string; visit_form?: SchoolVisitAnswers }[];
 }
 export interface Today {
   date: string; manager: boolean; label?: string;
@@ -83,7 +84,7 @@ export interface ResearchRow {
 export interface LocationFix { lat: number; lng: number; accuracy: number | null; captured_at: string }
 export interface VisitPayload {
   outcome: string; contact_name: string; notes: string; next_action: string; follow_at?: string; qualification: Record<string,string>;
-  location_note: string; gps: LocationFix | null; client_key: string; event_time: string; expected_actor_id?: string;
+  location_note: string; gps: LocationFix | null; client_key: string; event_time: string; expected_actor_id?: string; visit_form?: SchoolVisitAnswers;
 }
 export interface Mileage { kmpl: number|null; intervals: number; km: number; liters: number; refills: Array<{ id: string; filled_at: string; odometer: string; liters: string; full_tank: boolean }> }
 

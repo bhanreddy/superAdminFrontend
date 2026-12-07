@@ -27,46 +27,82 @@ if (Platform.OS === 'web') {
 
 export const TokenStore = _TokenStore;
 
-// ── Cluster-namespaced token keys ────────────────────────────────────────────
+// Axios preserves the identity of this scope when it copies a request for retry.
+class TokenScope {
+  constructor(readonly prefix: string) {}
+}
 
-/** Current cluster prefix — set by ClusterContext on cluster selection. */
-let _clusterIdPrefix = '';
+let activeScope = new TokenScope('');
+const pendingWrites = new Map<string, Promise<unknown>>();
 
-/**
- * Set the cluster prefix used to namespace token storage keys.
- * Must be called before any token read/write after a cluster switch.
- */
 export function setTokenClusterPrefix(clusterId: string): void {
-  _clusterIdPrefix = clusterId;
+  if (activeScope.prefix !== clusterId) activeScope = new TokenScope(clusterId);
 }
 
-/** Backward-compatible key: uses namespaced key when prefix is set. */
-function accessKey(): string {
-  return _clusterIdPrefix
-    ? `nexsyrus_${_clusterIdPrefix}_access_token`
-    : 'superadmin_access_token';
+export function getTokenScope(): TokenScope {
+  return activeScope;
 }
 
-function refreshKey(): string {
-  return _clusterIdPrefix
-    ? `nexsyrus_${_clusterIdPrefix}_refresh_token`
-    : 'superadmin_refresh_token';
+function tokenPrefix(scope: TokenScope): string {
+  return scope.prefix ? `nexsyrus_${scope.prefix}` : 'superadmin';
 }
 
-export async function getStoredAccessToken(): Promise<string | null> {
-  return TokenStore.getItem(accessKey());
+export async function getStoredAccessToken(scope = activeScope): Promise<string | null> {
+  return TokenStore.getItem(`${tokenPrefix(scope)}_access_token`);
 }
 
-export async function getStoredRefreshToken(): Promise<string | null> {
-  return TokenStore.getItem(refreshKey());
+export async function getStoredRefreshToken(scope = activeScope): Promise<string | null> {
+  return TokenStore.getItem(`${tokenPrefix(scope)}_refresh_token`);
 }
 
-export async function storeTokens(accessToken: string, refreshToken: string): Promise<void> {
-  await TokenStore.setItem(accessKey(), accessToken);
-  await TokenStore.setItem(refreshKey(), refreshToken);
+/** Coordinate refresh-token rotation with other requests, browser tabs, and storage writes. */
+export async function withTokenLock<T>(
+  scope: TokenScope,
+  operation: (storage: {
+    replace: (accessToken: string, refreshToken: string) => Promise<void>;
+    clear: () => Promise<boolean>;
+  }) => Promise<T>,
+): Promise<T> {
+  const prefix = tokenPrefix(scope);
+  const accessKey = `${prefix}_access_token`;
+  const refreshKey = `${prefix}_refresh_token`;
+  const run = () => operation({
+    replace: async (accessToken, refreshToken) => {
+      await TokenStore.setItem(refreshKey, refreshToken);
+      await TokenStore.setItem(accessKey, accessToken);
+    },
+    clear: async () => {
+      if (scope !== activeScope) return false;
+      await TokenStore.removeItem(refreshKey);
+      await TokenStore.removeItem(accessKey);
+      if (scope !== activeScope) return false;
+      activeScope = new TokenScope(scope.prefix);
+      return true;
+    },
+  });
+
+  if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.locks) {
+    return navigator.locks.request(`${prefix}_session`, run);
+  }
+
+  const previous = pendingWrites.get(prefix) ?? Promise.resolve();
+  const next = previous.catch(() => {}).then(run);
+  pendingWrites.set(prefix, next);
+  try {
+    return await next;
+  } finally {
+    if (pendingWrites.get(prefix) === next) pendingWrites.delete(prefix);
+  }
 }
 
-export async function clearTokens(): Promise<void> {
-  await TokenStore.removeItem(accessKey());
-  await TokenStore.removeItem(refreshKey());
+export async function storeTokens(accessToken: string, refreshToken: string, scope = activeScope): Promise<void> {
+  await withTokenLock(scope, async (storage) => {
+    if (scope !== activeScope) throw new Error('The active workspace changed during sign-in.');
+    await storage.replace(accessToken, refreshToken);
+    if (scope === activeScope) activeScope = new TokenScope(scope.prefix);
+  });
+}
+
+export async function clearTokens(scope = activeScope): Promise<boolean> {
+  return withTokenLock(scope, (storage) => storage.clear());
 }

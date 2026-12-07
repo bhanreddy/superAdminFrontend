@@ -11,13 +11,7 @@ import { GlassCard, SkeletonActionList } from '../founder/founderUi';
 import { salesFilledProps, SalesBadge, SalesEmpty, SalesHero, SalesPanel, SalesTabs, salesStyles, useSalesLayout } from '../sales/salesUi';
 import { Button } from '../../components/ui/Button';
 
-function localDate(offset: number) {
-  const d = new Date();
-  d.setDate(d.getDate() + offset);
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${d.getFullYear()}-${month}-${day}`;
-}
+import { VisitDatePicker, visitDateOffset as localDate } from '../visits/VisitDatePicker';
 
 function labelFor(date: string) {
   const tomorrow = localDate(1);
@@ -165,6 +159,8 @@ export default function FieldPlannerScreen() {
         const key = localDate(offset);
         return { key, label: labelFor(key) };
       })} value={date} onChange={setDate} accessibilityLabel="Plan date" />
+      <VisitDatePicker label="Choose plan date" value={date} earliest={localDate(0)} latest={localDate(90)}
+        onChange={setDate} allowClear={false} />
       <View style={{ flexDirection: wide ? 'row' : 'column', alignItems: wide ? 'flex-start' : 'stretch', gap: 16 }}>
         <SalesPanel title="Add a school stop" tone="blue" style={wide ? { flex: 1, minWidth: 0 } : undefined}>
           <View style={styles.searchRow}>

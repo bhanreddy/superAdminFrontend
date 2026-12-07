@@ -77,7 +77,7 @@ export default function TerritoryHome() {
 }
 
 function SchoolList({ navigation, priority, title }: { navigation: React.ReactNode; priority?: string; title: string }) {
-  const { palette, wide } = useTerritoryLayout();
+  const { palette, wide, compact } = useTerritoryLayout();
   const pageStyle = useTerritoryPageStyle();
   const router = useRouter();
   const [rows, setRows] = useState<SchoolRow[]>([]);
@@ -125,9 +125,11 @@ function SchoolList({ navigation, priority, title }: { navigation: React.ReactNo
         <View style={styles.search}>
           <Input accessibilityLabel="Search by school or Lead ID" placeholder="Search by school or Lead ID"
             value={filter.q} onChangeText={(q) => setFilter((old) => ({ ...old, q }))}
-            returnKeyType="search" onSubmitEditing={apply} containerStyle={styles.searchInput} />
-          <Button {...salesFilledProps} title="Search" size="sm" leftIcon={<Search size={16} color={palette.heroText} />} style={salesStyles.heroButton} loading={loading} onPress={apply} />
-          <Button title={expanded ? 'Hide filters' : 'Filters'} size="sm" variant="outline"
+            returnKeyType="search" onSubmitEditing={apply}
+            containerStyle={compact ? styles.searchInputCompact : styles.searchInput} />
+          <Button {...salesFilledProps} title="Search" size="sm" leftIcon={<Search size={16} color={palette.heroText} />}
+            style={[salesStyles.heroButton, styles.searchButton]} loading={loading} onPress={apply} />
+          <Button title={expanded ? 'Hide filters' : 'Filters'} size="sm" variant="outline" style={styles.searchButton}
             leftIcon={<ListFilter size={17} color={palette.action} />} accessibilityState={{ expanded }}
             onPress={() => setExpanded((old) => !old)} />
         </View>
@@ -273,7 +275,9 @@ function FieldDays({ planner, reviewing, toggleReview }: { planner: boolean; rev
 const styles = StyleSheet.create({
   stack: { gap: 12 },
   search: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-  searchInput: { flexGrow: 1, flexBasis: 212, minWidth: 120 },
+  searchInput: { flexGrow: 1, flexBasis: 212, minWidth: 120, marginBottom: 0 },
+  searchInputCompact: { flexBasis: '100%', marginBottom: 0 },
+  searchButton: { alignSelf: 'center', minHeight: 50 },
   tableHeader: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 12,
     paddingVertical: 6, borderBottomWidth: StyleSheet.hairlineWidth },
   headingText: { fontSize: 12, fontWeight: '700' },

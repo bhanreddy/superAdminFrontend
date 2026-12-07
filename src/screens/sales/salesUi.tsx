@@ -110,23 +110,30 @@ export type SalesMetricTile = {
   onPress?: () => void;
 };
 
-export function SalesMetrics({ items, columns }: { items: ReadonlyArray<SalesMetricTile>; columns?: 2 }) {
-  const { compact, isDark } = useSalesLayout();
+export function SalesMetrics({ items, columns, neutral = false }: {
+  items: ReadonlyArray<SalesMetricTile>;
+  columns?: 2;
+  neutral?: boolean;
+}) {
+  const { compact, isDark, palette } = useSalesLayout();
   return <View style={salesStyles.metrics}>
     {items.map(({ label, value, detail, icon: Icon, tone, onPress }) => {
       const paint = getCardTone(tone, isDark);
       const tileStyle = [salesStyles.metric, (compact || columns === 2) && salesStyles.metricCompact,
-        { backgroundColor: paint.surface, borderColor: paint.border }];
+        neutral && salesStyles.metricNeutral, {
+          backgroundColor: neutral ? palette.surface : paint.surface,
+          borderColor: neutral ? palette.line : paint.border,
+        }];
       const contents = <>
         {(Icon || onPress) && <View style={salesStyles.metricTop}>
-          {Icon ? <View style={[salesStyles.metricIcon, { backgroundColor: paint.panel }]}><Icon size={18} color={paint.accent} /></View> : <View />}
+          {Icon ? <View style={[salesStyles.metricIcon, { backgroundColor: neutral ? paint.surface : paint.panel }]}><Icon size={18} color={paint.accent} /></View> : <View />}
           {onPress && <ArrowUpRight size={17} color={paint.accent} />}
         </View>}
-        <Text style={[salesStyles.metricValue, { color: paint.ink }]}>{value}</Text>
-        <Text style={[salesStyles.metricLabel, { color: paint.ink }]}>{label}</Text>
+        <Text style={[salesStyles.metricValue, neutral && salesStyles.metricValueNeutral, { color: neutral ? palette.ink : paint.ink }]}>{value}</Text>
+        <Text style={[salesStyles.metricLabel, neutral && salesStyles.metricLabelNeutral, { color: neutral ? palette.muted : paint.ink }]}>{label}</Text>
         {detail ? <Text style={[salesStyles.caption, { color: paint.muted }]}>{detail}</Text> : null}
       </>;
-      return onPress ? <MotionPressable key={label} {...salesSurfaceProps} accessibilityRole="button" accessibilityLabel={`${label}, ${value}${detail ? `, ${detail}` : ''}`}
+      return onPress ? <MotionPressable key={label} lift={neutral} {...salesSurfaceProps} accessibilityRole="button" accessibilityLabel={`${label}, ${value}${detail ? `, ${detail}` : ''}`}
         onPress={onPress} style={({ hovered, focused }) => [tileStyle, (hovered || focused) && { borderColor: paint.accent }]}>
         {contents}
       </MotionPressable> : <View key={label} {...salesSurfaceProps} style={tileStyle}>{contents}</View>;
@@ -148,7 +155,7 @@ export function SalesTabs<T extends string>({ items, value, onChange, accessibil
       const selected = key === value;
       const color = selected ? palette.action : palette.muted;
       return <MotionPressable key={key} accessibilityRole="tab" accessibilityLabel={label}
-        accessibilityState={{ selected }} onPress={() => onChange(key)}
+        accessibilityState={{ selected }} aria-selected={selected} onPress={() => onChange(key)}
         style={({ focused }) => [salesStyles.tab, compact && (items.length >= 4 ? salesStyles.tabPair : salesStyles.tabCompact), {
           borderColor: selected || focused ? palette.action : 'transparent',
           backgroundColor: selected ? palette.inset : 'transparent',
@@ -206,10 +213,13 @@ export const salesStyles = StyleSheet.create({
   metric: { flex: 1, flexBasis: '22%', minWidth: 112, minHeight: 106, padding: theme.spacing.md,
     gap: theme.spacing.xs, borderWidth: 1, borderBottomWidth: 2, borderRadius: borderRadius.lg },
   metricCompact: { flexBasis: '45%', padding: theme.spacing.sm },
+  metricNeutral: { minHeight: 112, gap: 6, borderBottomWidth: 1, padding: 12 },
   metricTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing.xs },
   metricIcon: { width: 32, height: 32, borderRadius: borderRadius.sm, alignItems: 'center', justifyContent: 'center' },
   metricValue: { ...theme.typography.h2, fontVariant: ['tabular-nums'] },
+  metricValueNeutral: { fontSize: 29, lineHeight: 33, letterSpacing: -0.7 },
   metricLabel: { ...theme.typography.label, fontWeight: '700', lineHeight: 20 },
+  metricLabelNeutral: { fontSize: 13, lineHeight: 17, fontWeight: '600' },
   icon: { width: 42, height: 42, borderRadius: borderRadius.md, alignItems: 'center', justifyContent: 'center' },
   badge: { borderRadius: borderRadius.full, alignSelf: 'flex-start', paddingHorizontal: theme.spacing.sm, paddingVertical: theme.spacing.xs },
   badgeLabel: { ...theme.typography.caption, fontWeight: '700', fontSize: 12, lineHeight: 17 },

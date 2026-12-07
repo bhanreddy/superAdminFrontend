@@ -72,7 +72,7 @@ async function start() {
   await esbuild.build({
     stdin: { contents: entry, loader: 'tsx', resolveDir: root }, bundle: true,
     outfile: path.join(output, 'bundle.js'), platform: 'browser', format: 'iife', jsx: 'automatic',
-    loader: { '.png': 'dataurl', '.js': 'jsx' },
+    loader: { '.png': 'dataurl', '.jpg': 'dataurl', '.js': 'jsx' },
     resolveExtensions: ['.web.tsx', '.web.ts', '.web.jsx', '.web.js', '.tsx', '.ts', '.jsx', '.js', '.json'],
     alias: { 'react-native': 'react-native-web' },
     define: { 'process.env.NODE_ENV': '"development"', 'process.env.EXPO_OS': '"web"', 'process.env': '{}', '__DEV__': 'true', global: 'globalThis' },

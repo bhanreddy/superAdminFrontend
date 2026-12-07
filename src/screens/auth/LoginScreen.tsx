@@ -33,7 +33,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useCluster } from '../../contexts/ClusterContext';
 import { authService } from '../../services/authService';
 
-import { InstitutionLandscape } from '../../components/auth/InstitutionLandscape';
+import { SignInPhotos } from '../../components/auth/SignInPhotos';
 import { CommandCenterInput } from '../../components/auth/CommandCenterInput';
 import { CommandCenterButton } from '../../components/auth/CommandCenterButton';
 import {
@@ -331,9 +331,7 @@ export default function LoginScreen({ caMode = false }: { caMode?: boolean }) {
                     Good things happen when everything comes together. Your
                     schools, finances, and people — in one thoughtful workspace.
                   </Text>
-                  <View style={styles.landscapeWrapper}>
-                    <InstitutionLandscape />
-                  </View>
+                  <SignInPhotos reducedMotion={reducedMotion} />
                   <View style={styles.domainRow}>
                     <Text style={styles.domainText}>Schools</Text>
                     <View style={styles.domainDot} />
@@ -722,7 +720,6 @@ const styles = StyleSheet.create({
     maxWidth: 380,
     marginTop: 22,
   },
-  landscapeWrapper: { width: '100%', maxWidth: 500, height: 235, marginTop: 8 },
   domainRow: {
     flexDirection: 'row',
     alignItems: 'center',

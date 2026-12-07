@@ -1,11 +1,10 @@
 import { Slot, useRouter, useSegments } from 'expo-router';
 import { useEffect, useState, useMemo } from 'react';
-import { View, StyleSheet } from 'react-native';
+import { Text, View, StyleSheet } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { ThemeProvider as NavThemeProvider, DefaultTheme as NavDefaultTheme, DarkTheme as NavDarkTheme } from '@react-navigation/native';
 import { useAuth } from '../src/hooks/useAuth';
 import { useCluster } from '../src/contexts/ClusterContext';
-import { theme } from '../src/constants/theme';
 import { ThemeProvider, useTheme } from '../src/contexts/ThemeContext';
 import { AuthProvider } from '../src/contexts/AuthContext';
 import { ClusterProvider } from '../src/contexts/ClusterContext';
@@ -22,7 +21,7 @@ export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
 
 function RootLayoutInner() {
   const { colors, isDark } = useTheme();
-  const { session, loading, isSuperAdmin, founder, role, status, mustChangePassword } = useAuth();
+  const { session, loading, isSuperAdmin, founder, role, status, mustChangePassword, sessionRestoreFailed } = useAuth();
   const fingerprint = useFingerprint();
   const privacyLocked = fingerprint.locked || fingerprint.covered;
 
@@ -84,8 +83,15 @@ function RootLayoutInner() {
           <Slot />
         </View>
         {/* Show animated splash on initial load */}
-        {(loading || !splashDone || !isClusterReady) && (
+        {(!splashDone || !isClusterReady) && (
           <AppSplash onFinish={() => setSplashDone(true)} />
+        )}
+        {loading && isClusterReady && splashDone && (
+          <View style={[styles.loadingContainer, { backgroundColor: colors.background }]}>
+            <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary }}>
+              {sessionRestoreFailed ? 'Reconnecting to your workspace…' : 'Restoring your session…'}
+            </Text>
+          </View>
         )}
         <FingerprintLockGate />
       </SafeAreaView>
@@ -113,9 +119,8 @@ export default function RootLayout() {
 
 const styles = StyleSheet.create({
   loadingContainer: {
-    flex: 1,
+    ...StyleSheet.absoluteFillObject,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: theme.colors.background,
   },
 });

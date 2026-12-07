@@ -30,10 +30,15 @@ export function useTerritoryPageStyle() {
   return [territoryStyles.content, compact && territoryStyles.phone];
 }
 
-export function Page({ title, children }: {title?: string; children: React.ReactNode}) {
+export function Page({ title, children, scrollRef }: {
+  title?: string;
+  children: React.ReactNode;
+  scrollRef?: React.Ref<ScrollView>;
+}) {
   const { palette } = useSalesLayout();
   const pageStyle = useTerritoryPageStyle();
-  return <ScrollView style={[territoryStyles.page, { backgroundColor: palette.canvas }]} keyboardShouldPersistTaps="handled" contentContainerStyle={pageStyle}>
+  return <ScrollView ref={scrollRef} style={[territoryStyles.page, { backgroundColor: palette.canvas }]}
+    keyboardShouldPersistTaps="handled" contentContainerStyle={pageStyle}>
     {title && <MotionSection><Text accessibilityRole="header" style={[territoryStyles.title,{color:palette.ink}]}>{title}</Text></MotionSection>}
     {children}
   </ScrollView>;

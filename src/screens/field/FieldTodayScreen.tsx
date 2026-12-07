@@ -11,7 +11,6 @@ import {
   Platform,
   ActivityIndicator,
   Modal,
-  TextInput,
   Linking,
 } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -39,7 +38,6 @@ import {
   Building2,
   UserCheck,
   X,
-  ShieldAlert,
 } from 'lucide-react-native';
 import { useTheme } from '../../contexts/ThemeContext';
 import {
@@ -108,7 +106,6 @@ export default function FieldTodayScreen() {
   const [startingDay, setStartingDay] = useState(false);
   const [endingDay, setEndingDay] = useState(false);
   const [reopeningDay, setReopeningDay] = useState(false);
-  const [checkingInId, setCheckingInId] = useState<string | null>(null);
 
   // Toast notification
   const [toast, setToast] = useState<{ message: string; type?: 'info' | 'success' | 'warn' } | null>(null);
@@ -119,11 +116,6 @@ export default function FieldTodayScreen() {
   const [skipTarget, setSkipTarget] = useState<any>(null);
   const [skipReason, setSkipReason] = useState('');
   const [skipping, setSkipping] = useState(false);
-
-  // Remote check-in fallback modal
-  const [remoteModalOpen, setRemoteModalOpen] = useState(false);
-  const [remoteTarget, setRemoteTarget] = useState<any>(null);
-  const [remoteReason, setRemoteReason] = useState('');
 
   const showToast = useCallback((message: string, type: 'info' | 'success' | 'warn' = 'info') => {
     setToast({ message, type });
@@ -238,55 +230,7 @@ export default function FieldTodayScreen() {
     }
   };
 
-  // Handler: Quick Check In
-  const handleCheckIn = async (visit: any, overrideRemoteReason?: string) => {
-    if (checkingInId) return;
-    setCheckingInId(visit.id);
-    showToast(`Checking in to ${visit.school_name || 'school'}...`, 'info');
-
-    try {
-      const gps = await getQuickLocation(3000);
-      const payload: any = {
-        client_key: newClientKey('ci'),
-        visit_id: visit.status === 'PLANNED' ? visit.id : undefined,
-        school_account_id: visit.school_account_id,
-        lead_id: visit.lead_id,
-        checkin_lat: gps?.lat,
-        checkin_lng: gps?.lng,
-        gps_accuracy: gps?.accuracy,
-        planned: true,
-        remote_reason: overrideRemoteReason,
-      };
-
-      const res: any = await fieldVisitApi.checkIn(payload);
-      const checkedInId = res?.data?.id || res?.id || visit.id;
-
-      showToast(`📍 Checked in successfully! Opening workspace...`, 'success');
-      await load();
-      router.push(`/(app)/field/visit/${checkedInId}` as any);
-    } catch (e: any) {
-      const code = e?.response?.data?.code;
-      if (code === 'REMOTE_REASON_REQUIRED') {
-        setRemoteTarget(visit);
-        setRemoteReason('');
-        setRemoteModalOpen(true);
-      } else {
-        showToast(e?.response?.data?.error || 'Check-in saved offline.', 'warn');
-        router.push(`/(app)/field/visit/${visit.id}` as any);
-      }
-    } finally {
-      setCheckingInId(null);
-    }
-  };
-
-  // Handler: Submit Remote Check In
-  const handleConfirmRemoteCheckIn = async () => {
-    if (!remoteTarget || !remoteReason.trim()) return;
-    setRemoteModalOpen(false);
-    await handleCheckIn(remoteTarget, remoteReason.trim());
-    setRemoteTarget(null);
-    setRemoteReason('');
-  };
+  const openVisit = (visit: { id: string }) => router.push(`/(app)/field/visit/${visit.id}` as any);
 
   // Handler: Skip Visit
   const handleConfirmSkip = async () => {
@@ -441,21 +385,17 @@ export default function FieldTodayScreen() {
               <View style={styles.heroActionGrid}>
                 {nextStop && nextStop.status === 'PLANNED' && (
                   <Pressable accessibilityRole="button"
-                    onPress={() => handleCheckIn(nextStop)}
-                    disabled={Boolean(checkingInId)}
+                    onPress={() => openVisit(nextStop)}
+
                     style={[
                       styles.ctaButton,
                       styles.ctaSuccess,
                       Platform.OS === 'web' && ({ cursor: 'pointer' } as any),
                     ]}
                   >
-                    {checkingInId === nextStop.id ? (
-                      <ActivityIndicator size="small" color="#fff" />
-                    ) : (
-                      <MapPin size={18} color="#fff" />
-                    )}
+                    <MapPin size={18} color="#fff" />
                     <Text style={styles.ctaPrimaryText}>
-                      {checkingInId === nextStop.id ? 'Checking In…' : `Check In: ${nextStop.school_name || 'Next Stop'}`}
+                      {`Open visit · ${nextStop.school_name || 'Next stop'}`}
                     </Text>
                   </Pressable>
                 )}
@@ -622,17 +562,13 @@ export default function FieldTodayScreen() {
             {/* Quick Actions Row */}
             <View style={styles.spotlightActions}>
               <Pressable accessibilityRole="button"
-                onPress={() => handleCheckIn(nextStop)}
-                disabled={Boolean(checkingInId)}
+                onPress={() => openVisit(nextStop)}
+
                 style={[styles.spotlightCheckInBtn, Platform.OS === 'web' && ({ cursor: 'pointer' } as any)]}
               >
-                {checkingInId === nextStop.id ? (
-                  <ActivityIndicator size="small" color="#fff" />
-                ) : (
-                  <MapPin size={16} color="#fff" />
-                )}
+                <MapPin size={16} color="#fff" />
                 <Text style={styles.spotlightCheckInText}>
-                  {checkingInId === nextStop.id ? 'Locating & Checking In…' : 'Check In to School'}
+                  Open school visit
                 </Text>
               </Pressable>
 
@@ -813,20 +749,16 @@ export default function FieldTodayScreen() {
                 {isPlanned && (
                   <>
                     <Pressable accessibilityRole="button"
-                      onPress={() => handleCheckIn(v)}
-                      disabled={Boolean(checkingInId)}
+                      onPress={() => openVisit(v)}
+
                       style={[
                         styles.inlineCheckInBtn,
                         Platform.OS === 'web' && ({ cursor: 'pointer' } as any),
                       ]}
                     >
-                      {checkingInId === v.id ? (
-                        <ActivityIndicator size="small" color="#fff" />
-                      ) : (
-                        <MapPin size={14} color="#fff" />
-                      )}
+                      <MapPin size={14} color="#fff" />
                       <Text style={styles.inlineCheckInText}>
-                        {checkingInId === v.id ? 'Locating…' : 'Check In'}
+                        Open visit
                       </Text>
                     </Pressable>
 
@@ -987,13 +919,13 @@ export default function FieldTodayScreen() {
                 Skip {skipTarget?.school_name || 'Stop'}?
               </Text>
               <Text style={[styles.modalSub, { color: colors.textSecondary }]}>
-                Please state the reason why this planned visit could not take place.
+                Select why this planned visit could not take place.
               </Text>
             </View>
 
             {/* Quick Reason Chips */}
             <View style={styles.chipRow}>
-              {['Principal Unavailable', 'School Closed / Holiday', 'Rescheduled with Trustee', 'Traffic / Time Limit'].map(
+              {['Principal Unavailable', 'School Closed / Holiday', 'Rescheduled with Trustee', 'Traffic / Time Limit', 'Other'].map(
                 (reason) => (
                   <Pressable accessibilityRole="button"
                     key={reason}
@@ -1019,17 +951,6 @@ export default function FieldTodayScreen() {
                 ),
               )}
             </View>
-
-            <TextInput
-              value={skipReason}
-              onChangeText={setSkipReason}
-              placeholder="Or type another reason..."
-              placeholderTextColor="rgba(150,150,160,0.6)"
-              style={[
-                styles.modalInput,
-                { color: colors.textPrimary, borderColor: colors.glassBorder },
-              ]}
-            />
 
             <View style={styles.modalActions}>
               <Pressable accessibilityRole="button"
@@ -1058,81 +979,6 @@ export default function FieldTodayScreen() {
         </View>
       </Modal>
 
-      {/* ── MODAL: REMOTE CHECK-IN REASON ────────────────────────── */}
-      <Modal visible={remoteModalOpen} transparent animationType="fade">
-        <View style={styles.modalBackdrop}>
-          <GlassCard style={styles.modalContent}>
-            <View style={styles.modalHeader}>
-              <View style={[styles.modalIconWrap, { backgroundColor: colors.warningDim }]}>
-                <ShieldAlert size={24} color={colors.warning} />
-              </View>
-              <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>Remote Check-In</Text>
-              <Text style={[styles.modalSub, { color: colors.textSecondary }]}>
-                GPS indicates you are outside 500m of the school coordinates. Please enter a brief reason to proceed.
-              </Text>
-            </View>
-
-            <View style={styles.chipRow}>
-              {['Met Management Off-Campus', 'Indoor GPS Signal Drift', 'Head Office / Trust Office', 'Virtual Meeting'].map(
-                (r) => (
-                  <Pressable accessibilityRole="button"
-                    key={r}
-                    onPress={() => setRemoteReason(r)}
-                    style={[
-                      styles.reasonChip,
-                      {
-                        borderColor: remoteReason === r ? colors.primary : colors.glassBorder,
-                        backgroundColor: remoteReason === r ? `${colors.primary}22` : 'transparent',
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={{
-                        fontSize: 12,
-                        fontWeight: '600',
-                        color: remoteReason === r ? colors.primary : colors.textSecondary,
-                      }}
-                    >
-                      {r}
-                    </Text>
-                  </Pressable>
-                ),
-              )}
-            </View>
-
-            <TextInput
-              value={remoteReason}
-              onChangeText={setRemoteReason}
-              placeholder="Reason (e.g. Meeting principal off-campus)..."
-              placeholderTextColor="rgba(150,150,160,0.6)"
-              style={[
-                styles.modalInput,
-                { color: colors.textPrimary, borderColor: colors.glassBorder },
-              ]}
-            />
-
-            <View style={styles.modalActions}>
-              <Pressable accessibilityRole="button"
-                onPress={() => setRemoteModalOpen(false)}
-                style={[styles.modalBtn, styles.modalGhostBtn, { borderColor: colors.glassBorder }]}
-              >
-                <Text style={[styles.modalBtnText, { color: colors.textSecondary }]}>Cancel</Text>
-              </Pressable>
-
-              <Pressable accessibilityRole="button"
-                onPress={handleConfirmRemoteCheckIn}
-                disabled={!remoteReason.trim()}
-                style={[
-                  styles.modalBtn,
-                  { backgroundColor: brandColors.red, opacity: remoteReason.trim() ? 1 : 0.5 },
-                ]}
-              >
-                <Text style={[styles.modalBtnText, { color: '#fff' }]}>Submit & Check In</Text>
-              </Pressable>
-            </View>
-          </GlassCard>
-        </View>
-      </Modal>
     </View>
   );
 }
@@ -1706,13 +1552,6 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: 8,
     borderWidth: 1,
-  },
-  modalInput: {
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 12,
-    fontSize: 13.5,
-    marginBottom: 16,
   },
   modalActions: {
     flexDirection: 'row',

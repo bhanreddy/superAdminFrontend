@@ -11,6 +11,7 @@ import { School, TerritoryReport, errorText, newTerritoryKey, pinLabel, territor
 import { captureTerritoryLocation } from '../../services/territoryLocation';
 import { Busy, Choice, Copy, Page, Section, formatTime, indiaDate, indiaTime, territoryStyles, useTerritoryLayout } from './territoryUi';
 import { TerritoryVisit } from './TerritoryVisit';
+import { SchoolVisitSummary, visitOutcomeLabel } from '../visits/SchoolVisitForm';
 import { TerritoryOutreach } from './TerritoryOutreach';
 import { SalesBadge, SalesHero, SalesTabs } from '../sales/salesUi';
 
@@ -59,7 +60,8 @@ export default function TerritorySchool() {
     <SalesTabs<Panel> items={tabs} value={panel} onChange={setPanel} accessibilityLabel="School record" />
     <MotionSection transitionKey={panel} style={{gap:16}}>
       {panel==='overview' && <SchoolOverview school={school} manager={manager} onChange={saved} wide={wide} />}
-      {panel==='visit' && user?.id && <TerritoryVisit user={user.id} school={school.account_id} principal={school.principal} onSaved={saved} />}
+      {panel==='visit' && user?.id && <TerritoryVisit key={user.id + school.account_id} user={user.id} school={school.account_id}
+        principal={school.principal} contacts={school.contacts} onSaved={saved} />}
       {panel==='outreach' && <TerritoryOutreach school={school} sender={internalUser?.full_name || user?.user_metadata?.full_name || 'NexSyrus'} onSaved={saved} />}
       {panel==='map' && <SchoolLocation school={school} manager={manager} onChange={saved} />}
     </MotionSection>
@@ -125,11 +127,14 @@ function SchoolOverview({school,manager,onChange,wide}:{school:School;manager:bo
         <View style={territoryStyles.field}><Copy tone="strong">{follow.action} · {formatTime(follow.due_at)}</Copy></View>
         <Button title="Mark follow-up done" variant="outline" disabled={busy} onPress={()=>run(()=>territoryApi.followup(school.account_id,follow.id))} />
       </View>)}
-      {school.visits.map((visit)=><Copy key={visit.id}>
-        {formatTime(visit.checkin_at)} · {visit.status === 'COMPLETED' ? 'Visited' : 'Checked in'}
-        {visit.visit_outcome ? ` · ${visit.visit_outcome === 'DM_UNAVAILABLE' ? 'Not available' : visit.visit_outcome.toLowerCase().replace(/_/g,' ')}`:''}
-        {visit.notes ? ` · ${visit.notes}` : ''}
-      </Copy>)}
+      {school.visits.map((visit)=><View key={visit.id} style={{ gap: 4 }}>
+        <Copy>{formatTime(visit.checkin_at)} · {visitOutcomeLabel(visit.visit_form) ||
+          (visit.visit_outcome === 'DM_UNAVAILABLE' ? 'Not available' : visit.visit_outcome?.toLowerCase().replace(/_/g,' ')) ||
+          (visit.status === 'COMPLETED' ? 'Visited' : 'Checked in')}
+          {!visit.visit_form && visit.notes ? ` · ${visit.notes}` : ''}
+        </Copy>
+        {!!visit.visit_form && <SchoolVisitSummary form={visit.visit_form} contacts={school.contacts} contactName={visit.contact_name} />}
+      </View>)}
       {school.events.filter((event)=>event.kind!=='VISIT_LOGGED').map((event)=><Copy key={event.id}>
         {formatTime(event.created_at)} · {event.kind.toLowerCase().replace(/_/g,' ')}
         {event.details.result ? ` · ${String(event.details.result).toLowerCase().replace(/_/g,' ')}` : ''}
