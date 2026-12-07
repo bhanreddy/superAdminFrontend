@@ -1,4 +1,6 @@
-import { brandColors, experienceColors } from '../../constants/experienceColors';
+import { getCardTone, salesColors } from '../../constants/experienceColors';
+import { BookOpen, GraduationCap } from 'lucide-react-native';
+import { SalesBadge, SalesHero, SalesPanel, salesFilledProps, salesSurfaceProps, useSalesLayout } from './salesUi';
 import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, ScrollView, Pressable, ActivityIndicator } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -11,6 +13,8 @@ import { styles } from './SalesPlaybookScreen';
 type Progress = Record<string, boolean>;
 export default function SalesTrainingScreen() {
   const { colors, isDark } = useTheme();
+  const { palette } = useSalesLayout();
+  const success = getCardTone('mint', isDark);
   const { user } = useAuth();
   // Progress is personal practice, stored per account on this device, not certification.
   const storageKey = user?.id ? `schoolims:sales-training:v1:${user.id}` : null;
@@ -43,7 +47,7 @@ export default function SalesTrainingScreen() {
   }, [storageKey, reload]);
   const lesson = trainingModules.find((item) => item.id === activeId)!;
   const completedCount = trainingModules.filter((item) => completed[item.id]).length;
-  const card = { backgroundColor: isDark ? experienceColors.dark.surface : brandColors.white, borderColor: colors.border };
+  const card = { backgroundColor: palette.surface, borderColor: palette.line };
   const chooseLesson = (id: string) => {
     setActiveId(id); setPracticed(false); setAnswer(null); setChecked(false);
   };
@@ -60,37 +64,37 @@ export default function SalesTrainingScreen() {
     } finally { setSaving(false); }
   };
   const button = (label: string, onPress: () => void, disabled = false) => (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress} style={[styles.primary, { opacity: disabled ? 0.45 : 1, alignSelf: 'flex-start' }]}>
+    <Pressable {...salesFilledProps} accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress} style={[styles.primary, { opacity: disabled ? 0.45 : 1, alignSelf: 'flex-start', backgroundColor: salesColors.actionFill }]}>
       <Text style={styles.primaryText}>{label}</Text>
     </Pressable>
   );
   return (
-    <ScrollView contentContainerStyle={[styles.page, { backgroundColor: colors.background }]}>
-      <Text style={styles.eyebrow}>SCHOOLIMS · NEW EMPLOYEE LEARNING PATH</Text>
-      <Text style={[styles.title, { color: colors.textPrimary }]}>Ready for your first school visit</Text>
-      <Text style={[styles.subtitle, { color: colors.textSecondary }]}>Six guided lessons. Read the playbook, rehearse the conversation, then check your understanding.</Text>
-      <View style={[styles.chapter, card]}>
-        <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>{completedCount} of {trainingModules.length} lessons completed</Text>
+    <ScrollView style={{ backgroundColor: palette.canvas }} contentContainerStyle={styles.page}>
+      <SalesHero title="Sales training" icon={GraduationCap} subtitle="Prepare for your first school visit through guided reading, roleplay, and a knowledge check."
+        action={{ label: 'Open playbook', onPress: () => router.push('/sales/playbook') }} />
+      <SalesPanel title={`${completedCount} of ${trainingModules.length} lessons completed`} tone="mint">
         <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: trainingModules.length, now: completedCount }} style={{ height: 8, backgroundColor: colors.border, borderRadius: 8 }}>
-          <View style={{ height: 8, width: `${completedCount / trainingModules.length * 100}%`, backgroundColor: brandColors.blue, borderRadius: 8 }} />
+          <View style={{ height: 8, width: `${completedCount / trainingModules.length * 100}%`, backgroundColor: success.accent, borderRadius: 8 }} />
         </View>
         <Text style={[styles.body, { color: colors.textSecondary }]}>Progress is saved for your account on this device. This is self-paced practice; arrange a manager-observed roleplay before independent field visits.</Text>
         {loading && <ActivityIndicator color={colors.primary} />}
         {!storageKey && <Text style={{ color: colors.textSecondary }}>Sign in to save your progress.</Text>}
         {error && <><Text accessibilityRole="alert" style={{ color: colors.textPrimary }}>{error}</Text>{button('Retry progress', () => setReload((value) => value + 1))}</>}
-      </View>
+      </SalesPanel>
       <View style={styles.filters}>
-        {trainingModules.map((item) => <Pressable key={item.id} accessibilityRole="button" accessibilityState={{ selected: item.id === activeId }} aria-selected={item.id === activeId} disabled={saving} onPress={() => chooseLesson(item.id)} style={[styles.filter, { borderColor: colors.border, backgroundColor: item.id === activeId ? colors.primary : card.backgroundColor }]}>
+        {trainingModules.map((item) => <Pressable key={item.id} {...(item.id === activeId ? salesFilledProps : {})} accessibilityRole="button" accessibilityState={{ selected: item.id === activeId }} aria-selected={item.id === activeId} disabled={saving} onPress={() => chooseLesson(item.id)} style={[styles.filter, { borderColor: colors.border, backgroundColor: item.id === activeId ? salesColors.actionFill : card.backgroundColor }]}>
           <Text style={{ color: item.id === activeId ? '#FFFFFF' : colors.textPrimary }}>{completed[item.id] ? '✓ ' : ''}{item.title}</Text>
         </Pressable>)}
       </View>
-      <View style={[styles.chapter, card]}>
-        <Text style={styles.eyebrow}>{lesson.duration} · {completed[lesson.id] ? 'COMPLETED · REVIEW ANYTIME' : 'READ, PRACTICE, CHECK'}</Text>
+      <View {...salesSurfaceProps} style={[styles.chapter, card]}>
+        <SalesBadge label={`${lesson.duration}${completed[lesson.id] ? ' · Completed' : ''}`} tone={completed[lesson.id] ? 'mint' : 'blue'} />
         <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>{lesson.title}</Text>
         <Text style={[styles.body, { color: colors.textSecondary }]}>{lesson.objective}</Text>
         <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Read the relevant chapters</Text>
         {lesson.chapterIds.map((id) => <Pressable key={id} accessibilityRole="link" onPress={() => router.push(`/sales/playbook?chapter=${id}` as any)}>
-          <Text style={[styles.body, { color: colors.primary }]}>{playbookChapters.find((chapter) => chapter.id === id)?.title} →</Text>
+          <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', minHeight: 44 }}>
+            <BookOpen size={17} color={palette.action} /><Text style={[styles.body, { color: palette.action, flexShrink: 1 }]}>{playbookChapters.find((chapter) => chapter.id === id)?.title}</Text>
+          </View>
         </Pressable>)}
         <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Practice aloud</Text>
         <Text style={[styles.body, { color: colors.textSecondary }]}>{lesson.exercise}</Text>
@@ -105,13 +109,13 @@ export default function SalesTrainingScreen() {
         </Pressable>)}
         {button('Check answer', () => setChecked(true), answer === null || saving)}
         {checked && <View accessibilityRole="alert" style={{ gap: 8 }}>
-          <Text style={[styles.sectionTitle, { color: answer === lesson.answer ? brandColors.blue : colors.textPrimary }]}>{answer === lesson.answer ? 'Correct' : 'Try again'}</Text>
+          <Text style={[styles.sectionTitle, { color: answer === lesson.answer ? success.accent : colors.warning }]}>{answer === lesson.answer ? 'Correct' : 'Try again'}</Text>
           <Text style={[styles.body, { color: colors.textSecondary }]}>{answer === lesson.answer ? lesson.explanation : 'Review the linked chapter, then choose another answer.'}</Text>
         </View>}
         {!completed[lesson.id] && button(saving ? 'Saving progress…' : 'Complete lesson', saveLesson, !practiced || !checked || answer !== lesson.answer || saving || loading || !!error || !storageKey)}
-        {completed[lesson.id] && <Text accessibilityLiveRegion="polite" style={[styles.body, { color: brandColors.blue }]}>Lesson complete. Your progress is saved.</Text>}
+        {completed[lesson.id] && <Text accessibilityLiveRegion="polite" style={[styles.body, { color: success.accent }]}>Lesson complete. Your progress is saved.</Text>}
       </View>
-      {completedCount === trainingModules.length && <View style={[styles.chapter, card]}>
+      {completedCount === trainingModules.length && <View {...salesSurfaceProps} style={[styles.chapter, card]}>
         <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Practice path complete</Text>
         <Text style={[styles.body, { color: colors.textSecondary }]}>Next: ask your manager to observe a full discovery, demo, objection response and close. Bring a sample implementation handoff and confirm your approved pricing and demo setup.</Text>
       </View>}

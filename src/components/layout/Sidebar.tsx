@@ -1,3 +1,4 @@
+import { liquidChromeProps } from '../ui/liquidMaterial';
 import { MotionPressable } from '../ui/MotionPressable';
 import React, { useState, useCallback, useMemo, useEffect } from 'react';
 import {
@@ -1011,6 +1012,7 @@ export const Sidebar = React.memo(function Sidebar({
   );
   return (
     <View
+      {...liquidChromeProps}
       style={[
         styles.sidebar,
         {
@@ -1106,15 +1108,7 @@ export const Sidebar = React.memo(function Sidebar({
                   } ${title}`}
                   accessibilityState={{ expanded: open }}
                   onPress={toggleGroup}
-                  style={({ hovered }) => [
-                    styles.groupToggle,
-                    collapsed && styles.collapsedItem,
-                    {
-                      backgroundColor: hovered
-                        ? colors.sidebarItemHover
-                        : 'transparent',
-                    },
-                  ]}
+                  style={[styles.groupToggle, collapsed && styles.collapsedItem]}
                 >
                   {collapsed ? (
                     group.items[0]?.icon(colors.sidebarTextMuted, 19)
@@ -1162,14 +1156,12 @@ export const Sidebar = React.memo(function Sidebar({
                       accessibilityState={{ selected: active }}
                       aria-selected={active}
                       onPress={() => navigate(item.route)}
-                      style={({ hovered }) => [
+                      style={[
                         styles.navItem,
                         collapsed && styles.collapsedItem,
                         {
                           backgroundColor: active
                             ? colors.sidebarItemActive
-                            : hovered
-                            ? colors.sidebarItemHover
                             : 'transparent',
                         },
                       ]}

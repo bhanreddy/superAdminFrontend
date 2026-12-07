@@ -1,3 +1,4 @@
+import { liquidChromeProps, liquidModeProps } from '../ui/liquidMaterial';
 import React from 'react';
 import {
   Modal,
@@ -38,8 +39,8 @@ export const CommandCenterMfaModal: React.FC<MfaModalProps> = ({
       animationType="fade"
       onRequestClose={onClose}
     >
-      <View style={styles.backdrop}>
-        <View style={styles.dialog}>
+      <View {...liquidModeProps('dark')} style={styles.backdrop}>
+        <View {...liquidChromeProps} style={styles.dialog}>
           {/* Header */}
           <View style={styles.headerRow}>
             <View style={styles.headerLeft}>
@@ -144,7 +145,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     padding: 20,
-    filter: Platform.OS === 'web' ? 'backdrop-filter: blur(8px)' : undefined,
   } as any,
   dialog: {
     width: '100%',

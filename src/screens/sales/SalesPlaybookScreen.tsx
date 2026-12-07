@@ -1,5 +1,5 @@
 import { workspaceUi } from '../../constants/layout';
-import { brandColors, experienceColors } from '../../constants/experienceColors';
+import { brandColors, experienceColors, salesColors, getCardTone } from '../../constants/experienceColors';
 import React, { useMemo, useRef, useState } from 'react';
 import { View, Text, ScrollView, TextInput, Pressable, StyleSheet, Linking } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -8,6 +8,8 @@ import { BookOpen, ArrowRight, Search, MapPin, Brain, MessageSquare, ClipboardLi
 import { useTheme } from '../../contexts/ThemeContext';
 import { playbookChapters } from '../../content/salesPlaybook';
 import { regionalGuides, stakeholderGuides, psychologyPrinciples, fieldObjections, researchSources, visitChecklist, meetingPriorities, meetingStages, buildVisitPlan, SchoolRegion } from '../../content/salesFieldGuide';
+
+import { SalesHero, salesFilledProps, salesSurfaceProps, useSalesLayout } from './salesUi';
 
 type Tab = 'Field guide' | 'Buyer psychology' | 'Objection lab' | 'Visit planner';
 const tabs = [
@@ -26,6 +28,8 @@ const journey = [
 
 export default function SalesPlaybookScreen({ onOpenMeetings }: { onOpenMeetings?: () => void }) {
   const { isDark, colors } = useTheme();
+  const { palette } = useSalesLayout();
+  const progress = getCardTone('mint', isDark);
   const router = useRouter();
   const { chapter } = useLocalSearchParams<{ chapter?: string | string[] }>();
   const chapterId = Array.isArray(chapter) ? chapter[0] : chapter;
@@ -77,12 +81,12 @@ export default function SalesPlaybookScreen({ onOpenMeetings }: { onOpenMeetings
   const objection = fieldObjections.find((item) => item.id === objectionId)!;
   const plan = buildVisitPlan({ school, region, stakeholderId, priority, stage, baseline, owner, reviewDate });
   const border = colors.borderSubtle;
-  const pageBackground = colors.background;
+  const pageBackground = palette.canvas;
   const card = { backgroundColor: colors.card, borderColor: border };
   const muted = { color: colors.textSecondary };
   const ink = { color: colors.textPrimary };
-  const accent = colors.primary;
-  const tint = colors.primaryMuted;
+  const accent = palette.action;
+  const tint = palette.inset;
   const copy = async (value: string, label: string) => {
     try {
       const copied = await Clipboard.setStringAsync(value);
@@ -93,8 +97,8 @@ export default function SalesPlaybookScreen({ onOpenMeetings }: { onOpenMeetings
     try { await Linking.openURL(url); } catch { setNotice('Could not open the source. Try again when your browser is available.'); }
   };
   const pill = (label: string, active: boolean, onPress: () => void, a11y = label) => (
-    <Pressable key={label} accessibilityRole="button" accessibilityLabel={a11y} accessibilityState={{ selected: active }} aria-selected={active} onPress={onPress}
-      style={({ pressed }) => [ui.filter, { borderColor: active ? (colors.primaryFill) : border, backgroundColor: active ? (colors.primaryFill) : card.backgroundColor, opacity: pressed ? 0.7 : 1 }]}>
+    <Pressable key={label} {...(active ? salesFilledProps : {})} accessibilityRole="button" accessibilityLabel={a11y} accessibilityState={{ selected: active }} aria-selected={active} onPress={onPress}
+      style={({ pressed }) => [ui.filter, { borderColor: active ? salesColors.actionFill : border, backgroundColor: active ? salesColors.actionFill : card.backgroundColor, opacity: pressed ? 0.7 : 1 }]}>
       <Text style={[ui.pillText, { color: active ? '#FFFFFF' : muted.color }]}>{label}</Text>
     </Pressable>
   );
@@ -123,11 +127,11 @@ export default function SalesPlaybookScreen({ onOpenMeetings }: { onOpenMeetings
     ? <View style={[ui.sideColumn, { gap: 10 }]}>{children}</View>
     : <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 10, paddingBottom: 2 }}>{children}</ScrollView>;
   const checklist = (
-    <View style={[ui.panel, card]}>
+    <View {...salesSurfaceProps} style={[ui.panel, card]}>
       <View style={ui.between}><View style={[ui.contextIcon, { backgroundColor: tint }]}><ClipboardList size={20} color={accent} /></View><Text style={[ui.counter, { color: accent, backgroundColor: tint }]}>{checked.length}/{visitChecklist.length} ready</Text></View>
       <Text style={[ui.sectionTitle, ink]}>Before you walk in</Text>
       <Text style={[ui.small, muted]}>Five small checks for a confident school visit.</Text>
-      <View accessibilityRole="progressbar" accessibilityLabel="Visit preparation" accessibilityValue={{ min: 0, max: visitChecklist.length, now: checked.length }} style={[ui.progressTrack, { backgroundColor: tint }]}><View style={[ui.progressFill, { width: `${checked.length / visitChecklist.length * 100}%`, backgroundColor: accent }]} /></View>
+      <View accessibilityRole="progressbar" accessibilityLabel="Visit preparation" accessibilityValue={{ min: 0, max: visitChecklist.length, now: checked.length }} style={[ui.progressTrack, { backgroundColor: tint }]}><View style={[ui.progressFill, { width: `${checked.length / visitChecklist.length * 100}%`, backgroundColor: progress.accent }]} /></View>
       {visitChecklist.map((item, index) => {
         const done = checked.includes(index);
         return <Pressable key={item} accessibilityRole="checkbox" accessibilityLabel={item} accessibilityState={{ checked: done }} aria-checked={done}
@@ -146,22 +150,16 @@ export default function SalesPlaybookScreen({ onOpenMeetings }: { onOpenMeetings
     <ScrollView ref={scrollRef} style={{ backgroundColor: pageBackground }} contentContainerStyle={[ui.playbookPage, { padding: compact ? 16 : 28 }]}
       onLayout={(event) => { const next = event.nativeEvent.layout.width; if (next > 0) setWidth(next); }}>
       <View style={ui.workspace}>
-        {onOpenMeetings && <Pressable accessibilityRole="button" onPress={onOpenMeetings}
-          style={[ui.trainingLink, { alignSelf: 'flex-start', backgroundColor: card.backgroundColor, borderColor: border }]}>
-          <Monitor size={17} color={accent} /><Text style={[ui.smallBold, ink]}>Meeting playbook</Text>
-          <ArrowRight size={16} color={accent} />
-        </Pressable>}
-        <View style={ui.headingRow}>
-          <View style={ui.brandRow}>
-            <View style={[ui.brandIcon, { backgroundColor: tint }]}><BookOpen size={22} color={accent} /></View>
-            <View style={{ gap: 3 }}><Text style={[ui.eyebrow, { color: muted.color, marginBottom: 0 }]}>SCHOOLIMS / SALES ENABLEMENT</Text><Text accessibilityRole="header" style={[ui.pageTitle, ink]}>Sales Playbook<Text style={[ui.titleDot, { color: accent }]}>.</Text></Text></View>
-          </View>
-          <Pressable accessibilityRole="button" accessibilityLabel="Start sales training" onPress={() => router.push('/sales/training' as any)} style={({ pressed }) => [ui.trainingLink, { backgroundColor: card.backgroundColor, borderColor: border, opacity: pressed ? 0.75 : 1 }]}>
-            <GraduationCap size={17} color={accent} />{!compact && <><Text style={[ui.smallBold, ink]}>Sales training</Text><ArrowUpRight size={15} color={muted.color} /></>}
-          </Pressable>
-        </View>
+        <SalesHero title="Sales Playbook" icon={BookOpen} subtitle="Prepare a school visit, rehearse objections, and find the right conversation starter."
+          action={{ label: 'Sales training', onPress: () => router.push('/sales/training') }}>
+          {onOpenMeetings && <Pressable accessibilityRole="button" onPress={onOpenMeetings}
+            style={[ui.trainingLink, { alignSelf: 'flex-start', backgroundColor: palette.surface, borderColor: palette.line }]}>
+            <Monitor size={17} color={accent} /><Text style={[ui.smallBold, ink]}>Meeting playbook</Text>
+            <ArrowRight size={16} color={accent} />
+          </Pressable>}
+        </SalesHero>
 
-        <View style={[ui.hero, { padding: compact ? 24 : 36, backgroundColor: colors.primaryMuted, borderColor: colors.borderSubtle }]}>
+        <View style={[ui.hero, { padding: compact ? 24 : 36, backgroundColor: tint, borderColor: palette.line }]}>
           <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[ui.heroOrbit, { borderColor: isDark ? '#3C3456' : '#DDD5F4' }]} />
           <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[ui.heroOrbitInner, { borderColor: isDark ? '#3C3456' : '#DDD5F4' }]} />
           <View style={ui.heroRow}>
@@ -169,7 +167,7 @@ export default function SalesPlaybookScreen({ onOpenMeetings }: { onOpenMeetings
               <View style={[ui.heroBadge, { backgroundColor: isDark ? brandColors.redNight : '#FFFFFFAA' }]}><Text style={[ui.heroBadgeText, { color: accent }]}>THE REGIONAL FIELD EDITION</Text></View>
               <Text accessibilityRole="header" style={[ui.heroTitle, ink, { fontSize: compact ? 30 : wide ? 44 : 37, lineHeight: compact ? 37 : wide ? 53 : 46 }]}>Better conversations.{'\n'}<Text style={{ color: accent }}>Stronger school{wide ? ' ' : '\n'}partnerships.</Text></Text>
               <Text style={[ui.heroSubtitle, { color: isDark ? experienceColors.dark.muted : brandColors.muted }]}>A little preparation. A deeper understanding. Your field guide to meaningful school partnerships in Telangana & Karnataka.</Text>
-              <Pressable accessibilityRole="button" accessibilityLabel="Prepare my next visit" onPress={() => switchTab('Visit planner')} style={({ pressed }) => [ui.heroButton, { opacity: pressed ? 0.85 : 1, transform: [{ translateY: pressed ? 1 : 0 }] }]}>
+              <Pressable {...salesFilledProps} accessibilityRole="button" accessibilityLabel="Prepare my next visit" onPress={() => switchTab('Visit planner')} style={({ pressed }) => [ui.heroButton, { backgroundColor: salesColors.actionFill, opacity: pressed ? 0.85 : 1, transform: [{ translateY: pressed ? 1 : 0 }] }]}>
                 <ClipboardList size={16} color="#FFFFFF" /><Text style={ui.heroButtonText}>Prepare my next visit</Text><ArrowRight size={17} color="#FFFFFF" />
               </Pressable>
             </View>
@@ -202,7 +200,7 @@ export default function SalesPlaybookScreen({ onOpenMeetings }: { onOpenMeetings
         <ScrollView onLayout={(event) => { navigationTop.current = event.nativeEvent.layout.y; }} horizontal showsHorizontalScrollIndicator={false} style={[ui.tabShell, card]} contentContainerStyle={ui.tabBar}>
           {tabs.map(({ label, icon: Icon, detail }) => <Pressable key={label} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: tab === label }} aria-selected={tab === label} onPress={() => switchTab(label)}
             style={({ pressed }) => [ui.tab, { backgroundColor: tab === label ? tint : 'transparent', borderColor: tab === label ? (isDark ? brandColors.redNight : brandColors.roseSoft) : 'transparent', opacity: pressed ? 0.75 : 1 }]}>
-            <View style={[ui.tabIcon, { backgroundColor: tab === label ? (colors.primaryFill) : pageBackground }]}><Icon size={18} color={tab === label ? '#FFFFFF' : muted.color} /></View>
+            <View style={[ui.tabIcon, { backgroundColor: tab === label ? salesColors.actionFill : pageBackground }]}><Icon size={18} color={tab === label ? '#FFFFFF' : muted.color} /></View>
             <View style={{ gap: 2 }}><View style={ui.brandRow}><Text style={[ui.tabText, { color: tab === label ? accent : ink.color }]}>{label}</Text>{label === 'Objection lab' && <Text style={[ui.tabCount, { backgroundColor: isDark ? experienceColors.dark.surface : brandColors.paperDeep, color: accent }]}>{fieldObjections.length}</Text>}</View>{!compact && <Text style={[ui.caption, muted]}>{detail}</Text>}</View>
           </Pressable>)}
         </ScrollView>
@@ -221,7 +219,7 @@ export default function SalesPlaybookScreen({ onOpenMeetings }: { onOpenMeetings
           </ScrollView>
           <View style={[ui.columns, !wide && { flexDirection: 'column' }]}>
             <View style={ui.mainColumn}>
-              <View style={[ui.panel, card]}>
+              <View {...salesSurfaceProps} style={[ui.panel, card]}>
                 <View style={ui.sectionHeading}><View style={{ flex: 1, gap: 4 }}><Text style={[ui.eyebrow, { color: accent }]}>LOCAL CONTEXT / {region.toUpperCase()}</Text><Text style={[ui.sectionTitle, ink]}>A familiar language. A warmer opening.</Text></View><View style={[ui.contextIcon, { backgroundColor: tint }]}><MapPin size={20} color={accent} /></View></View>
                 <Text style={[ui.body, muted]}>{local.context}</Text>
                 <View style={[ui.quoteBox, { backgroundColor: tint, borderLeftColor: accent }]}>
@@ -233,7 +231,7 @@ export default function SalesPlaybookScreen({ onOpenMeetings }: { onOpenMeetings
                 {local.questions.map((question, index) => <View key={question} style={ui.promptRow}><Text style={[ui.promptNumber, { color: accent }]}>0{index + 1}</Text><Text style={[ui.small, muted, { flex: 1 }]}>{question}</Text></View>)}
                 <Text style={[ui.caption, muted]}>Conversation examples, not product translations. Ask their language preference; have school-facing copy reviewed by a fluent local colleague.</Text>
               </View>
-              <View style={[ui.panel, card]}>
+              <View {...salesSurfaceProps} style={[ui.panel, card]}>
                 <View style={ui.sectionHeading}><View style={{ flex: 1, gap: 4 }}><Text style={[ui.eyebrow, { color: accent }]}>READ THE ROOM</Text><Text style={[ui.sectionTitle, ink]}>Same school. Different priorities.</Text></View><View style={[ui.contextIcon, { backgroundColor: tint }]}><Users size={20} color={accent} /></View></View>
                 <View style={ui.filters}>{stakeholderGuides.map((item) => pill(item.label, stakeholderId === item.id, () => setStakeholderId(item.id)))}</View>
                 <Text style={[ui.smallBold, { color: accent }]}>{stakeholder.priority}</Text>
@@ -279,7 +277,7 @@ export default function SalesPlaybookScreen({ onOpenMeetings }: { onOpenMeetings
                 </View>}
               </View>;
             })}
-            {!chapters.length && <View style={[ui.panel, card]}><Search size={24} color={accent} /><Text style={[ui.sectionTitle, ink]}>No chapters match</Text><Text style={[ui.body, muted]}>Try another topic or reset your filters.</Text><Pressable accessibilityRole="button" accessibilityLabel="Reset chapter filters" onPress={() => { setSearch(''); setAudience('All'); }}><Text style={[ui.smallBold, { color: accent }]}>Reset filters →</Text></Pressable></View>}
+            {!chapters.length && <View {...salesSurfaceProps} style={[ui.panel, card]}><Search size={24} color={accent} /><Text style={[ui.sectionTitle, ink]}>No chapters match</Text><Text style={[ui.body, muted]}>Try another topic or reset your filters.</Text><Pressable accessibilityRole="button" accessibilityLabel="Reset chapter filters" onPress={() => { setSearch(''); setAudience('All'); }}><Text style={[ui.smallBold, { color: accent }]}>Reset filters →</Text></Pressable></View>}
           </View>
         </>}
 

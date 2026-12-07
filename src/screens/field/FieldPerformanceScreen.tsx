@@ -1,70 +1,50 @@
-import { workspaceUi } from '../../constants/layout';
-import { brandColors, experienceColors } from '../../constants/experienceColors';
 import React, { useCallback, useEffect, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, RefreshControl } from 'react-native';
-import { useTheme } from '../../contexts/ThemeContext';
+import { ScrollView, RefreshControl, View } from 'react-native';
+import { BarChart3, CircleCheck, Clock3, Route, Target } from 'lucide-react-native';
+import { Button } from '../../components/ui/Button';
 import { crmClient } from '../../api/crmClient';
-import { ConsoleAmbientBackground, GlassCard, SkeletonKpiGrid } from '../founder/founderUi';
+import { SalesHero, SalesBadge, SalesMetrics, SalesPanel, useSalesLayout } from '../sales/salesUi';
+import { Busy, Copy, territoryStyles, useTerritoryPageStyle } from '../territory/territoryUi';
+
+type Totals = { visited?: number; distance_km?: number; qualified?: number; followups_breached?: number };
 
 export default function FieldPerformanceScreen() {
-  const { colors } = useTheme();
-  const [data, setData] = useState<any>(null);
+  const { palette } = useSalesLayout();
+  const pageStyle = useTerritoryPageStyle();
+  const [totals, setTotals] = useState<Totals>();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      const [today, owners] = await Promise.all([
-        crmClient.get('/api/super-admin/field/today').then((r) => r.data),
-        crmClient.get('/api/super-admin/crm/sales-command/owners', { params: { period: 'week' } }).then((r) => r.data).catch(() => null),
-      ]);
-      setData({ today: today?.data ?? today, owners: owners?.data ?? owners });
-    } catch { /* offline */ }
+      const { data } = await crmClient.get('/api/super-admin/field/today');
+      setTotals((data?.data ?? data)?.totals);
+      setError(false);
+    } catch { setError(true); }
     finally { setLoading(false); setRefreshing(false); }
   }, []);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { void load(); }, [load]);
+  const onRefresh = () => { setRefreshing(true); void load(); };
 
-  const t = data?.today?.totals || {};
-  const cards = [
-    ['Schools Visited', t.visited ?? 0, brandColors.red],
-    ['Distance (KM)', t.distance_km ?? 0, colors.info],
-    ['Qualified Leads', t.qualified ?? 0, '#335F90'],
-    ['Follow-ups Breached', t.followups_breached ?? 0, colors.error],
-  ];
-
-  return (
-    <ConsoleAmbientBackground>
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 120 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} />}>
-        <Text style={[styles.title, { color: colors.textPrimary }]}>My Performance</Text>
-        <Text style={[styles.sub, { color: colors.textSecondary }]}>Quality over visit-count gaming — productive visits, decision makers, demos, proposals.</Text>
-        {loading ? <SkeletonKpiGrid /> : (
-          <View style={styles.grid}>
-            {cards.map(([label, val, color]: any) => (
-              <GlassCard key={label} style={styles.card}>
-                <Text style={[styles.val, { color }]}>{String(val)}</Text>
-                <Text style={[styles.label, { color: colors.textSecondary }]}>{label}</Text>
-              </GlassCard>
-            ))}
-          </View>
-        )}
-        <GlassCard style={styles.funnel}>
-          <Text style={[styles.h, { color: colors.textPrimary }]}>Conversion Funnel</Text>
-          <Text style={[styles.meta, { color: colors.textSecondary }]}>Visit → Demo → Proposal → Pilot → Win (from Sales Command).</Text>
-        </GlassCard>
-      </ScrollView>
-    </ConsoleAmbientBackground>
-  );
+  return <ScrollView style={{ backgroundColor: palette.canvas }} contentContainerStyle={pageStyle}
+    refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={palette.action} />}>
+    <SalesHero title="Field performance" icon={BarChart3} subtitle="Track today’s visits, travel, qualified leads, and overdue follow-ups." />
+    {error && <SalesPanel title="Field totals unavailable" tone="rose">
+      <Copy tone="error">Refresh to load the latest field activity.</Copy>
+      <Button title="Retry" onPress={onRefresh} loading={refreshing} size="sm" variant="outline" />
+    </SalesPanel>}
+    {loading ? <Busy /> : <SalesMetrics items={[
+      { label: 'Schools visited', value: totals?.visited ?? '—', icon: CircleCheck, tone: 'mint' },
+      { label: 'Distance (km)', value: totals?.distance_km ?? '—', icon: Route, tone: 'blue' },
+      { label: 'Qualified leads', value: totals?.qualified ?? '—', icon: Target, tone: 'lavender' },
+      { label: 'Follow-ups breached', value: totals?.followups_breached ?? '—', icon: Clock3, tone: 'honey' },
+    ]} />}
+    <SalesPanel title="Conversion stages" description="Sales Command tracks progression across these stages.">
+      <View style={territoryStyles.row}>
+        <SalesBadge label="Visit" tone="blue" /><SalesBadge label="Demo" tone="blue" />
+        <SalesBadge label="Proposal" tone="lavender" /><SalesBadge label="Pilot" tone="lavender" /><SalesBadge label="Win" tone="mint" />
+      </View>
+    </SalesPanel>
+  </ScrollView>;
 }
-
-const styles = StyleSheet.create({
-  title: { fontSize: 24, fontWeight: '800' },
-  sub: { fontSize: 12.5, marginTop: 2, marginBottom: 14, lineHeight: 17 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  card: { flex: 1, minWidth: 150, padding: workspaceUi.cardPadding },
-  val: { fontSize: 26, fontWeight: '800' },
-  label: { fontSize: 11.5, marginTop: 4, fontWeight: '600' },
-  funnel: { padding: 16, marginTop: 12 },
-  h: { fontSize: 15, fontWeight: '700' },
-  meta: { fontSize: 12.5, marginTop: 4 },
-});

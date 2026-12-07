@@ -1,3 +1,4 @@
+import { liquidAccentChromeProps, liquidChromeProps, liquidModeProps } from '../../components/ui/liquidMaterial';
 import React, { useState, useRef, useEffect } from 'react';
 import {
   View,
@@ -26,7 +27,7 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useLocalSearchParams, Link } from 'expo-router';
 
-import { brandColors } from '../../constants/experienceColors';
+import { brandColors, liquidGlossColors } from '../../constants/experienceColors';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { useCluster } from '../../contexts/ClusterContext';
@@ -280,7 +281,7 @@ export default function LoginScreen({ caMode = false }: { caMode?: boolean }) {
   );
 
   return (
-    <View style={styles.outerCanvas}>
+    <View {...liquidModeProps('light')} style={styles.outerCanvas}>
       <KeyboardAvoidingView
         style={styles.container}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -297,6 +298,7 @@ export default function LoginScreen({ caMode = false }: { caMode?: boolean }) {
           <View style={[styles.pageShell, isDesktop && styles.desktopShell]}>
             {isDesktop ? (
               <View
+                {...liquidAccentChromeProps}
                 style={[
                   styles.storyPanel,
                   windowWidth < 1200 && styles.storyPanelNarrow,
@@ -354,6 +356,7 @@ export default function LoginScreen({ caMode = false }: { caMode?: boolean }) {
             )}
 
             <View
+              {...liquidChromeProps}
               style={[
                 styles.accessPanel,
                 !isDesktop && styles.accessPanelMobile,
@@ -634,7 +637,7 @@ const serifFont = Platform.select({
 });
 
 const styles = StyleSheet.create({
-  outerCanvas: { flex: 1, backgroundColor: brandColors.paper },
+  outerCanvas: { flex: 1, backgroundColor: liquidGlossColors.light.canvas },
   container: { flex: 1 },
   scrollContent: { flexGrow: 1 },
   pageShell: { flex: 1, width: '100%', maxWidth: 1920, alignSelf: 'center' },
@@ -766,7 +769,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 64,
     paddingTop: 42,
     paddingBottom: 24,
-    backgroundColor: brandColors.paper,
+    backgroundColor: liquidGlossColors.light.canvas,
   },
   accessPanelMobile: { paddingTop: 36, paddingHorizontal: 30 },
   accessPanelCompact: { paddingHorizontal: 24, paddingTop: 30 },
@@ -846,9 +849,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    backgroundColor: brandColors.paperDeep,
+    backgroundColor: liquidGlossColors.light.raised,
     borderWidth: 1,
-    borderColor: brandColors.line,
+    borderColor: liquidGlossColors.light.line,
     paddingHorizontal: 12,
     paddingVertical: 11,
     borderRadius: 6,

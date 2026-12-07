@@ -1,39 +1,16 @@
-import type { ThemeColors } from '../../constants/theme';
-import { workspaceUi } from '../../constants/layout';
-import { ScreenHeader } from '../../components/ui/ScreenHeader';
+import React, { useCallback, useState } from 'react';
+import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { CheckCircle2, ClipboardList, Clock3, MapPin, School, Users } from 'lucide-react-native';
 import { Button } from '../../components/ui/Button';
-import { brandColors, experienceColors } from '../../constants/experienceColors';
-import React, { useCallback, useEffect, useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  Pressable,
-  RefreshControl,
-  Platform,
-  ActivityIndicator,
-} from 'react-native';
-import { useRouter } from 'expo-router';
-import {
-  Users,
-  School,
-  TrendingUp,
-  Clock,
-  CheckCircle2,
-  AlertCircle,
-  FileText,
-  ArrowUpRight,
-  ShieldCheck,
-  Sparkles,
-  ChevronRight,
-  UserCheck,
-} from 'lucide-react-native';
-import { useTheme } from '../../contexts/ThemeContext';
 import { useAuth } from '../../hooks/useAuth';
 import { superAdminApi } from '../../services/apiService';
 import { superAdminClient } from '../../api/superAdminClient';
-import { ConsoleAmbientBackground, GlassCard, bottomTabPad } from '../founder/founderUi';
+import { borderRadius, theme } from '../../constants/theme';
+import {
+  SalesBadge, SalesEmpty, SalesHeading, SalesHero, SalesIcon, SalesMetrics, SalesPanel, SalesTabs, salesStyles, salesSurfaceProps, useSalesLayout,
+} from '../sales/salesUi';
+import { Busy, Copy } from '../territory/territoryUi';
 
 interface ExecutiveUser {
   id: string;
@@ -45,333 +22,137 @@ interface ExecutiveUser {
   assigned_schools_count?: number;
 }
 
-export default function SalesManagerDashboard() {
-  const { colors, isDark } = useTheme();
-  const styles = React.useMemo(() => createStyles(colors), [colors]);
-  const { user, employeeId } = useAuth();
-  const router = useRouter();
-
-  const [executives, setExecutives] = useState<ExecutiveUser[]>([]);
-  const [schools, setSchools] = useState<any[]>([]);
-  const [requirements, setRequirements] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-
-  const loadData = useCallback(async () => {
-    try {
-      const [schRes, usrRes, reqRes] = await Promise.all([
-        superAdminApi.getSchools(),
-        superAdminClient.get('/api/super-admin/users?role=SALES_EXECUTIVE'),
-        superAdminClient.get('/api/super-admin/requirements'),
-      ]);
-
-      const rawSch: any = schRes;
-      const schList = Array.isArray(rawSch) ? rawSch : Array.isArray(rawSch?.data) ? rawSch.data : [];
-      setSchools(schList);
-      setExecutives(Array.isArray(usrRes.data) ? usrRes.data : usrRes.data?.data || []);
-      setRequirements(Array.isArray(reqRes.data) ? reqRes.data : reqRes.data?.data || []);
-    } catch (err) {
-      console.error('Error loading sales manager data:', err);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
-
-  const onRefresh = useCallback(() => {
-    setRefreshing(true);
-    loadData();
-  }, [loadData]);
-
-  const liveSchools = schools.filter((s) => s.onboarding_status === 'live').length;
-  const buildReadySchools = schools.filter((s) => s.onboarding_status === 'apk_delivered').length;
-  const pendingDataSchools = schools.filter((s) => s.onboarding_status === 'pending_build').length;
-
-  return (
-    <ConsoleAmbientBackground>
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: bottomTabPad }}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
-        }
-      >
-        {/* Hero Header */}
-        <ScreenHeader
-          eyebrow={['Sales Manager', employeeId].filter(Boolean).join(' · ')}
-          title="Sales Pipeline & Team Performance"
-          subtitle="Monitor your team, territory coverage, and school pipeline readiness."
-
-        />
-
-        {/* Operational Metrics Cards */}
-        <View style={styles.statGrid}>
-          <GlassCard style={styles.statCard}>
-            <View style={[styles.statIcon, { backgroundColor: colors.infoDim }]}>
-              <School size={20} color={brandColors.red} />
-            </View>
-            <Text style={[styles.statVal, { color: colors.textPrimary }]}>{schools.length}</Text>
-            <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Pipeline Schools</Text>
-          </GlassCard>
-
-          <GlassCard style={styles.statCard}>
-            <View style={[styles.statIcon, { backgroundColor: colors.infoDim }]}>
-              <Users size={20} color={colors.info} />
-            </View>
-            <Text style={[styles.statVal, { color: colors.textPrimary }]}>{executives.length}</Text>
-            <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Sales Executives</Text>
-          </GlassCard>
-
-          <GlassCard style={styles.statCard}>
-            <View style={[styles.statIcon, { backgroundColor: colors.warningDim }]}>
-              <Clock size={20} color={colors.warning} />
-            </View>
-            <Text style={[styles.statVal, { color: colors.textPrimary }]}>{pendingDataSchools}</Text>
-            <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Awaiting Data</Text>
-          </GlassCard>
-
-          <GlassCard style={styles.statCard}>
-            <View style={[styles.statIcon, { backgroundColor: colors.infoDim }]}>
-              <CheckCircle2 size={20} color="#335F90" />
-            </View>
-            <Text style={[styles.statVal, { color: colors.textPrimary }]}>{liveSchools + buildReadySchools}</Text>
-            <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Build Ready / Live</Text>
-          </GlassCard>
-        </View>
-
-        {/* Sales Executives Table */}
-        <View style={styles.sectionHeaderRow}>
-          <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
-            Sales Executives & Territory Coverage
-          </Text>
-          <Pressable accessibilityRole="button"
-            onPress={() => router.push('/(app)/users' as any)}
-            style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
-          >
-            <Text style={{ fontSize: 12, fontWeight: '600', color: colors.primary }}>Manage Team</Text>
-            <ArrowUpRight size={14} color={colors.primary} />
-          </Pressable>
-        </View>
-
-        <GlassCard noPad style={{ marginBottom: 24 }}>
-          {executives.length === 0 ? (
-            <View style={{ padding: 24, alignItems: 'center' }}>
-              <Text style={{ color: colors.textSecondary }}>No sales executives found.</Text>
-            </View>
-          ) : (
-            executives.map((exec, idx) => (
-              <View
-                key={exec.id}
-                style={[
-                  styles.execRow,
-                  idx > 0 && { borderTopWidth: 1, borderTopColor: colors.divider },
-                ]}
-              >
-                <View style={styles.execAvatar}>
-                  <Text style={styles.execAvatarText}>
-                    {exec.full_name.slice(0, 2).toUpperCase()}
-                  </Text>
-                </View>
-
-                <View style={{ flex: 1 }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                    <Text style={[styles.execName, { color: colors.textPrimary }]}>
-                      {exec.full_name}
-                    </Text>
-                    <View style={styles.idTag}>
-                      <Text style={styles.idTagText}>{exec.employee_id}</Text>
-                    </View>
-                  </View>
-                  <Text style={[styles.execMeta, { color: colors.textTertiary }]}>
-                    {exec.email} · Territory: {exec.territory || 'Unassigned'}
-                  </Text>
-                </View>
-
-                <View style={{ alignItems: 'flex-end', gap: 4 }}>
-                  <View style={styles.countPill}>
-                    <School size={12} color={brandColors.red} />
-                    <Text style={styles.countText}>
-                      {exec.assigned_schools_count || 0} Schools
-                    </Text>
-                  </View>
-                  <Text style={{ fontSize: 10.5, color: colors.textTertiary }}>
-                    Status: {exec.status}
-                  </Text>
-                </View>
-              </View>
-            ))
-          )}
-        </GlassCard>
-
-        {/* Pipeline Requirements Raised by Team */}
-        <View style={styles.sectionHeaderRow}>
-          <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
-            Requirements Raised by Sales Team
-          </Text>
-          <Pressable accessibilityRole="button"
-            onPress={() => router.push('/(app)/requirements' as any)}
-            style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
-          >
-            <Text style={{ fontSize: 12, fontWeight: '600', color: colors.primary }}>View All</Text>
-            <ArrowUpRight size={14} color={colors.primary} />
-          </Pressable>
-        </View>
-
-        <GlassCard noPad>
-          {requirements.length === 0 ? (
-            <View style={{ padding: 24, alignItems: 'center' }}>
-              <Text style={{ color: colors.textSecondary }}>No pending requirements raised.</Text>
-            </View>
-          ) : (
-            requirements.slice(0, 5).map((req, idx) => (
-              <View
-                key={req.id}
-                style={[
-                  styles.reqRow,
-                  idx > 0 && { borderTopWidth: 1, borderTopColor: colors.divider },
-                ]}
-              >
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.reqTitle, { color: colors.textPrimary }]}>{req.title}</Text>
-                  <Text style={[styles.reqMeta, { color: colors.textTertiary }]}>
-                    School ID: {req.school_id} · Raised by: {req.raised_by_name || 'Executive'} · Priority: {req.priority}
-                  </Text>
-                </View>
-                <View style={styles.reqStatusPill}>
-                  <Text style={styles.reqStatusText}>{req.status}</Text>
-                </View>
-              </View>
-            ))
-          )}
-        </GlassCard>
-      </ScrollView>
-    </ConsoleAmbientBackground>
-  );
+interface Requirement {
+  id: string;
+  title: string;
+  status?: string;
+  priority?: string;
+  school_id?: number;
+  raised_by_name?: string;
 }
 
-const createStyles = (colors: ThemeColors) => StyleSheet.create({
+type PipelineSchool = { onboarding_status?: string };
+type Tab = 'team' | 'requirements';
+type Row = ExecutiveUser | Requirement;
 
-  statGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
-    marginBottom: 24,
-  },
-  statCard: {
-    flex: 1,
-    minWidth: 130,
-    padding: workspaceUi.cardPadding,
-  },
-  statIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 10,
-  },
-  statVal: {
-    fontSize: 24,
-    fontWeight: '800',
-    letterSpacing: -0.5,
-  },
-  statLabel: {
-    fontSize: 11.5,
-    marginTop: 2,
-    fontWeight: '500',
-  },
+const tabs: ReadonlyArray<{ key: Tab; label: string; icon: typeof Users }> = [
+  { key: 'team', label: 'Team coverage', icon: Users },
+  { key: 'requirements', label: 'Requirements', icon: ClipboardList },
+];
+const rowKey = (row: Row) => String(row.id);
 
-  sectionHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 12,
-  },
-  sectionTitle: {
-    fontSize: workspaceUi.sectionTitle.fontSize,
-    fontWeight: workspaceUi.sectionTitle.fontWeight,
-  },
+function rowsFrom<T>(value: T[] | { data?: T[] } | null | undefined): T[] {
+  if (Array.isArray(value)) return value;
+  return Array.isArray(value?.data) ? value.data : [];
+}
 
-  execRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 16,
-    gap: 14,
-  },
-  execAvatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: colors.infoDim,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  execAvatarText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: colors.primary,
-  },
-  execName: {
-    fontSize: 14.5,
-    fontWeight: '700',
-  },
-  idTag: {
-    paddingVertical: 2,
-    paddingHorizontal: 6,
-    borderRadius: 6,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-  },
-  idTagText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: colors.info,
-  },
-  execMeta: {
-    fontSize: 11.5,
-    marginTop: 3,
-  },
-  countPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingVertical: 4,
-    paddingHorizontal: 8,
-    borderRadius: 8,
-    backgroundColor: colors.infoDim,
-  },
-  countText: {
-    fontSize: 11.5,
-    fontWeight: '700',
-    color: colors.primary,
-  },
+export default function SalesManagerDashboard() {
+  const { palette } = useSalesLayout();
+  const { employeeId } = useAuth();
+  const router = useRouter();
+  const [executives, setExecutives] = useState<ExecutiveUser[]>([]);
+  const [schools, setSchools] = useState<PipelineSchool[]>([]);
+  const [requirements, setRequirements] = useState<Requirement[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [errors, setErrors] = useState({ schools: false, team: false, requirements: false });
+  const [tab, setTab] = useState<Tab>('team');
 
-  reqRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 14,
-    gap: 12,
-  },
-  reqTitle: {
-    fontSize: 13.5,
-    fontWeight: '600',
-  },
-  reqMeta: {
-    fontSize: 11,
-    marginTop: 3,
-  },
-  reqStatusPill: {
-    paddingVertical: 4,
-    paddingHorizontal: 10,
-    borderRadius: 8,
-    backgroundColor: colors.warningDim,
-  },
-  reqStatusText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: colors.warning,
-  },
+  const loadData = useCallback(async () => {
+    const [schoolResult, teamResult, requirementResult] = await Promise.allSettled([
+      superAdminApi.getSchools(),
+      superAdminClient.get('/api/super-admin/users?role=SALES_EXECUTIVE'),
+      superAdminClient.get('/api/super-admin/requirements'),
+    ]);
+    if (schoolResult.status === 'fulfilled') setSchools(rowsFrom<PipelineSchool>(schoolResult.value));
+    if (teamResult.status === 'fulfilled') setExecutives(rowsFrom<ExecutiveUser>(teamResult.value.data));
+    if (requirementResult.status === 'fulfilled') setRequirements(rowsFrom<Requirement>(requirementResult.value.data));
+    setErrors({ schools: schoolResult.status === 'rejected', team: teamResult.status === 'rejected',
+      requirements: requirementResult.status === 'rejected' });
+    setLoading(false);
+    setRefreshing(false);
+  }, []);
+  useFocusEffect(useCallback(() => { void loadData(); }, [loadData]));
+  const onRefresh = useCallback(() => { setRefreshing(true); void loadData(); }, [loadData]);
+  const renderRow = useCallback(({ item }: { item: Row }) => 'full_name' in item
+    ? <ExecutiveRow executive={item} /> : <RequirementRow requirement={item} />, []);
+
+  const team = tab === 'team';
+  const rows = team ? executives : requirements;
+  const ready = schools.filter((school) => school.onboarding_status === 'live' || school.onboarding_status === 'apk_delivered').length;
+  const pending = schools.filter((school) => school.onboarding_status === 'pending_build').length;
+  return <FlatList data={rows} keyExtractor={rowKey} renderItem={renderRow} initialNumToRender={8} maxToRenderPerBatch={8} windowSize={7}
+    style={{ backgroundColor: palette.canvas }} contentContainerStyle={styles.content}
+    ItemSeparatorComponent={RowSeparator} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={palette.action} />}
+    ListHeaderComponent={<View style={styles.header}>
+      <SalesHero title="Sales pipeline" context={['Sales manager', employeeId].filter(Boolean).join(' · ')} icon={Users}
+        subtitle="Track school readiness, executive coverage, and requirements from the field."
+        action={{ label: 'Manage team', onPress: () => router.push('/(app)/users') }} />
+      <SalesMetrics items={[
+        { label: 'Pipeline schools', value: loading || errors.schools ? '—' : schools.length, icon: School, tone: 'blue' },
+        { label: 'Sales executives', value: loading || errors.team ? '—' : executives.length, icon: Users, tone: 'lavender' },
+        { label: 'Awaiting data', value: loading || errors.schools ? '—' : pending, icon: Clock3, tone: 'honey' },
+        { label: 'Build ready or live', value: loading || errors.schools ? '—' : ready, icon: CheckCircle2, tone: 'mint' },
+      ]} />
+      {Object.values(errors).some(Boolean) && <SalesPanel title="Sales information unavailable" tone="rose">
+        <Copy tone="error">{[errors.schools && 'School pipeline', errors.team && 'Team coverage', errors.requirements && 'Requirements'].filter(Boolean).join(' · ')}</Copy>
+        <Button title="Retry" variant="outline" size="sm" loading={refreshing} onPress={onRefresh} />
+      </SalesPanel>}
+      <SalesTabs items={tabs} value={tab} onChange={setTab} accessibilityLabel="Sales manager workspace" />
+      <SalesHeading title={team ? 'Sales executives' : 'Team requirements'}
+        description={loading || errors[tab] ? undefined : `${rows.length} ${team ? 'team members' : 'records'}`}
+        action={team ? undefined : <Button title="Open requirements" size="sm" variant="outline" onPress={() => router.push('/(app)/requirements')} />} />
+    </View>}
+    ListEmptyComponent={loading ? <Busy /> : errors[tab] ? null : <SalesEmpty
+      icon={team ? Users : ClipboardList} title={team ? 'No sales executives found' : 'No requirements raised yet'} />} />;
+}
+
+const ExecutiveRow = React.memo(function ExecutiveRow({ executive }: { executive: ExecutiveUser }) {
+  const { palette } = useSalesLayout();
+  return <View {...salesSurfaceProps} style={[styles.row, { backgroundColor: palette.surface, borderColor: palette.line }]}>
+    <View style={styles.identity}>
+      <SalesIcon icon={MapPin} tone="blue" />
+      <View style={styles.copy}>
+        <Text style={[salesStyles.metricLabel, { color: palette.ink }]}>{executive.full_name}</Text>
+        <Text style={[salesStyles.caption, { color: palette.muted }]}>{[executive.employee_id, executive.email].filter(Boolean).join(' · ')}</Text>
+        <Text style={[salesStyles.caption, { color: palette.muted }]}>{executive.territory || 'Unassigned territory'}</Text>
+      </View>
+    </View>
+    <View style={styles.badges}>
+      <SalesBadge label={`${executive.assigned_schools_count ?? 0} assigned schools`} tone="blue" />
+      {executive.status ? <SalesBadge label={executive.status} tone={executive.status.toLowerCase() === 'active' ? 'mint' : 'slate'} /> : null}
+    </View>
+  </View>;
+});
+
+const RequirementRow = React.memo(function RequirementRow({ requirement }: { requirement: Requirement }) {
+  const { palette } = useSalesLayout();
+  return <View {...salesSurfaceProps} style={[styles.row, { backgroundColor: palette.surface, borderColor: palette.line }]}>
+    <View style={styles.identity}>
+      <SalesIcon icon={ClipboardList} tone="lavender" />
+      <View style={styles.copy}>
+        <Text style={[salesStyles.metricLabel, { color: palette.ink }]}>{requirement.title}</Text>
+        <Text style={[salesStyles.caption, { color: palette.muted }]}>
+          {[requirement.school_id && `School ${requirement.school_id}`, requirement.raised_by_name || 'Sales executive'].filter(Boolean).join(' · ')}
+        </Text>
+      </View>
+    </View>
+    <View style={styles.badges}>
+      {requirement.priority ? <SalesBadge label={`${requirement.priority} priority`} tone="honey" /> : null}
+      {requirement.status ? <SalesBadge label={requirement.status} tone="slate" /> : null}
+    </View>
+  </View>;
+});
+
+function RowSeparator() { return <View style={styles.separator} />; }
+
+const styles = StyleSheet.create({
+  content: { padding: theme.spacing.md, paddingBottom: theme.spacing['4xl'] },
+  header: { gap: theme.spacing.md, paddingBottom: theme.spacing.md },
+  row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: theme.spacing.sm,
+    padding: theme.spacing.md, borderWidth: 1, borderRadius: borderRadius.lg },
+  identity: { flex: 1, minWidth: 180, flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm },
+  copy: { flex: 1, minWidth: 0, gap: theme.spacing.xxs },
+  badges: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.xs },
+  separator: { height: theme.spacing.sm },
 });

@@ -1,3 +1,4 @@
+import { liquidBackdropProps } from '../../../src/components/ui/liquidMaterial';
 import { workspaceUi } from '../../../src/constants/layout';
 import { brandColors, experienceColors } from '../../../src/constants/experienceColors';
 import { navigateBack } from '../../../src/utils/navigation';
@@ -268,7 +269,7 @@ const ConfirmSheet = ({ visible, onHide, onConfirm, data, loading, error }: any)
     <Modal transparent visible={show} animationType="none">
       <View style={cs.root}>
         <Animated.View style={[cs.backdrop, { opacity: fade, backgroundColor: isDark ? 'black' : 'rgba(0,0,0,0.5)' }]}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Dismiss confirmation" style={({ pressed }) => [StyleSheet.absoluteFill, ...pressableWebStyles(pressed, { pressedOpacity: 1 })]} onPress={onHide} />
+          <Pressable {...liquidBackdropProps} accessibilityRole="button" accessibilityLabel="Dismiss confirmation" style={({ pressed }) => [StyleSheet.absoluteFill, ...pressableWebStyles(pressed, { pressedOpacity: 1 })]} onPress={onHide} />
         </Animated.View>
         <Animated.View style={[cs.sheet, { transform: [{ translateY: slide }], backgroundColor: isDark ? C.layer2 : colors.surface, borderTopColor: isDark ? C.borderGold : colors.border }]}>
           <View style={[cs.handle, { backgroundColor: isDark ? C.layer3 : colors.border }]} />

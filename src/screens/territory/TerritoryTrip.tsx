@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Linking, Text, View } from 'react-native';
+import { Linking, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ArrowLeft, Fuel, Route } from 'lucide-react-native';
 import { Button } from '../../components/ui/Button';
@@ -8,6 +8,7 @@ import { MotionSection } from '../../components/ui/MotionSection';
 import { Mileage, Stop, Trip, TripDetails, Vehicle, errorText, newTerritoryKey, pickFile, territoryApi, pinLabel } from '../../services/territoryService';
 import { Busy, Choice, Copy, Page, Section, formatDay, formatTime, indiaDate, indiaTime, rupees, territoryStyles, useTerritoryLayout } from './territoryUi';
 import { useTerritory } from '../../contexts/TerritoryContext';
+import { SalesBadge, SalesHero, SalesMetrics } from '../sales/salesUi';
 
 const vehicles: ReadonlyArray<readonly [Vehicle,string]> = [['MOTORCYCLE','Motorcycle'],['CAR','Petrol car']];
 const pendingLabel:Record<string,string> = {
@@ -70,21 +71,29 @@ export default function TerritoryTrip() {
       <View style={territoryStyles.row}><Button title="Back to field days" variant="ghost" size="sm"
         leftIcon={<ArrowLeft size={17} color={palette.action} />} onPress={()=>router.canGoBack() ? router.back() :
           router.replace({pathname:'/(app)/territory',params:{tab:'days'}} as never)} /></View>
-      <View style={[territoryStyles.section,{backgroundColor:palette.surface,borderColor:palette.line}]}>
-        <Text accessibilityRole="header" style={[territoryStyles.title,{color:palette.ink}]}>{data.day.territory_hub || 'School route'}</Text>
-        <Copy>{formatDay(data.day.date)} · {data.day.source_label} · {finished?'Completed':routeMatches&&trip?.released_at?'Ready for field work':'On hold'}</Copy>
-        {data.day.territory_note&&<Copy>{data.day.territory_note}</Copy>}
-      </View>
+      <SalesHero title={data.day.territory_hub || 'School route'} icon={Route}
+        context={`${formatDay(data.day.date)} · ${data.day.source_label}`} subtitle={data.day.territory_note}>
+        <View style={territoryStyles.row}>
+          <SalesBadge label={finished ? 'Completed' : data.day.status === 'ACTIVE' ? 'In progress' : routeMatches && trip?.released_at ? 'Ready for field work' : 'On hold'}
+            tone={finished ? 'mint' : data.day.status === 'ACTIVE' ? 'blue' : routeMatches && trip?.released_at ? 'mint' : 'honey'} />
+          <SalesBadge label={`${data.stops.length} school ${data.stops.length === 1 ? 'stop' : 'stops'}`} tone="blue" />
+        </View>
+      </SalesHero>
     </MotionSection>
+    {routeMatches && trip && <SalesMetrics items={[
+      { label: 'Road distance', value: trip.road_meters == null ? 'Pending' : `${(trip.road_meters / 1000).toFixed(2)} km`, icon: Route, tone: 'blue' },
+      { label: 'Planned fuel', value: rupees(trip.planned_fuel_rupees), icon: Fuel, tone: 'lavender' },
+      { label: 'Planned total', value: rupees(trip.planned_total_rupees), tone: trip.released_at ? 'mint' : 'honey' },
+    ]} />}
     <MotionSection index={1} style={{ flexDirection:wide?'row':'column', alignItems:wide?'flex-start':'stretch', gap:16 }}>
     <View style={wide?{flex:1,minWidth:0}:undefined}>
-    <Section title="School stops">
+    <Section title="School stops" tone="blue">
       {!data.stops.length&&<Copy>Add an assigned school in Planner to calculate the route.</Copy>}
       {data.stops.map((stop)=><Appointment key={stop.id} stop={stop} day={data.day} onChange={load}/>)}
     </Section>
     </View>
     <View style={wide?{flex:1.2,minWidth:0}:undefined}>
-    <Section title="Maddur round trip">
+    <Section title="Maddur round trip" tone="lavender">
       {planned ? <Choice items={vehicles} value={mode} onChange={(value)=>{if(!busy && !trip?.odometer_end)setMode(value);}}/> :
         <Copy>{vehicles.find(([value])=>value===mode)?.[1]}</Copy>}
       <Input label="Additional trip costs (₹)" value={other} onChangeText={setOther} keyboardType="decimal-pad" editable={planned && !busy}/>
@@ -113,16 +122,8 @@ export default function TerritoryTrip() {
       {routeMatches && trip && <>
         <Copy>{data.stops.length} planned school {data.stops.length === 1 ? 'stop' : 'stops'} · {trip.released_at ? 'Budget approved' :
           trip.planned_total_rupees != null ? 'Awaiting SuperAdmin approval' : 'Estimate incomplete'}</Copy>
-        <View style={[territoryStyles.row,{padding:12,borderRadius:territoryStyles.section.borderRadius,backgroundColor:palette.inset}] }>
-          <Route size={18} color={palette.action}/>
-          <Copy tone="strong">{trip.road_meters==null?'Road estimate pending':`${(trip.road_meters/1000).toFixed(2)} km`}</Copy>
-          <Fuel size={18} color={palette.action}/>
-          <Copy tone="strong">{rupees(trip.planned_fuel_rupees)} planned fuel</Copy>
-        </View>
-        {trip.planned_total_rupees != null && <>
-          <Copy>{rupees(data.budget.per_km_allowance)} per km · {rupees(data.budget.per_stop_allowance)} per school · {rupees(data.budget.field_allowance)} per day</Copy>
-          <Copy tone="strong">Planned total {rupees(trip.planned_total_rupees)}{trip.remaining_before_trip!=null?` · Monthly balance before trip ${rupees(trip.remaining_before_trip)}`:''}</Copy>
-        </>}
+        {trip.planned_total_rupees != null && <Copy>{rupees(data.budget.per_km_allowance)} per km · {rupees(data.budget.per_stop_allowance)} per school · {rupees(data.budget.field_allowance)} per day</Copy>}
+        {trip.remaining_before_trip != null && <Copy>Monthly balance before trip {rupees(trip.remaining_before_trip)}</Copy>}
         {trip.hold?.map((hold)=><Copy tone="warning" key={hold}>{hold}</Copy>)}
         {planned && today?.budget_approver && !trip.released_at && trip.signature && trip.road_meters != null && trip.planned_total_rupees != null &&
           <Button title={`Approve ${rupees(trip.planned_total_rupees)} budget`} disabled={busy || Boolean(trip.hold?.length)} onPress={()=>route(true)}/>}
@@ -190,7 +191,7 @@ function TripActuals({id,trip,mode,stops,onSaved}:{id:string;trip:Trip|null;mode
     }catch(cause){setError(errorText(cause));}
     finally{setBusy(false);}
   };
-  return <Section title="Actual travel and spend">
+  return <Section title="Actual travel and spend" tone="mint">
     {trip?.odometer_start!=null&&trip.odometer_end!=null&&
       <Copy tone="strong">Actual {(Number(trip.odometer_end)-Number(trip.odometer_start)).toFixed(2)} km · Spent {rupees(trip.actual_spend)}</Copy>}
     <View style={territoryStyles.row}>

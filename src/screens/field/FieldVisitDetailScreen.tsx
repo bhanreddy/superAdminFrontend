@@ -44,7 +44,9 @@ import {
   CONTACT_ROLES,
   suggestNextAction,
 } from '../../utils/fieldVisit';
-import { ConsoleAmbientBackground, GlassCard } from '../founder/founderUi';
+import { GlassCard } from '../founder/founderUi';
+
+import { SalesHero, SalesBadge, useSalesLayout } from '../sales/salesUi';
 
 async function getQuickLocation(
   timeoutMs = 3000,
@@ -116,6 +118,7 @@ const CHIP = ({ selected, label, onPress, color }: any) => (
 
 export default function FieldVisitDetailScreen() {
   const { colors, isDark } = useTheme();
+  const { palette } = useSalesLayout();
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
 
@@ -302,7 +305,7 @@ export default function FieldVisitDetailScreen() {
   // UNPLANNED SCHOOL VIEW
   if (id === 'new') {
     return (
-      <ConsoleAmbientBackground>
+      <View style={{ flex: 1, backgroundColor: palette.canvas }}>
         <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 100 }}>
           <Pressable accessibilityRole="button"
             onPress={() => router.push('/(app)/field/today' as any)}
@@ -312,10 +315,8 @@ export default function FieldVisitDetailScreen() {
             <Text style={{ fontSize: 13, fontWeight: '700', color: colors.primary }}>Back to Today</Text>
           </Pressable>
 
-          <Text style={[styles.title, { color: colors.textPrimary }]}>Add Unplanned School</Text>
-          <Text style={[styles.sub, { color: colors.textSecondary }]}>
-            Capture quick school info to verify duplicates and start your visit immediately.
-          </Text>
+          <View style={{ marginBottom: 16 }}><SalesHero title="Add an unplanned school" icon={Building2}
+            subtitle="Find an existing school or create a record to start your visit." /></View>
 
           <GlassCard style={styles.card}>
             <Text style={[styles.label, { color: colors.textSecondary }]}>School Name *</Text>
@@ -398,7 +399,7 @@ export default function FieldVisitDetailScreen() {
             </GlassCard>
           )}
         </ScrollView>
-      </ConsoleAmbientBackground>
+      </View>
     );
   }
 
@@ -406,7 +407,7 @@ export default function FieldVisitDetailScreen() {
   const isDone = visit?.status === 'COMPLETED';
 
   return (
-    <ConsoleAmbientBackground>
+    <View style={{ flex: 1, backgroundColor: palette.canvas }}>
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 160 }}>
         {/* Navigation Top */}
         <Pressable accessibilityRole="button"
@@ -414,29 +415,17 @@ export default function FieldVisitDetailScreen() {
           style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 14 }}
         >
           <ArrowLeft size={16} color={colors.primary} />
-          <Text style={{ fontSize: 13, fontWeight: '700', color: colors.primary }}>Back to Today's Mission</Text>
+          <Text style={{ fontSize: 13, fontWeight: '700', color: colors.primary }}>Back to today’s visits</Text>
         </Pressable>
 
-        {/* School Profile Card */}
+        <View style={{ marginBottom: 16 }}><SalesHero title={visit?.school_name || 'School visit'} icon={MapPin}
+          context={[visit?.board, visit?.total_students ? `${visit.total_students} students` : ''].filter(Boolean).join(' · ')}
+          subtitle={[visit?.school_locality, visit?.city_raw].filter(Boolean).join(' · ')}>
+          {visit?.status && <SalesBadge label={isDone ? 'Visit completed' : isPlanned ? 'Visit planned' : 'Visit in progress'} tone={isDone ? 'mint' : isPlanned ? 'blue' : 'lavender'} />}
+        </SalesHero></View>
         <GlassCard style={styles.schoolHeaderCard}>
-          <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 }}>
-            <View style={{ flex: 1 }}>
-              <View style={styles.schoolBadgeRow}>
-                <Building2 size={13} color={colors.primary} />
-                <Text style={[styles.schoolBadgeText, { color: colors.primary }]}>
-                  {visit?.board || 'School'} {visit?.total_students ? `· ${visit.total_students} Students` : ''}
-                </Text>
-              </View>
-              <Text style={[styles.schoolHeaderName, { color: colors.textPrimary }]}>
-                {visit?.school_name || 'School Visit'}
-              </Text>
-              {visit?.school_locality && (
-                <Text style={[styles.schoolLocalityText, { color: colors.textSecondary }]}>
-                  📍 {visit.school_locality} {visit.city_raw ? `· ${visit.city_raw}` : ''}
-                </Text>
-              )}
-            </View>
-
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+            <Text style={{ color: colors.textPrimary, fontWeight: '700' }}>School contact and directions</Text>
             {/* Quick Actions (Call / Nav) */}
             <View style={{ flexDirection: 'row', gap: 6 }}>
               {visit?.school_phone && (
@@ -724,7 +713,7 @@ export default function FieldVisitDetailScreen() {
           )}
         </View>
       </ScrollView>
-    </ConsoleAmbientBackground>
+    </View>
   );
 }
 

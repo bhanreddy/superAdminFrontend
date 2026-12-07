@@ -28,7 +28,8 @@ import {
 } from 'lucide-react-native';
 import { useTheme } from '../../contexts/ThemeContext';
 import { fieldVisitApi, newClientKey } from '../../services/fieldVisitService';
-import { ConsoleAmbientBackground, GlassCard, SkeletonActionList } from '../founder/founderUi';
+import { GlassCard, SkeletonActionList } from '../founder/founderUi';
+import { SalesHero, useSalesLayout } from '../sales/salesUi';
 
 async function getQuickLocation(
   timeoutMs = 3000,
@@ -73,6 +74,7 @@ async function getQuickLocation(
 
 export default function FieldRouteScreen() {
   const { colors, isDark } = useTheme();
+  const { palette } = useSalesLayout();
   const router = useRouter();
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -148,7 +150,7 @@ export default function FieldRouteScreen() {
   const distanceKm = data?.totals?.distance_km ?? data?.day?.total_distance_km ?? 0;
 
   return (
-    <ConsoleAmbientBackground>
+    <View style={{ flex: 1, backgroundColor: palette.canvas }}>
       <ScrollView
         contentContainerStyle={{ padding: 16, paddingBottom: 120 }}
         refreshControl={
@@ -167,13 +169,13 @@ export default function FieldRouteScreen() {
           style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 12 }}
         >
           <ArrowLeft size={16} color={colors.primary} />
-          <Text style={{ fontSize: 13, fontWeight: '700', color: colors.primary }}>Back to Today's Mission</Text>
+          <Text style={{ fontSize: 13, fontWeight: '700', color: colors.primary }}>Back to today’s visits</Text>
         </Pressable>
 
-        <Text style={[styles.title, { color: colors.textPrimary }]}>Today's Route & Stops</Text>
-        <Text style={[styles.sub, { color: colors.textSecondary }]}>
-          {visits.length} school stop{visits.length !== 1 ? 's' : ''} · {distanceKm} KM total travel recorded
-        </Text>
+        <View style={{ marginBottom: 16 }}>
+          <SalesHero title="Today’s route" icon={MapPin}
+            subtitle={loading ? undefined : `${visits.length} school ${visits.length === 1 ? 'stop' : 'stops'} · ${distanceKm} km recorded`} />
+        </View>
 
         {loading ? (
           <SkeletonActionList count={4} />
@@ -317,7 +319,7 @@ export default function FieldRouteScreen() {
           </GlassCard>
         )}
       </ScrollView>
-    </ConsoleAmbientBackground>
+    </View>
   );
 }
 

@@ -1,3 +1,4 @@
+import { liquidFillProps, liquidChromeProps, liquidRowProps } from '../../components/ui/liquidMaterial';
 import { workspaceUi } from '../../constants/layout';
 import { brandColors, type CardTone } from '../../constants/experienceColors';
 import { borderRadius } from '../../constants/theme';
@@ -39,6 +40,7 @@ export function Action({
   const { colors } = useTheme();
   return (
     <MotionPressable
+      {...(!secondary ? liquidFillProps(danger ? 'danger' : 'brand') : {})}
       accessibilityRole="button"
       accessibilityLabel={label}
       disabled={disabled}
@@ -217,7 +219,8 @@ export function Select({
         >
           <InFormRow.Provider value={false}>
             <View
-              role="dialog"
+              {...liquidChromeProps}
+            role="dialog"
               accessibilityLabel={label}
               accessibilityViewIsModal
               style={[
@@ -498,18 +501,18 @@ export function Table({
           </View>
           {rows.map((row, i) => (
             <MotionPressable
+              {...liquidRowProps}
               key={row.id || row.code || i}
               accessibilityRole={onRow ? 'button' : undefined}
               onPress={() => onRow?.(row)}
-              style={({ pressed, hovered }: any) => [
+              style={({ pressed }: any) => [
                 ui.row,
                 {
                   gap: 0,
                   paddingHorizontal: 18,
                   borderTopWidth: 1,
                   borderColor: colors.border,
-                  backgroundColor:
-                    pressed || hovered ? colors.hover : 'transparent',
+                  backgroundColor: pressed ? colors.hover : 'transparent',
                 },
               ]}
             >

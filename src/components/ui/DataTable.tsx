@@ -1,3 +1,4 @@
+import { liquidRowProps, liquidSurfaceProps } from './liquidMaterial';
 import { MotionPressable } from './MotionPressable';
 import { borderRadius } from '../../constants/theme';
 import React, { useState, useMemo } from 'react';
@@ -196,6 +197,7 @@ export function DataTable<T extends Record<string, any>>({
 
   return (
     <View
+      {...liquidSurfaceProps}
       style={[
         s.wrap,
         {
@@ -339,10 +341,11 @@ export function DataTable<T extends Record<string, any>>({
               const rowIndex = currentPage * pageSize + ri;
               return (
                 <MotionPressable
+                  {...liquidRowProps}
                   key={keyExtractor(item)}
                   accessibilityRole={onRowPress ? 'button' : undefined}
                   onPress={onRowPress ? () => onRowPress(item) : undefined}
-                  style={({ pressed, hovered }: any) => [
+                  style={({ pressed }: any) => [
                     s.dataCard,
                     {
                       backgroundColor: isDark
@@ -350,13 +353,6 @@ export function DataTable<T extends Record<string, any>>({
                         : colors.surface,
                       borderColor: colors.clayBorderColor,
                       ...(pressed ? { opacity: 0.92 } : {}),
-                      ...(hovered && onRowPress
-                        ? {
-                            backgroundColor: isDark
-                              ? 'rgba(255,255,255,0.04)'
-                              : 'rgba(99,102,241,0.03)',
-                          }
-                        : {}),
                     },
                     clayStyle(clayShadows.subtle),
                     Platform.OS === 'web'
@@ -581,19 +577,15 @@ export function DataTable<T extends Record<string, any>>({
               ) : (
                 pageData.map((item, ri) => (
                   <MotionPressable
+                    {...liquidRowProps}
                     key={keyExtractor(item)}
                     accessibilityRole={onRowPress ? 'button' : undefined}
                     onPress={onRowPress ? () => onRowPress(item) : undefined}
-                    style={({ pressed, hovered }: any) => [
+                    style={({ pressed }: any) => [
                       s.dataRow,
                       isPhone && s.dataRowPhone,
                       {
                         borderBottomColor: colors.divider,
-                        backgroundColor: hovered
-                          ? isDark
-                            ? 'rgba(255,255,255,0.03)'
-                            : 'rgba(0,0,0,0.02)'
-                          : 'transparent',
                       },
                       pressed && { opacity: 0.75 },
                       Platform.OS === 'web'

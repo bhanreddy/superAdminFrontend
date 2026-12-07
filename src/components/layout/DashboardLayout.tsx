@@ -16,6 +16,7 @@ import { isFounderOrSuperAdmin } from '../../constants/rbac';
 import { useTheme, WorkspaceThemeProvider } from '../../contexts/ThemeContext';
 import Animated, { FadeInLeft } from 'react-native-reanimated';
 import { animation, workspaceUi } from '../../constants/theme';
+import { liquidBackdropProps } from '../ui/liquidMaterial';
 import { getRoleWorkspaceModule } from '../../constants/workspaceDesign';
 
 interface DashboardLayoutProps {
@@ -100,6 +101,7 @@ const DashboardShell = React.memo(function DashboardShell({
             style={[styles.mobileSidebarOverlay, { zIndex: zIndex.sidebar }]}
           >
             <Pressable
+              {...liquidBackdropProps}
               style={[
                 styles.mobileSidebarBackdrop,
                 { backgroundColor: colors.overlay },

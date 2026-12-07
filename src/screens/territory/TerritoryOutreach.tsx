@@ -69,7 +69,7 @@ export function TerritoryOutreach({school,sender,onSaved}: {school:School;sender
     } catch (cause) { setError(errorText(cause)); }
     finally { setBusy(false); }
   };
-  return <Section title="WhatsApp outreach">
+  return <Section title="WhatsApp outreach" tone="mint">
     {contacts.length ? <>
       <Choice items={contacts.map(([number,label])=>[number,`${label} · ${number}`] as const)} value={phone} onChange={setPhone} />
       <Choice items={[[ 'intro','Intro and demo invitation'],['followup','Post-visit follow-up']]} value={kind}

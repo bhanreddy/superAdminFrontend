@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import {
-  ArrowDown, ArrowRight, ArrowUpRight, BookOpen, Check, ChevronDown, ClipboardList, Copy,
+  ArrowDown, ArrowRight, BookOpen, Check, ChevronDown, ClipboardList, Copy,
   Layers3, ListChecks, MessageCircle, MonitorPlay, NotebookPen, RotateCcw,
 } from 'lucide-react-native';
 import { useTheme } from '../../../contexts/ThemeContext';
@@ -12,14 +12,11 @@ import {
   type PlaybookLanguage, type SalesTrackId,
 } from '../../../content/schoolSalesPlaybook';
 import { chapterCoaching } from '../../../content/schoolPitchCoaching';
+import { SalesHero, useSalesLayout } from '../salesUi';
 import SchoolPresentation from './SchoolPresentation';
 import { coverPhotos, PlaybookReveal, trackColors } from './visuals';
 
-const palettes = {
-  light: { text: '#1A2C25', muted: '#50645B', edge: '#D8E0D8', surface: '#FFFFFF', soft: '#F1F4EF', selected: '#DDECE3', action: '#245941' },
-  dark: { text: '#F3F4EC', muted: '#B4C5BC', edge: '#334940', surface: '#1B2B25', soft: '#24372E', selected: '#29463A', action: '#BAE4CE' },
-};
-type Palette = typeof palettes.light;
+type Palette = { text: string; muted: string; edge: string; surface: string; soft: string; selected: string; action: string };
 const serifFont = Platform.select({ web: 'Georgia, serif', ios: 'Georgia', android: 'serif' });
 const trackIds = ['first', 'existing'] as const;
 const prepTabs = [
@@ -162,10 +159,12 @@ function VisitPreparation({ trackId, tab, language, onLanguageChange, ui }: {
 }
 
 export default function MeetingPlaybook({ onOpenGuide }: { onOpenGuide: () => void }) {
-  const { isDark, reducedMotion } = useTheme();
+  const { reducedMotion } = useTheme();
+  const { palette: sales } = useSalesLayout();
   const { locked, covered } = useFingerprint();
   const privacyLocked = locked || covered;
-  const ui = isDark ? palettes.dark : palettes.light;
+  const ui: Palette = { text: sales.ink, muted: sales.muted, edge: sales.line, surface: sales.surface,
+    soft: sales.canvas, selected: sales.inset, action: sales.action };
   const { width: windowWidth } = useWindowDimensions();
   const [measuredWidth, setMeasuredWidth] = useState(0);
   const width = measuredWidth || windowWidth;
@@ -198,21 +197,11 @@ export default function MeetingPlaybook({ onOpenGuide }: { onOpenGuide: () => vo
 
   return (
     <>
-      <ScrollView ref={scroll} style={styles.root} contentContainerStyle={styles.scroll}
+      <ScrollView ref={scroll} style={[styles.root, { backgroundColor: sales.canvas }]} contentContainerStyle={styles.scroll}
         onLayout={(event) => setMeasuredWidth(event.nativeEvent.layout.width)}>
         <View style={[styles.workspace, compact && styles.compactWorkspace]}>
-          <View style={styles.pageHeader}>
-            <View style={styles.pageCopy}>
-              <Text style={[styles.pageLabel, { color: ui.action }]}>SchoolIMS Sales</Text>
-              <Text accessibilityRole="header" style={[styles.pageTitle, { color: ui.text, fontSize: compact ? 31 : 41 }]}>Sales Playbook</Text>
-            </View>
-            <Pressable accessibilityRole="button" onPress={onOpenGuide}
-              style={({ pressed }) => [styles.guideButton, card, pressed && styles.pressed]}>
-              <BookOpen size={17} color={ui.action} />
-              <Text style={[styles.smallStrong, { color: ui.text }]}>Field guide</Text>
-              {!compact && <ArrowUpRight size={15} color={ui.muted} />}
-            </Pressable>
-          </View>
+          <SalesHero title="Sales Playbook" icon={BookOpen} subtitle="Choose a school’s setup, prepare the conversation, and open the presentation when you’re ready."
+            action={{ label: 'Field guide', onPress: onOpenGuide }} />
           <View style={styles.audience}>
             <Text style={[styles.sectionLabel, { color: ui.muted }]}>Choose the school’s current setup</Text>
             <View style={[styles.trackRow, compact && styles.trackStacked]}>
@@ -336,11 +325,6 @@ const styles = StyleSheet.create({
   scroll: { alignItems: 'center' },
   workspace: { width: '100%', maxWidth: 1260, gap: 26, paddingBottom: 26 },
   compactWorkspace: { gap: 19, paddingBottom: 20 },
-  pageHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', gap: 10 },
-  pageCopy: { flex: 1, gap: 4 },
-  pageLabel: { fontSize: 12, fontWeight: '800', letterSpacing: 0.9, textTransform: 'uppercase' },
-  pageTitle: { fontWeight: '800', letterSpacing: -1.35 },
-  guideButton: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, minHeight: 44, borderWidth: 1, borderRadius: 9 },
   audience: { gap: 9 },
   sectionLabel: { fontSize: 13, fontWeight: '700' },
   trackRow: { flexDirection: 'row', gap: 12 },

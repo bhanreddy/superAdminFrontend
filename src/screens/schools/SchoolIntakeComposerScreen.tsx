@@ -1,5 +1,5 @@
 import { workspaceUi } from '../../constants/layout';
-import { brandColors, experienceColors } from '../../constants/experienceColors';
+import { brandColors, getCardTone, salesColors } from '../../constants/experienceColors';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   View,
@@ -22,10 +22,9 @@ import {
 } from 'lucide-react-native';
 import { Input } from '../../components/ui/Input';
 import { Button } from '../../components/ui/Button';
-import { ScreenHeader } from '../../components/ui/ScreenHeader';
 import { useToast } from '../../components/ui/Toast';
 import { useTheme } from '../../contexts/ThemeContext';
-import { ConsoleAmbientBackground, GlassCard, SkeletonActionList, bottomTabPad } from '../founder/founderUi';
+import { GlassCard, SkeletonActionList, bottomTabPad } from '../founder/founderUi';
 import {
   INTAKE_STATUS,
   SCHOOL_BOARDS,
@@ -36,6 +35,8 @@ import {
   type SchoolIntake,
 } from '../../services/schoolIntakeService';
 
+import { SalesHero, SalesPanel, SalesTabs, useSalesLayout } from '../sales/salesUi';
+
 const STEPS = [
   { label: 'School', icon: Building2 },
   { label: 'People', icon: UserRound },
@@ -43,7 +44,7 @@ const STEPS = [
   { label: 'Send', icon: ClipboardCheck },
 ];
 
-const COLORS = [brandColors.red, brandColors.red, '#335F90', '#AF52DE', '#FF9F0A', '#1C1C1E'];
+const COLORS = [brandColors.red, brandColors.blue, brandColors.violet, brandColors.amber, brandColors.ink];
 
 type FormState = {
   name: string;
@@ -120,6 +121,8 @@ function fromIntake(item: SchoolIntake): FormState {
 
 export default function SchoolIntakeComposerScreen() {
   const { colors, isDark } = useTheme();
+  const { palette } = useSalesLayout();
+  const complete = getCardTone('mint', isDark);
   const router = useRouter();
   const { showToast } = useToast();
   const params = useLocalSearchParams<{ tab?: string }>();
@@ -245,33 +248,12 @@ export default function SchoolIntakeComposerScreen() {
   };
 
   return (
-    <ConsoleAmbientBackground>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
-        <ScreenHeader
-          title="School onboarding"
-          subtitle="The school is created only after the founder checks it"
-        />
-        <ScrollView contentContainerStyle={[styles.content, { paddingBottom: bottomTabPad }]} keyboardShouldPersistTaps="handled">
-          <View style={styles.segment}>
-            {(['new', 'sent'] as const).map((item) => {
-              const active = mode === item;
-              return (
-                <Pressable accessibilityRole="button"
-                  key={item}
-                  onPress={() => setMode(item)}
-                  style={({ pressed }) => [
-                    styles.segmentBtn,
-                    { backgroundColor: active ? colors.primary : 'transparent', opacity: pressed ? 0.85 : 1 },
-                  ]}
-                >
-                  <Text style={{ color: active ? '#FFF' : colors.textSecondary, fontWeight: '700', fontSize: 13 }}>
-                    {item === 'new' ? 'New dossier' : 'Sent for review'}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: palette.canvas }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
+      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: bottomTabPad }]} keyboardShouldPersistTaps="handled">
+        <SalesHero title="School onboarding" icon={Building2} subtitle="Prepare a school dossier and submit it for founder approval." />
+        <SalesTabs items={[{ key: 'new', label: 'New dossier', icon: Building2 }, { key: 'sent', label: 'Sent for review', icon: ClipboardCheck }]}
+          value={mode} onChange={setMode} accessibilityLabel="School dossiers" />
 
           {mode === 'sent' ? (
             <Queue
@@ -290,15 +272,15 @@ export default function SchoolIntakeComposerScreen() {
                 </GlassCard>
               ) : null}
 
-              <View style={styles.rail}>
+              <View style={styles.rail} accessibilityRole="progressbar" accessibilityLabel={`Dossier step ${step + 1} of ${STEPS.length}, ${STEPS[step].label}`} accessibilityValue={{ min: 1, max: STEPS.length, now: step + 1 }}>
                 {STEPS.map((item, index) => {
                   const Icon = item.icon;
                   const active = index === step;
                   const done = index < step;
                   return (
                     <View key={item.label} style={styles.railItem}>
-                      <View style={[styles.railDot, { backgroundColor: active || done ? colors.primary : colors.border }]}>
-                        {done ? <CheckCircle2 size={14} color="#FFF" /> : <Icon size={14} color={active ? '#FFF' : colors.textSecondary} />}
+                      <View style={[styles.railDot, { backgroundColor: active ? salesColors.actionFill : done ? complete.surface : palette.inset }]}>
+                        {done ? <CheckCircle2 size={14} color={complete.accent} /> : <Icon size={14} color={active ? '#FFF' : colors.textSecondary} />}
                       </View>
                       <Text style={{ color: active ? colors.textPrimary : colors.textSecondary, fontSize: 11, fontWeight: '700' }}>{item.label}</Text>
                     </View>
@@ -306,7 +288,7 @@ export default function SchoolIntakeComposerScreen() {
                 })}
               </View>
 
-              <GlassCard variant="lightweight" style={styles.formCard}>
+              <SalesPanel title={STEPS[step].label === 'Send' ? 'Review and send' : `${STEPS[step].label} details`} tone={step === 3 ? 'mint' : 'blue'}>
                 {step === 0 && (
                   <>
                     <Input label="School name" required placeholder="Sunrise Public School" value={form.name} onChangeText={onName} />
@@ -356,7 +338,7 @@ export default function SchoolIntakeComposerScreen() {
                     <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Brand color</Text>
                     <View style={styles.chips}>
                       {COLORS.map((color) => (
-                        <Pressable accessibilityRole="button" key={color} onPress={() => setField('primary_color', color)} style={[styles.swatch, { backgroundColor: color, borderColor: form.primary_color === color ? colors.textPrimary : 'transparent' }]} />
+                        <Pressable accessibilityRole="button" accessibilityLabel={`Brand color ${color}`} accessibilityState={{ selected: form.primary_color === color }} key={color} onPress={() => setField('primary_color', color)} style={[styles.swatch, { backgroundColor: color, borderColor: form.primary_color === color ? colors.textPrimary : 'transparent' }]} />
                       ))}
                     </View>
                     <Input label="Logo link" autoCapitalize="none" value={form.logo_url} onChangeText={(text) => setField('logo_url', text)} containerStyle={styles.gap} />
@@ -406,12 +388,11 @@ export default function SchoolIntakeComposerScreen() {
                     />
                   )}
                 </View>
-              </GlassCard>
+              </SalesPanel>
             </>
           )}
         </ScrollView>
-      </KeyboardAvoidingView>
-    </ConsoleAmbientBackground>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -518,8 +499,6 @@ const Queue = React.memo(function Queue({
 
 const styles = StyleSheet.create({
   content: { padding: 16, gap: 14 },
-  segment: { flexDirection: 'row', borderRadius: 16, padding: 4, gap: 4, backgroundColor: 'rgba(127,127,127,0.12)' },
-  segmentBtn: { flex: 1, minHeight: 44, borderRadius: workspaceUi.controlRadius, alignItems: 'center', justifyContent: 'center' },
   rail: { flexDirection: 'row', justifyContent: 'space-between' },
   railItem: { alignItems: 'center', gap: 6, flex: 1 },
   railDot: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
@@ -530,8 +509,8 @@ const styles = StyleSheet.create({
   noteBody: { fontSize: 14, lineHeight: 20 },
   fieldLabel: { fontSize: 12, fontWeight: '700', marginTop: 8, marginBottom: 8 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { minHeight: 36, paddingHorizontal: 12, borderRadius: workspaceUi.chipRadius, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  swatch: { width: 36, height: 36, borderRadius: 18, borderWidth: 2 },
+  chip: { minHeight: 44, paddingHorizontal: 12, borderRadius: workspaceUi.chipRadius, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  swatch: { width: 44, height: 44, borderRadius: 22, borderWidth: 2 },
   row: { flexDirection: 'row', gap: 10 },
   half: { flex: 1 },
   gap: { marginTop: 12 },

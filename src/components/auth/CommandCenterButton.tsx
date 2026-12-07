@@ -1,3 +1,4 @@
+import { liquidFillProps } from '../ui/liquidMaterial';
 import React from 'react';
 import {
   Pressable,
@@ -45,24 +46,21 @@ export const CommandCenterButton: React.FC<CommandCenterButtonProps> = ({
 
   return (
     <Pressable
+      {...(isLight || variant === 'primary' ? liquidFillProps('brand') : {})}
       accessibilityRole="button"
       accessibilityLabel={title}
       accessibilityState={{ disabled: isBlocked, busy: loading }}
       aria-busy={loading}
       disabled={isBlocked}
       onPress={safePressHandler(onPress)}
-      style={({ pressed, hovered }: any) => [
+      style={({ pressed }: any) => [
         styles.base,
         variant === 'secondary' && styles.secondaryBase,
         variant === 'ghost' && styles.ghostBase,
         isBlocked && styles.disabledBase,
         pressed && !isBlocked && styles.pressedBase,
-        hovered && !isBlocked && styles.hoveredBase,
         isLight && styles.lightBase,
         isLight && isBlocked && { opacity: 0.6 },
-        isLight &&
-          hovered &&
-          !isBlocked && { backgroundColor: brandColors.redDark },
         Platform.OS === 'web'
           ? ({
               cursor: isBlocked ? 'not-allowed' : 'pointer',
@@ -73,9 +71,7 @@ export const CommandCenterButton: React.FC<CommandCenterButtonProps> = ({
                 : isBlocked
                 ? 'none'
                 : variant === 'primary'
-                ? hovered
-                  ? '0 6px 20px -4px rgba(181, 46, 53, 0.35)'
-                  : '0 4px 12px -4px rgba(181, 46, 53, 0.25)'
+                ? '0 4px 12px -4px rgba(181, 46, 53, 0.25)'
                 : 'none',
               transform: pressed && !isBlocked ? 'scale(0.99)' : 'none',
             } as any)
@@ -84,7 +80,7 @@ export const CommandCenterButton: React.FC<CommandCenterButtonProps> = ({
       ]}
     >
       {/* Primary Radiant Gradient with Specular Sheen */}
-      {variant === 'primary' && !isBlocked && !isLight && (
+      {Platform.OS !== 'web' && variant === 'primary' && !isBlocked && !isLight && (
         <LinearGradient
           colors={[brandColors.red, brandColors.red, brandColors.redDark]}
           start={{ x: 0, y: 0 }}
@@ -175,9 +171,6 @@ const styles = StyleSheet.create({
   },
   pressedBase: {
     opacity: 0.88,
-  },
-  hoveredBase: {
-    opacity: 0.96,
   },
   topSpecular: {
     position: 'absolute',

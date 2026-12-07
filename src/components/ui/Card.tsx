@@ -1,7 +1,8 @@
 import { MotionPressable } from './MotionPressable';
 import React from 'react';
 import { LinearGradient } from 'expo-linear-gradient';
-import { getCardTone, type CardTone } from '../../constants/experienceColors';
+import { getCardTone, liquidGlossColors, type CardTone } from '../../constants/experienceColors';
+import { liquidSurfaceProps } from './liquidMaterial';
 import { workspaceTones } from '../../constants/workspaceDesign';
 import { View, StyleSheet, ViewProps, Pressable, Platform } from 'react-native';
 import { useTheme, clayStyle } from '../../contexts/ThemeContext';
@@ -38,21 +39,12 @@ export const Card = React.memo(function Card({
   };
   const content = (
     <>
-      {paint && material === 'neutral' && (
-        <>
-          <LinearGradient
-            pointerEvents="none"
-            colors={[colors.card, paint.panel]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={StyleSheet.absoluteFill}
-          />
-          <View
-            pointerEvents="none"
-            style={[styles.accentEdge, { backgroundColor: paint.accent }]}
-          />
-        </>
-      )}
+      {Platform.OS !== 'web' && <LinearGradient pointerEvents="none"
+        colors={[liquidGlossColors[isDark ? 'dark' : 'light'].shine, 'transparent']}
+        start={{ x: 0.05, y: 0 }} end={{ x: 0.46, y: 0.74 }}
+        style={[StyleSheet.absoluteFill, styles.glossLayer]} />}
+      {paint && material === 'neutral' && <View pointerEvents="none"
+        style={[styles.accentEdge, { backgroundColor: paint.accent }]} />}
       {children}
     </>
   );
@@ -78,6 +70,7 @@ export const Card = React.memo(function Card({
           materialStyle,
           (hovered || focused) && { borderColor: paint?.accent || colors.primary },
         ]}
+        {...liquidSurfaceProps}
         {...props}
       >
         {content}
@@ -100,6 +93,7 @@ export const Card = React.memo(function Card({
         style,
         materialStyle,
       ]}
+      {...liquidSurfaceProps}
       {...props}
     >
       {content}
@@ -109,6 +103,7 @@ export const Card = React.memo(function Card({
 const styles = StyleSheet.create({
   card: { borderRadius: borderRadius.xl, borderWidth: 1, minWidth: 0 },
   neutral: { borderRadius: borderRadius.lg, overflow: 'hidden' },
+  glossLayer: { borderRadius: borderRadius.lg },
   accentEdge: {
     position: 'absolute',
     left: 0,

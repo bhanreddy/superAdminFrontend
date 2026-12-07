@@ -1,10 +1,11 @@
 import React from 'react';
-import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { Button } from '../../components/ui/Button';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { MotionSection } from '../../components/ui/MotionSection';
+import { MotionPressable } from '../../components/ui/MotionPressable';
 import { useTheme } from '../../contexts/ThemeContext';
 import { workspaceUi } from '../../constants/layout';
-import { experienceColors } from '../../constants/experienceColors';
+import { getCardTone, salesColors, type CardTone } from '../../constants/experienceColors';
+import { SalesPanel, salesStyles, useSalesLayout } from '../sales/salesUi';
 
 export const territoryStyles = StyleSheet.create({
   page: { flex: 1 },
@@ -20,10 +21,8 @@ export const territoryStyles = StyleSheet.create({
 });
 
 export function useTerritoryLayout() {
-  const { width } = useWindowDimensions();
-  const { layout, isDark } = useTheme();
-  const available = width - (width >= layout.mobileBreakpoint ? layout.sidebarWidth : 0);
-  return { wide: available >= 860, compact: available < 600, palette: isDark ? experienceColors.dark : experienceColors.light };
+  const { wide, compact, palette } = useSalesLayout();
+  return { wide, compact, palette: { ...palette, heroText: salesColors.heroInk } };
 }
 
 export function useTerritoryPageStyle() {
@@ -32,25 +31,23 @@ export function useTerritoryPageStyle() {
 }
 
 export function Page({ title, children }: {title?: string; children: React.ReactNode}) {
-  const { colors } = useTheme();
+  const { palette } = useSalesLayout();
   const pageStyle = useTerritoryPageStyle();
-  return <ScrollView style={territoryStyles.page} keyboardShouldPersistTaps="handled" contentContainerStyle={pageStyle}>
-    {title && <MotionSection><Text accessibilityRole="header" style={[territoryStyles.title,{color:colors.textPrimary}]}>{title}</Text></MotionSection>}
+  return <ScrollView style={[territoryStyles.page, { backgroundColor: palette.canvas }]} keyboardShouldPersistTaps="handled" contentContainerStyle={pageStyle}>
+    {title && <MotionSection><Text accessibilityRole="header" style={[territoryStyles.title,{color:palette.ink}]}>{title}</Text></MotionSection>}
     {children}
   </ScrollView>;
 }
 
-export function Section({title,children}: {title:string;children:React.ReactNode}) {
-  const {palette} = useTerritoryLayout();
-  return <View style={[territoryStyles.section,{backgroundColor:palette.surface,borderColor:palette.line}]}>
-    <Text accessibilityRole="header" style={[territoryStyles.subtitle,{color:palette.ink}]}>{title}</Text>
-    {children}
-  </View>;
+export function Section({title,description,tone,children}: {title:string;description?:string;tone?:CardTone;children:React.ReactNode}) {
+  return <SalesPanel title={title} description={description} tone={tone}>{children}</SalesPanel>;
 }
 
 export function Copy({children,tone='default'}: {children:React.ReactNode;tone?:'default'|'strong'|'error'|'success'|'warning'}) {
-  const {colors} = useTheme();
-  const color = tone === 'default' ? colors.textSecondary : tone === 'strong' ? colors.textPrimary : colors[tone];
+  const {colors,isDark} = useTheme();
+  const {palette} = useSalesLayout();
+  const color = tone === 'default' ? palette.muted : tone === 'strong' ? palette.ink :
+    tone === 'success' ? getCardTone('mint', isDark).accent : colors[tone];
   return <Text accessibilityLiveRegion={tone === 'error' ? 'polite' : undefined} style={[territoryStyles.info,{color}]}>{children}</Text>;
 }
 
@@ -65,9 +62,18 @@ export function Busy() {
 export function Choice<T extends string>({items,value,onChange}: {
   items: ReadonlyArray<readonly [T,string]>; value:T; onChange:(value:T)=>void;
 }) {
+  const {palette} = useSalesLayout();
   return <View style={territoryStyles.row}>
-    {items.map(([key,label]) => <Button key={key} variant={value===key?'secondary':'outline'} size="sm"
-      accessibilityState={{selected:value===key}} title={label} onPress={() => onChange(key)} />)}
+    {items.map(([key,label]) => {
+      const selected = value === key;
+      return <MotionPressable key={key} accessibilityRole="button" accessibilityState={{selected}}
+        onPress={() => onChange(key)} style={({hovered,focused}) => [salesStyles.tab,{
+          backgroundColor:selected || hovered ? palette.inset : palette.surface,
+          borderColor:selected || focused ? palette.action : palette.line,
+        }]}>
+        <Text style={[salesStyles.tabLabel,{color:selected ? palette.action : palette.ink}]}>{label}</Text>
+      </MotionPressable>;
+    })}
   </View>;
 }
 

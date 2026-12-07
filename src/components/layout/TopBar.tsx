@@ -21,7 +21,8 @@ import { useRouter } from 'expo-router';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useAuth } from '../../hooks/useAuth';
 import { useCluster } from '../../contexts/ClusterContext';
-import { Avatar } from '../ui/Avatar';
+import { WorkspaceProfile } from './profile/WorkspaceProfile';
+import { liquidChromeProps } from '../ui/liquidMaterial';
 import { Breadcrumb } from '../ui/Breadcrumb';
 import { workspaceModules } from '../../constants/workspaceDesign';
 import { FingerprintSecurityControl } from '../auth/FingerprintSecurity';
@@ -42,12 +43,12 @@ export const TopBar = React.memo(function TopBar({
   } = useTheme();
   const {
     currentAdmin,
+    user,
     founder,
     signOut,
     role,
     roleLabel,
     employeeId,
-    isFounder,
   } = useAuth();
   const { selectedCluster } = useCluster();
   const router = useRouter();
@@ -56,16 +57,14 @@ export const TopBar = React.memo(function TopBar({
   const compact = width < 600;
   const name = currentAdmin?.full_name || founder?.full_name || 'Team member';
   const module = workspaceModules[workspaceModule];
-  const iconStyle = ({ hovered, pressed }: any) => [
+  const iconStyle = ({ pressed }: any) => [
     styles.iconButton,
-    {
-      backgroundColor: hovered ? colors.hover : 'transparent',
-      opacity: pressed ? 0.75 : 1,
-    },
+    { opacity: pressed ? 0.75 : 1 },
     Platform.OS === 'web' ? ({ cursor: 'pointer' } as any) : null,
   ];
   return (
     <View
+      {...liquidChromeProps}
       style={[
         styles.topbar,
         {
@@ -173,32 +172,9 @@ export const TopBar = React.memo(function TopBar({
             style={[styles.separator, { backgroundColor: colors.divider }]}
           />
         )}
-        <Avatar name={name} size="sm" />
-        {width >= 900 && (
-          <View style={styles.user}>
-            <Text
-              style={{
-                color: colors.textPrimary,
-                fontSize: 13,
-                fontWeight: '600',
-              }}
-              numberOfLines={1}
-            >
-              {name}
-            </Text>
-            <Text
-              style={{
-                color: colors.textSecondary,
-                fontSize: 11,
-                marginTop: 3,
-              }}
-              numberOfLines={1}
-            >
-              {roleLabel}
-              {employeeId ? ` · ${employeeId}` : ''}
-            </Text>
-          </View>
-        )}
+        <WorkspaceProfile key={user?.id} name={name} email={user?.email || currentAdmin?.email}
+          accountId={user?.id || ''} role={roleLabel} employeeId={employeeId}
+          workspace={selectedCluster?.label || 'SuperAdmin'} compact={width < 900} />
         <MotionPressable
           accessibilityRole="button"
           accessibilityLabel="Sign out"
@@ -272,5 +248,4 @@ const styles = StyleSheet.create({
     maxWidth: 180,
   },
   separator: { width: 1, height: 28, marginHorizontal: 10 },
-  user: { maxWidth: 200, marginLeft: 7, marginRight: 8 },
 });

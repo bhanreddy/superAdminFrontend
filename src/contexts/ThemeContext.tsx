@@ -7,6 +7,7 @@ import React, {
   useEffect,
 } from 'react';
 import { Appearance, Platform } from 'react-native';
+import { syncLiquidGloss } from '../components/ui/liquidGloss';
 import { useAccessibilityPreferences } from '../hooks/useAccessibilityPreferences';
 import {
   darkTheme,
@@ -128,6 +129,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     if (Platform.OS !== 'web') return;
     try {
       document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
+      syncLiquidGloss(isDark);
     } catch {}
   }, [isDark]);
 

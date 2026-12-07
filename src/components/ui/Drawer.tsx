@@ -1,3 +1,4 @@
+import { liquidBackdropProps, liquidChromeProps } from './liquidMaterial';
 import { MotionPressable } from './MotionPressable';
 import React, { useRef, useEffect, useState, useCallback } from 'react';
 import {
@@ -110,10 +111,11 @@ export const Drawer = React.memo(function Drawer({
       pointerEvents={visible ? 'auto' : 'none'}
     >
       <Animated.View style={[styles.backdrop, { opacity: backdropOpacity }]}>
-        <MotionPressable accessibilityRole="button" accessibilityLabel="Dismiss panel" style={StyleSheet.absoluteFill} onPress={onClose} />
+        <MotionPressable {...liquidBackdropProps} accessibilityRole="button" accessibilityLabel="Dismiss panel" style={StyleSheet.absoluteFill} onPress={onClose} />
       </Animated.View>
 
       <Animated.View
+        {...liquidChromeProps}
         style={[
           styles.panel,
           {
@@ -171,12 +173,10 @@ export const Drawer = React.memo(function Drawer({
               accessibilityRole="button"
               accessibilityLabel="Close panel"
               onPress={onClose}
-              style={({ pressed, hovered }: any) => [
+              style={({ pressed }: any) => [
                 styles.closeBtn,
                 {
-                  backgroundColor: hovered
-                    ? colors.hover
-                    : colors.clayInnerLight,
+                  backgroundColor: colors.clayInnerLight,
                 },
                 clayStyle(clayShadows.subtle),
                 pressed && { transform: [{ scale: 0.93 }] },

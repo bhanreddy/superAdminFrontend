@@ -69,7 +69,8 @@ for (const isDark of [false, true]) {
       try {
         const button = screen.root.findByType('Pressable');
         assert.equal(flatten(button.props.style).borderRadius, workspaceUi.cardRadius, role);
-        assert.equal(screen.root.findByType('LinearGradient').props.colors[1], paint.panel, role);
+        assert.equal(button.props.dataSet.liquidSurface, 'true', role);
+        assert.ok(screen.root.findAllByType('View').some(node => flatten(node.props.style).backgroundColor === paint.accent), role);
         act(() => button.props.onFocus({}));
         assert.equal(flatten(screen.root.findByType('Pressable').props.style).borderColor, paint.accent, role);
         act(() => button.props.onPress());
@@ -80,8 +81,8 @@ for (const isDark of [false, true]) {
 }
 
 const specialistRoles = [
-  ['SALES_MANAGER', 'SalesManagerDashboard', 'Sales Pipeline & Team Performance'],
-  ['SALES_EXECUTIVE', 'SalesExecutiveDashboard', 'My Assigned Schools'],
+  ['SALES_MANAGER', 'SalesManagerDashboard', 'Sales pipeline', 'Manage team'],
+  ['SALES_EXECUTIVE', 'SalesExecutiveDashboard', 'My assigned schools', 'Onboard a school'],
   ['IMPLEMENTATION_MANAGER', 'ImplementationDashboard', 'Implementation Operations Desk'],
   ['IMPLEMENTATION_EXECUTIVE', 'ImplementationDashboard', 'My Assigned Deployments'],
   ['SUPPORT_MANAGER', 'SupportDashboard', 'Support Desk Control Room'],
@@ -92,11 +93,12 @@ const specialistRoles = [
 ];
 for (const isDark of [false, true]) {
   test(`specialist dashboards render their shared phone header and retain role capabilities in ${isDark ? 'dark' : 'light'} mode`, async () => {
-    for (const [role, name, title] of specialistRoles) {
+    for (const [role, name, title, salesAction] of specialistRoles) {
       const base = isDark ? darkTheme : lightTheme;
       const permissions = getRolePermissions(role);
       const ui = uiLoader({
-        'react-native': native,
+        'react-native': salesAction ? { ...native, FlatList: ({ ListHeaderComponent }) => ListHeaderComponent } : native,
+        'expo-router': { usePathname: () => '/', useRouter: () => ({ push: () => {} }), useFocusEffect: callback => React.useEffect(callback, [callback]) },
         [path.join(frontend, 'src/screens/founder/founderUi.tsx')]: null,
         [path.join(frontend, 'src/contexts/ThemeContext.tsx')]: {
           useTheme: () => ({ ...base, isDark, reducedMotion: true, workspaceModule: getRoleWorkspaceModule(role) }),
@@ -120,10 +122,16 @@ for (const isDark of [false, true]) {
       let screen;
       await act(async () => { screen = create(React.createElement(Screen)); });
       try {
-        const header = screen.root.findByType(ScreenHeader.type);
+        const { SalesHero } = ui(path.join(frontend, 'src/screens/sales/salesUi.tsx'));
+        const header = screen.root.findByType(salesAction ? SalesHero : ScreenHeader.type);
         assert.equal(header.props.title, title, role);
         const titleNode = screen.root.findAllByType('Text').find(node => node.props.accessibilityRole === 'header' && textOf(node) === title);
-        assert.equal(flatten(titleNode.props.style).fontSize, workspaceUi.phoneTitle.fontSize, role);
+        if (salesAction) {
+          assert.ok(flatten(titleNode.props.style).fontSize < 32, role);
+          assert.equal(header.props.action.label, salesAction, role);
+        } else {
+          assert.equal(flatten(titleNode.props.style).fontSize, workspaceUi.phoneTitle.fontSize, role);
+        }
         assert.ok(!textOf(screen.root).includes('Expense approvals'), role);
         if (name === 'GenericRoleDashboard' && !permissions.includes('students.import')) {
           assert.ok(!textOf(screen.root).includes('Data Imports'), role);

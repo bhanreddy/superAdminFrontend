@@ -30,7 +30,6 @@ import {
   AlertCircle,
   Sparkles,
   ChevronRight,
-  RefreshCw,
   Target,
   Award,
   Car,
@@ -43,14 +42,15 @@ import {
   ShieldAlert,
 } from 'lucide-react-native';
 import { useTheme } from '../../contexts/ThemeContext';
-import { useAuth } from '../../hooks/useAuth';
 import {
   fieldVisitApi,
   syncQueue,
   getQueue,
   newClientKey,
 } from '../../services/fieldVisitService';
-import { ConsoleAmbientBackground, GlassCard, SkeletonKpiGrid } from '../founder/founderUi';
+import { GlassCard, SkeletonKpiGrid } from '../founder/founderUi';
+
+import { SalesHero, SalesBadge, useSalesLayout } from '../sales/salesUi';
 
 async function getQuickLocation(
   timeoutMs = 2500,
@@ -95,7 +95,7 @@ async function getQuickLocation(
 
 export default function FieldTodayScreen() {
   const { colors, isDark } = useTheme();
-  const { user } = useAuth();
+  const { palette } = useSalesLayout();
   const router = useRouter();
 
   const [data, setData] = useState<any>(null);
@@ -307,7 +307,6 @@ export default function FieldTodayScreen() {
   };
 
   // Formatting strings
-  const name = (user as any)?.full_name || (user as any)?.email?.split('@')[0] || 'Executive';
   const todayFormatted = new Date().toLocaleDateString('en-IN', {
     weekday: 'long',
     day: 'numeric',
@@ -324,7 +323,7 @@ export default function FieldTodayScreen() {
     : null;
 
   return (
-    <ConsoleAmbientBackground>
+    <View style={{ flex: 1, backgroundColor: palette.canvas }}>
       <ScrollView
         contentContainerStyle={{ padding: 16, paddingBottom: 130 }}
         refreshControl={
@@ -353,31 +352,11 @@ export default function FieldTodayScreen() {
           </View>
         )}
 
-        {/* Top Header */}
-        <View style={styles.header}>
-          <View style={{ flex: 1 }}>
-            <View style={styles.badgeRow}>
-              <View style={[styles.roleBadge, { backgroundColor: `${colors.primary}18`, borderColor: `${colors.primary}40` }]}>
-                <Building2 size={11} color={colors.primary} />
-                <Text style={[styles.roleBadgeText, { color: colors.primary }]}>Sales Executive</Text>
-              </View>
-              <Text style={[styles.dateText, { color: colors.textSecondary }]}>{todayFormatted}</Text>
-            </View>
-            <Text style={[styles.title, { color: colors.textPrimary }]}>Today's Mission</Text>
-            <Text style={[styles.greet, { color: colors.textSecondary }]}>
-              Welcome back, <Text style={{ fontWeight: '700', color: colors.textPrimary }}>{name}</Text>
-            </Text>
-          </View>
-
-          <Pressable accessibilityLabel="Refresh" accessibilityRole="button"
-            onPress={() => {
-              setRefreshing(true);
-              load();
-            }}
-            style={[styles.iconButton, { borderColor: colors.glassBorder }]}
-          >
-            <RefreshCw size={16} color={colors.textSecondary} />
-          </Pressable>
+        <View style={{ marginBottom: 16 }}>
+          <SalesHero title="Today’s field visits" context={todayFormatted} icon={RouteIcon}
+            action={{ label: 'Refresh', onPress: () => { setRefreshing(true); void load(); } }}>
+            <SalesBadge label={`${plannedCount} planned ${plannedCount === 1 ? 'stop' : 'stops'}`} tone="blue" />
+          </SalesHero>
         </View>
 
         {/* Offline / Sync Banner */}
@@ -399,10 +378,10 @@ export default function FieldTodayScreen() {
             <View style={styles.heroContent}>
               <View style={styles.heroStatusRow}>
                 <View style={[styles.statusDot, { backgroundColor: colors.warning }]} />
-                <Text style={[styles.statusTitle, { color: colors.warning }]}>DAY NOT STARTED</Text>
+                <Text style={[styles.statusTitle, { color: colors.warning }]}>Not started</Text>
               </View>
               <Text style={[styles.heroHeading, { color: colors.textPrimary }]}>
-                Ready to launch today's field run?
+                Start today’s visits
               </Text>
               <Text style={[styles.heroSub, { color: colors.textSecondary }]}>
                 {plannedCount > 0
@@ -1154,7 +1133,7 @@ export default function FieldTodayScreen() {
           </GlassCard>
         </View>
       </Modal>
-    </ConsoleAmbientBackground>
+    </View>
   );
 }
 

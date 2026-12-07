@@ -1,3 +1,4 @@
+import { liquidChromeProps, liquidModeProps } from '../ui/liquidMaterial';
 import React, { useState } from 'react';
 import {
   Modal,
@@ -60,8 +61,8 @@ export const CommandCenterRecoveryModal: React.FC<RecoveryModalProps> = ({
       animationType="fade"
       onRequestClose={handleReset}
     >
-      <View style={styles.backdrop}>
-        <View style={styles.dialog}>
+      <View {...liquidModeProps('dark')} style={styles.backdrop}>
+        <View {...liquidChromeProps} style={styles.dialog}>
           {/* Top Header */}
           <View style={styles.headerRow}>
             <View style={styles.headerLeft}>
@@ -173,7 +174,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     padding: 20,
-    filter: Platform.OS === 'web' ? 'backdrop-filter: blur(8px)' : undefined,
   } as any,
   dialog: {
     width: '100%',

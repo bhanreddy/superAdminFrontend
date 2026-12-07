@@ -1,3 +1,4 @@
+import { liquidSurfaceProps } from '../src/components/ui/liquidMaterial';
 import { workspaceUi } from '../src/constants/layout';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -55,7 +56,7 @@ export default function ClusterSelectorScreen() {
       {clusters.length ? clusters.map(cluster => {
         const selected = selectedCluster?.cluster_id === cluster.cluster_id;
         const busy = selecting === cluster.cluster_id;
-        return <Pressable key={cluster.cluster_id} accessibilityRole="button" accessibilityLabel={`${cluster.label}, ${cluster.status}${selected ? ', selected' : ''}`} accessibilityState={{ selected, busy, disabled: Boolean(selecting) || cluster.status !== 'active' }} disabled={Boolean(selecting) || cluster.status !== 'active'} onPress={() => void select(cluster)} style={({ pressed }) => [styles.card, { backgroundColor: colors.card, borderColor: selected ? colors.primary : colors.border, opacity: pressed ? 0.8 : 1 }]}>
+        return <Pressable {...liquidSurfaceProps} key={cluster.cluster_id} accessibilityRole="button" accessibilityLabel={`${cluster.label}, ${cluster.status}${selected ? ', selected' : ''}`} accessibilityState={{ selected, busy, disabled: Boolean(selecting) || cluster.status !== 'active' }} disabled={Boolean(selecting) || cluster.status !== 'active'} onPress={() => void select(cluster)} style={({ pressed }) => [styles.card, { backgroundColor: colors.card, borderColor: selected ? colors.primary : colors.border, opacity: pressed ? 0.8 : 1 }]}>
           <Server size={24} color={colors.primary} />
           <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
             <Text style={[styles.label, { color: colors.textPrimary }]}>{cluster.label}</Text>

@@ -1,3 +1,4 @@
+import { liquidFillProps } from './liquidMaterial';
 import { MotionPressable } from './MotionPressable';
 import React from 'react';
 import { View, Text, StyleSheet, Pressable, Platform } from 'react-native';
@@ -33,7 +34,7 @@ export const EmptyState = React.memo(function EmptyState({
         </Text>
       )}
       {actionLabel && onAction && (
-        <MotionPressable
+        <MotionPressable {...liquidFillProps('brand')}
           accessibilityRole="button"
           onPress={onAction}
           style={({ pressed, hovered }: any) => [

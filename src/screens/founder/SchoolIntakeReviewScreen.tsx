@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
-import { CheckCircle2, CircleAlert, ShieldCheck } from 'lucide-react-native';
+import { ArrowLeft, CheckCircle2, CircleAlert, ShieldCheck } from 'lucide-react-native';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { ScreenHeader } from '../../components/ui/ScreenHeader';
@@ -19,6 +19,9 @@ import {
   type SchoolIntake,
 } from '../../services/schoolIntakeService';
 
+import { getCardTone } from '../../constants/experienceColors';
+import { SalesBadge, SalesHero, useSalesLayout } from '../sales/salesUi';
+
 function Row({ label, value, color }: { label: string; value?: string | number | null; color: string }) {
   if (value == null || value === '') return null;
   return (
@@ -33,7 +36,8 @@ export default function SchoolIntakeReviewScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const intakeId = Array.isArray(id) ? id[0] : id;
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
+  const { palette } = useSalesLayout();
   const { showToast } = useToast();
   const [item, setItem] = useState<SchoolIntake | null>(null);
   const [loading, setLoading] = useState(true);
@@ -111,19 +115,21 @@ export default function SchoolIntakeReviewScreen() {
   const dossier = item.dossier || {};
   const report = item.intelligence;
   const canAct = item.status === 'SUBMITTED' || item.status === 'FAILED';
-  const tone = report?.grade === 'BLOCKED' ? colors.error : report?.grade === 'READY' ? '#335F90' : colors.warning;
+  const tone = report?.grade === 'BLOCKED' ? colors.error : report?.grade === 'READY' ? getCardTone('mint', isDark).accent : colors.warning;
 
   return (
     <ConsoleAmbientBackground>
-      <ScreenHeader title={item.name || 'Review dossier'} subtitle={item.code} showBack />
-      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: bottomTabPad }]}>
+      <ScrollView style={{ backgroundColor: palette.canvas }} contentContainerStyle={[styles.content, { paddingBottom: bottomTabPad }]}>
+        <Button title="Back to school intake" variant="ghost" size="sm" style={{ alignSelf: 'flex-start' }}
+          leftIcon={<ArrowLeft size={16} color={palette.action} />}
+          onPress={() => router.canGoBack() ? router.back() : router.replace('/(app)/console/school-intake')} />
+        <SalesHero title={item.name || 'Review dossier'} icon={ShieldCheck} context={item.code}>
+          <SalesBadge label={meta.label} tone={item.status === 'ONBOARDED' ? 'mint' : item.status === 'FAILED' || item.status === 'REJECTED' ? 'rose' : 'honey'} />
+        </SalesHero>
         <GlassCard variant="lightweight" style={styles.card}>
           <View style={styles.top}>
             <Text style={[styles.score, { color: tone }]}>{item.score}</Text>
             <View style={{ flex: 1, gap: 6 }}>
-              <View style={[styles.pill, { backgroundColor: `${meta.color}22` }]}>
-                <Text style={{ color: meta.color, fontWeight: '800', fontSize: 11 }}>{meta.label}</Text>
-              </View>
               <Text style={{ color: colors.textPrimary, fontSize: 14, lineHeight: 20 }}>{item.brief}</Text>
               <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
                 From {item.submitted_by_name}{item.submitted_by_employee_id ? ` · ${item.submitted_by_employee_id}` : ''}

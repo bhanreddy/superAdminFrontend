@@ -1,11 +1,11 @@
+import { liquidChromeProps } from './liquidMaterial';
 import { MotionPressable } from './MotionPressable';
 import React, { useState, useRef, useEffect } from 'react';
 import {
   View,
   Text,
   StyleSheet,
-  Pressable,
-
+  ScrollView,
   Platform,
   Modal,
   TouchableWithoutFeedback,
@@ -14,6 +14,11 @@ import {
 import { Animated } from '../../utils/accessibleAnimation';
 import { MoreVertical } from 'lucide-react-native';
 import { useTheme, clayStyle } from '../../contexts/ThemeContext';
+
+const MENU_MARGIN = 8;
+const MENU_WIDTH = 224;
+const ROW_HEIGHT = 44;
+const MENU_INSET = 14;
 
 interface MenuItem {
   label: string;
@@ -27,9 +32,9 @@ interface KebabMenuProps {
 }
 
 export const KebabMenu = React.memo(function KebabMenu({ items }: KebabMenuProps) {
-  const { colors, isDark, clayShadows } = useTheme();
+  const { colors, clayShadows } = useTheme();
   const [open, setOpen] = useState(false);
-  const [menuPos, setMenuPos] = useState<{ top: number; right: number } | null>(null);
+  const [menuPos, setMenuPos] = useState<{ top: number; right: number; width: number; maxHeight: number } | null>(null);
   const triggerRef = useRef<View>(null);
   const scaleAnim = useRef(new Animated.Value(0.92)).current;
   const opacityAnim = useRef(new Animated.Value(0)).current;
@@ -50,19 +55,23 @@ export const KebabMenu = React.memo(function KebabMenu({ items }: KebabMenuProps
     if (!triggerRef.current) return;
 
     triggerRef.current.measureInWindow((x, y, width, height) => {
-      const winW =
-        Platform.OS === 'web' && typeof window !== 'undefined' && Number.isFinite(window.innerWidth)
-          ? window.innerWidth
-          : Dimensions.get('window').width;
-      const triggerW = Number.isFinite(width) ? width : 0;
-      const left = Number.isFinite(x) ? x : 0;
-      const topY = Number.isFinite(y) ? y : 0;
-      const h = Number.isFinite(height) ? height : 0;
-      const right = winW - left - triggerW;
-      const top = topY + h + 8;
+      const viewport = Platform.OS === 'web' && typeof window !== 'undefined'
+        ? { width: window.innerWidth, height: window.innerHeight }
+        : Dimensions.get('window');
+      const menuWidth = Math.min(MENU_WIDTH, viewport.width - MENU_MARGIN * 2);
+      const estimatedHeight = items.length * ROW_HEIGHT + MENU_INSET;
+      const triggerTop = Number.isFinite(y) ? y : MENU_MARGIN;
+      const triggerRight = (Number.isFinite(x) ? x : 0) + (Number.isFinite(width) ? width : 0);
+      const triggerBottom = triggerTop + (Number.isFinite(height) ? height : ROW_HEIGHT);
+      const above = Math.max(0, triggerTop - MENU_MARGIN * 2);
+      const below = Math.max(0, viewport.height - triggerBottom - MENU_MARGIN * 2);
+      const openAbove = below < estimatedHeight && above > below;
+      const maxHeight = Math.min(estimatedHeight, openAbove ? above : below);
       setMenuPos({
-        top: Number.isFinite(top) ? top : 64,
-        right: Number.isFinite(right) ? Math.max(8, right) : 8,
+        width: menuWidth,
+        top: openAbove ? triggerTop - MENU_MARGIN - maxHeight : triggerBottom + MENU_MARGIN,
+        right: Math.max(MENU_MARGIN, Math.min(viewport.width - menuWidth - MENU_MARGIN, viewport.width - triggerRight)),
+        maxHeight,
       });
       setOpen(true);
     });
@@ -83,10 +92,10 @@ export const KebabMenu = React.memo(function KebabMenu({ items }: KebabMenuProps
         accessibilityState={{ expanded: open }} aria-expanded={open}
         ref={triggerRef as any}
         onPress={handleOpen}
-        style={({ pressed, hovered }: any) => [
+        style={({ pressed }) => [
           sty.trigger,
           {
-            backgroundColor: hovered ? colors.hover : colors.clayInnerLight,
+            backgroundColor: colors.clayInnerLight,
           },
           clayStyle(clayShadows.subtle),
           pressed && { transform: [{ scale: 0.93 }] },
@@ -110,12 +119,12 @@ export const KebabMenu = React.memo(function KebabMenu({ items }: KebabMenuProps
 
         {menuPos && (
           <Animated.View
+            {...liquidChromeProps}
             style={[
               sty.menu,
               {
-                top: menuPos.top,
-                right: menuPos.right,
-                backgroundColor: isDark ? colors.elevated : '#FFFFFF',
+                ...menuPos,
+                backgroundColor: colors.card,
                 borderColor: colors.clayBorderColor,
                 borderWidth: 1,
                 opacity: opacityAnim,
@@ -124,21 +133,16 @@ export const KebabMenu = React.memo(function KebabMenu({ items }: KebabMenuProps
               clayStyle(clayShadows.clayElevated),
             ] as any}
           >
+            <ScrollView style={sty.menuScroll} bounces={false} keyboardShouldPersistTaps="handled">
             {items.map((item, i) => (
               <MotionPressable
                 key={i}
                 accessibilityRole="button"
                 accessibilityLabel={item.label}
                 onPress={() => handleItemPress(item)}
-                style={({ pressed, hovered }: any) => [
+                style={({ pressed }) => [
                   sty.menuItem,
-                  {
-                    backgroundColor: pressed
-                      ? colors.hover
-                      : hovered
-                        ? isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.03)'
-                        : 'transparent',
-                  },
+                  pressed && { backgroundColor: colors.hover },
                   i === 0 && { borderTopLeftRadius: 17, borderTopRightRadius: 17 },
                   i === items.length - 1 && { borderBottomLeftRadius: 17, borderBottomRightRadius: 17 },
                   Platform.OS === 'web' ? { transition: 'background-color 0.15s ease', cursor: 'pointer' } as any : {},
@@ -155,6 +159,7 @@ export const KebabMenu = React.memo(function KebabMenu({ items }: KebabMenuProps
                 </Text>
               </MotionPressable>
             ))}
+            </ScrollView>
           </Animated.View>
         )}
       </Modal>
@@ -179,15 +184,15 @@ const sty = StyleSheet.create({
   } as any,
   menu: {
     position: 'absolute',
-    minWidth: 190,
     borderRadius: 18,
     paddingVertical: 6,
     ...(Platform.OS === 'web'
       ? { transformOrigin: 'top right' }
       : {}),
   } as any,
+  menuScroll: { flexGrow: 0 },
   menuItem: {
-    minHeight: 44,
+    minHeight: ROW_HEIGHT,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 16,

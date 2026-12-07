@@ -1,3 +1,4 @@
+import { liquidBackdropProps, liquidChromeProps } from './liquidMaterial';
 import { MotionPressable } from './MotionPressable';
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, Modal, Pressable, Platform,  Easing } from 'react-native';
@@ -153,8 +154,8 @@ export function DeleteSchoolModal({ visible, onClose, onConfirm, school }: Props
   return (
     <Modal transparent visible={visible} animationType="none" onRequestClose={onClose}>
       <Animated.View style={[st.overlay, { opacity: fadeAnim }]}>
-        <MotionPressable accessibilityRole="button" style={StyleSheet.absoluteFill} onPress={step === 3 ? undefined : onClose} />
-        <View style={[
+        <MotionPressable {...liquidBackdropProps} accessibilityLabel="Dismiss deletion confirmation" accessibilityRole="button" style={StyleSheet.absoluteFill} onPress={step === 3 ? undefined : onClose} />
+        <View {...liquidChromeProps} style={[
           st.modal,
           { backgroundColor: colors.surface },
           clayStyle(clayShadows.clayStrong),
@@ -187,9 +188,6 @@ const st = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     padding: 20,
-    ...Platform.select({
-      web: { backdropFilter: 'blur(8px)' } as any,
-    }),
   },
   modal: {
     width: '100%',

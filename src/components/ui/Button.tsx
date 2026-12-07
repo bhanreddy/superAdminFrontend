@@ -1,4 +1,7 @@
 import { MotionPressable } from './MotionPressable';
+import { LinearGradient } from 'expo-linear-gradient';
+import { salesColors } from '../../constants/experienceColors';
+import { liquidFillProps } from './liquidMaterial';
 import React from 'react';
 import {
   Pressable,
@@ -45,7 +48,7 @@ export const Button = React.memo(function Button({
   children,
   ...props
 }: ButtonProps) {
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
   const blocked = Boolean(disabled || loading);
   const s = SIZES[size];
   const filled = variant === 'primary' || variant === 'danger';
@@ -71,15 +74,15 @@ export const Button = React.memo(function Button({
       aria-busy={Boolean(loading)}
       disabled={blocked}
       onPress={safePressHandler(onPress as any)}
+      {...(filled ? liquidFillProps(variant === 'danger' ? 'danger' : 'brand') : {})}
       {...props}
-      style={({ pressed, hovered }: any) => [
+      style={({ pressed }) => [
         styles.base,
         {
           minHeight: s.height,
           paddingVertical: s.vertical,
           paddingHorizontal: iconOnly ? 10 : s.horizontal,
-          backgroundColor:
-            hovered && !blocked && !filled ? colors.hover : background,
+          backgroundColor: background,
           borderColor:
             variant === 'outline'
               ? colors.border
@@ -97,6 +100,10 @@ export const Button = React.memo(function Button({
         style,
       ]}
     >
+      {filled && Platform.OS !== 'web' && <LinearGradient pointerEvents="none"
+        colors={[salesColors.heroGlint, 'transparent']}
+        start={{ x: 0, y: 0 }} end={{ x: 0.76, y: 1 }}
+        style={[StyleSheet.absoluteFill, styles.glossLayer]} />}
       {loading ? (
         <ActivityIndicator color={foreground} size="small" />
       ) : (
@@ -123,6 +130,7 @@ export const Button = React.memo(function Button({
   );
 });
 const styles = StyleSheet.create({
+  glossLayer: { borderRadius: borderRadius.md },
   base: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Platform, View } from 'react-native';
+import { BarChart3, BookOpen, MapPinned, Route, Upload } from 'lucide-react-native';
 import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { useRouter } from 'expo-router';
@@ -11,6 +12,7 @@ import {
   errorText,newTerritoryKey,pickFile,sourceFiles,SourceFile,territoryApi,
 } from '../../services/territoryService';
 import { Choice, Copy, Section, indiaDate, territoryStyles } from './territoryUi';
+import { SalesTabs } from '../sales/salesUi';
 
 type Panel = 'report'|'import'|'settings'|'brochures'|'research';
 type Picked = NonNullable<Awaited<ReturnType<typeof pickFile>>>;
@@ -35,15 +37,20 @@ function useAction() {
 
 export function TerritoryManagement() {
   const [panel,setPanel]=useState<Panel>('report');
-  return <>
-    <Choice<Panel> items={[[ 'report','Team report'],['import','Import'],['settings','Route settings'],['brochures','Brochures'],['research','Market research']]}
-      value={panel} onChange={setPanel}/>
+  return <View style={{ gap: 16 }}>
+    <SalesTabs<Panel> items={[
+      { key: 'report', label: 'Team report', icon: BarChart3 },
+      { key: 'import', label: 'Import', icon: Upload },
+      { key: 'settings', label: 'Route settings', icon: Route },
+      { key: 'brochures', label: 'Brochures', icon: BookOpen },
+      { key: 'research', label: 'Market research', icon: MapPinned },
+    ]} value={panel} onChange={setPanel} accessibilityLabel="Territory management" />
     {panel==='report'&&<TeamReport/>}
     {panel==='import'&&<SourceImport/>}
     {panel==='settings'&&<TerritorySettings/>}
     {panel==='brochures'&&<Brochures/>}
     {panel==='research'&&<Research/>}
-  </>;
+  </View>;
 }
 
 function TeamReport() {
@@ -67,7 +74,7 @@ function TeamReport() {
     }
   };
   return <>
-    <Section title="Territory performance">
+    <Section title="Territory performance" tone="blue">
       <View style={territoryStyles.row}>
         <Button title="Refresh report" variant="outline" loading={busy} onPress={load}/>
         <Button title="Export territories CSV" variant="outline" disabled={busy} onPress={()=>run(exportData)}/>
@@ -79,13 +86,13 @@ function TeamReport() {
       {report&&<Copy>{report.market.reference_schools} government and aided records · {report.market.coverage_rows} geographic coverage rows</Copy>}
       {feedback}
     </Section>
-    {!!report?.held_total && <Section title="Import matches held for review">
+    {!!report?.held_total && <Section title="Import matches held for review" tone="honey">
       <Copy>{report.held_total} source records need CRM ownership or identity review.</Copy>
       {report.import_holds.map((row)=><Copy key={row.source_id}>
         {row.school_name} · {row.source_id} · {row.customer_match?'Customer match':row.unlinked_enquiry?'Unlinked enquiry':'Campus identity match'}
       </Copy>)}
     </Section>}
-    <Section title="School issues to review">
+    <Section title="School issues to review" tone="rose">
       {report && !report.issues.length && <Copy>No school issues are waiting for review.</Copy>}
       {report?.issues.map((issue)=><View key={issue.id}>
         <View style={territoryStyles.row}>
@@ -122,7 +129,7 @@ function SourceImport() {
     setPreview(await territoryApi.preview(files,bindings));setConfirm('pending');setSkip('hold');setReviewLimit(12);
   });
   return <>
-    <Section title="Preview territory import">
+    <Section title="Preview territory import" tone="lavender">
       <Copy>Select the attached source files and confirm the existing portal account for each rep.</Copy>
       <View style={territoryStyles.row}>
         {sourceFiles.map((name)=><Button key={name} title={files[name]?files[name]?.name:fileLabel[name]} variant="outline" disabled={busy} onPress={()=>run(()=>choose(name))}/>)}
@@ -163,7 +170,7 @@ function SourceImport() {
         })}/>
       </>}
     </Section>
-    <Section title="Campus map candidates">
+    <Section title="Campus map candidates" tone="blue">
       <Copy>Upload the OpenStreetMap or UDISE+ candidate JSON after importing the territory roster. Reps can review each candidate or verify the campus on site.</Copy>
       <Button title="Import campus candidate file" variant="outline" disabled={busy} onPress={()=>run(async()=>{
         const file=await pickFile('*/*');
@@ -172,7 +179,7 @@ function SourceImport() {
         return `${result.candidates} candidate pins added · ${result.priority_a} Priority A`;
       })}/>
     </Section>
-    <Section title="Four-week draft schedule">
+    <Section title="Four-week draft schedule" tone="blue">
       <Input label="Starting Monday (YYYY-MM-DD)" value={monday} onChangeText={setMonday}/>
       <Button title="Create draft field and office days" variant="outline" disabled={busy||!monday} onPress={()=>run(async()=>{
         const result=await territoryApi.draft(monday);
@@ -208,7 +215,7 @@ function TerritorySettings() {
       <Button title="Save Maddur base" loading={busy} disabled={!base.lat||!base.lng||!base.source}
         onPress={()=>run(async()=>{await territoryApi.base(base);return 'Maddur office base saved';})}/>
     </Section>
-    {today?.budget_approver && <Section title="Monthly operating budget">
+    {today?.budget_approver && <Section title="Monthly operating budget" tone="honey">
       <View style={territoryStyles.row}>
         <View style={territoryStyles.field}><Input label="Month (YYYY-MM)" value={month} onChangeText={setMonth}/></View>
         <Button title="Load month" variant="outline" disabled={busy} onPress={load}/>
@@ -236,7 +243,7 @@ function Brochures() {
   const [file,setFile]=useState<Picked|null>(null);
   const load=()=>run(async()=>{setFiles(await territoryApi.assets());});
   useEffect(()=>{void load();},[]);
-  return <Section title="SchoolIMS sales collateral">
+  return <Section title="SchoolIMS sales collateral" tone="lavender">
     <Input label="Brochure title" value={title} onChangeText={setTitle}/>
     <View style={territoryStyles.row}>
       <Button title={file?.name||'Choose PNG, JPEG or PDF'} variant="outline" disabled={busy} onPress={()=>run(async()=>setFile(await pickFile(['application/pdf','image/png','image/jpeg'])))}/>
@@ -266,7 +273,7 @@ function Research() {
     const result=await territoryApi.research({kind,district,after});
     setRows(after?[...rows,...result.rows]:result.rows);setNext(result.next);
   });
-  return <Section title="Coverage and reference records">
+  return <Section title="Coverage and reference records" tone="blue">
     <Choice items={[[ 'reference','Government and aided'],['coverage','Geographic coverage']]} value={kind}
       onChange={(nextKind)=>{setKind(nextKind);setRows([]);setNext(null);}}/>
     <Input label="District filter" value={district} onChangeText={(value)=>{setDistrict(value);setRows([]);setNext(null);}}/>

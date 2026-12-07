@@ -2,26 +2,36 @@ import React, { useCallback, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import {
-  ArrowRight, CalendarDays, ChevronRight, Clock3, MapPin,
+  ArrowRight, CalendarDays, ChevronRight, CircleCheck, Clock3, LayoutDashboard, MapPin,
   RefreshCw, Route, School, Target,
 } from 'lucide-react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Button } from '../../components/ui/Button';
 import { MotionPressable } from '../../components/ui/MotionPressable';
-import { MotionSection } from '../../components/ui/MotionSection';
-import { brandColors } from '../../constants/experienceColors';
-import { workspaceUi } from '../../constants/layout';
+import { getCardTone, salesColors } from '../../constants/experienceColors';
+import { borderRadius, theme } from '../../constants/theme';
 import { useTerritory } from '../../contexts/TerritoryContext';
 import type { Today } from '../../services/territoryService';
-import { Busy, Copy, Page, Section, formatDay, formatTime, useTerritoryLayout } from './territoryUi';
+import {
+  SalesBadge, SalesEmpty, SalesHero, SalesIcon, SalesMetrics, SalesPanel, SalesTabs, salesStyles, useSalesLayout, salesFilledProps,
+} from '../sales/salesUi';
+import { Busy, Copy, Page, formatDay, formatTime } from './territoryUi';
 
-const labels = {
-  OVERDUE: 'Overdue follow-up',
-  APPOINTMENT: 'Appointment',
-  FIRST_CONTACT: 'Priority A',
-};
-const icons = { OVERDUE: Clock3, APPOINTMENT: CalendarDays, FIRST_CONTACT: Target };
+type QueueRow = Today['rows'][number];
+type QueueKind = QueueRow['kind'];
+type QueueFilter = 'all' | QueueKind;
+
+const queue = {
+  OVERDUE: { label: 'Overdue follow-up', icon: Clock3, tone: 'honey', action: 'Open follow-up' },
+  APPOINTMENT: { label: 'Upcoming appointment', icon: CalendarDays, tone: 'blue', action: 'View appointment' },
+  FIRST_CONTACT: { label: 'Priority A first contact', icon: Target, tone: 'lavender', action: 'Open outreach' },
+} as const;
+const filters: ReadonlyArray<{ key: QueueFilter; label: string }> = [
+  { key: 'all', label: 'All actions' }, { key: 'OVERDUE', label: 'Overdue' },
+  { key: 'APPOINTMENT', label: 'Appointments' }, { key: 'FIRST_CONTACT', label: 'First contacts' },
+];
 const number = new Intl.NumberFormat('en-IN');
+const metric = (value?: number) => value == null ? '—' : number.format(value);
+const pageSize = 6;
 
 export function useRefreshOnReturn(refresh: () => Promise<void>) {
   const focusedBefore = useRef(false);
@@ -42,16 +52,18 @@ export function FounderSalesDashboard() {
   </Page>;
 }
 
-export function SalesOverview({ dashboard = false, onSchools, onDays, onReviewBudgets }: {
+export function SalesOverview({ dashboard = false, onSchools, onDays, onReviewBudgets, navigation }: {
   dashboard?: boolean;
   onSchools: (priority?: 'A') => void;
   onDays: () => void;
   onReviewBudgets?: () => void;
+  navigation?: React.ReactNode;
 }) {
   const { today, loading, error, refresh } = useTerritory();
-  const { wide, compact, palette } = useTerritoryLayout();
+  const { wide, palette } = useSalesLayout();
   const router = useRouter();
-  const [showAll, setShowAll] = useState(false);
+  const [filter, setFilter] = useState<QueueFilter>('all');
+  const [visibleRows, setVisibleRows] = useState(pageSize);
   const rows = today?.rows ?? [];
   const current = rows[0];
   const campus = today?.campus;
@@ -60,202 +72,142 @@ export function SalesOverview({ dashboard = false, onSchools, onDays, onReviewBu
   const target = today?.target;
   const conversions = today?.conversions ?? [];
   const ownProgress = conversions.find((row) => row.rep === today?.label);
-  const openSchool = (row: Today['rows'][number]) => router.push({
+  const workload = today?.workload;
+  const totalActions = workload ? workload.overdue + workload.appointments + workload.first_contacts : rows.length;
+  const scopedRows = filter === 'all' ? rows : rows.filter((row) => row.kind === filter);
+  const scopedTotal = filter === 'all' ? totalActions : ({
+    OVERDUE: workload?.overdue, APPOINTMENT: workload?.appointments, FIRST_CONTACT: workload?.first_contacts,
+  })[filter] ?? scopedRows.length;
+  const selectFilter = (value: QueueFilter) => { setFilter(value); setVisibleRows(pageSize); };
+  const openSchool = (row: QueueRow) => router.push({
     pathname: '/(app)/territory/school/[id]',
     params: { id: row.account_id, ...(row.kind === 'FIRST_CONTACT' && { panel: 'outreach' }) },
   } as never);
-  const metrics = [
-    { title: 'Assigned schools', value: campus?.schools, icon: School, onPress: () => onSchools() },
-    { title: 'Priority A to contact', value: today?.workload?.first_contacts, icon: Target, onPress: () => onSchools('A') },
-    { title: 'Overdue follow-ups', value: today?.workload?.overdue, icon: Clock3 },
-    { title: 'Upcoming appointments', value: today?.workload?.appointments, icon: CalendarDays },
-  ];
+  const fieldDayAction = () => nextDay ? router.push({
+    pathname: '/(app)/territory/day/[id]', params: { id: nextDay.id },
+  } as never) : onDays();
   const title = dashboard ? 'SchoolIMS sales' : today?.manager ? 'SchoolIMS territories' : 'My Territory';
+  const date = [today?.label, today?.date && formatDay(today.date)].filter(Boolean).join(' · ');
 
   return <>
-    <MotionSection style={[styles.hero, compact && styles.heroCompact]}>
-      <LinearGradient pointerEvents="none" colors={[brandColors.navyDeep, brandColors.navyRaised]}
-        start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-      <View style={styles.heroRow}>
-        <View style={styles.heroBody}>
-          <View style={styles.dateRow}>
-            <CalendarDays color={brandColors.gold} size={16} />
-            <Text style={styles.date}>{[today?.label, today?.date && formatDay(today.date)].filter(Boolean).join(' · ')}</Text>
-          </View>
-          <Text accessibilityRole="header" style={[styles.title, compact && styles.titleCompact]}>{title}</Text>
-          {current && <View style={styles.heroTask}>
-            <Text style={styles.heroCaption}>{labels[current.kind]}</Text>
-            <Text style={styles.heroSchool}>{current.school_name}</Text>
-          </View>}
-          <View style={styles.actions}>
-            <Button title={current ? 'Open next action' : 'Browse schools'} size="sm"
-              rightIcon={<ArrowRight size={17} color={brandColors.white} />}
-              onPress={() => current ? openSchool(current) : onSchools()} />
-            {dashboard && <MotionPressable accessibilityRole="link" onPress={() => router.push('/(app)/console')}
-              style={({ focused }) => [styles.workspaceLink, focused && { borderColor: brandColors.gold }]}>
-              <Text style={styles.workspaceLabel}>Company dashboard</Text>
-              <ChevronRight size={17} color={brandColors.onNavy} />
-            </MotionPressable>}
-          </View>
-        </View>
-        {!compact && campus && <View style={styles.heroAside}>
-          <MapPin size={22} color={brandColors.gold} />
-          <Text style={styles.heroAsideNumber}>{number.format(campus.verified)}<Text style={styles.heroAsideTotal}> / {number.format(campus.schools)}</Text></Text>
-          <Text style={styles.heroCaption}>Verified campuses</Text>
-        </View>}
-      </View>
-    </MotionSection>
+    <SalesHero title={title} icon={LayoutDashboard} context={date || undefined}
+      subtitle="Follow-ups, school visits, and territory coverage"
+      action={dashboard ? { label: 'Company dashboard', onPress: () => router.push('/(app)/console') } : undefined}>
+      {current && <View style={styles.focus}>
+        <SalesBadge label={queue[current.kind].label} tone={queue[current.kind].tone} />
+        <Text style={styles.focusName}>{current.school_name}</Text>
+        <Button {...salesFilledProps} title={queue[current.kind].action} size="sm" style={salesStyles.heroButton}
+          rightIcon={<ArrowRight size={16} color={salesColors.heroInk} />} onPress={() => openSchool(current)} />
+      </View>}
+    </SalesHero>
+    {navigation}
 
-    {error ? <Section title="Sales dashboard">
+    {error ? <SalesPanel title="Sales dashboard" tone="rose">
       <Copy tone="error">{error}</Copy>
       <Button title="Retry" size="sm" onPress={refresh} />
-    </Section> : null}
+    </SalesPanel> : null}
 
-    <MotionSection index={1} style={[styles.metrics, !wide && styles.metricsWrapped]}>
-      {metrics.map(({ title: label, value, icon: Icon, onPress }) => {
-        const content = <>
-          <View style={[styles.iconTile, { backgroundColor: palette.inset }]}><Icon size={18} color={palette.action} /></View>
+    <SalesMetrics items={[
+      { label: 'Assigned schools', value: metric(campus?.schools), icon: School, tone: 'blue', onPress: () => onSchools() },
+      { label: 'Priority A to contact', value: metric(workload?.first_contacts), icon: Target, tone: 'lavender', onPress: () => onSchools('A') },
+      { label: 'Overdue follow-ups', value: metric(workload?.overdue), icon: Clock3, tone: 'honey' },
+      { label: 'Upcoming appointments', value: metric(workload?.appointments), icon: CalendarDays, tone: 'blue' },
+    ]} />
+
+    <View style={[styles.grid, wide && styles.gridWide]}>
+      <View style={wide ? styles.main : undefined}>
+        <SalesPanel title="Today’s action queue" description={today ? `${number.format(totalActions)} open ${totalActions === 1 ? 'action' : 'actions'}` : undefined}
+          action={<Button title="Refresh" loading={loading && Boolean(today)} variant="ghost" size="sm"
+            leftIcon={<RefreshCw size={16} color={palette.action} />} onPress={refresh} />}>
+          <SalesTabs items={filters} value={filter} onChange={selectFilter} accessibilityLabel="Filter action queue" />
+          {loading && !today ? <Busy /> : null}
+          {!loading && !scopedRows.length && !error && <SalesEmpty icon={scopedTotal ? Clock3 : CircleCheck}
+            title={scopedTotal ? 'No matching actions in this preview' : 'No actions here'}
+            description={scopedTotal ? 'The queue shows the 60 highest-priority actions.' :
+              filter === 'all' ? 'New first contacts, overdue follow-ups, and appointments will appear here.' : undefined}
+            action={filter === 'all' ? <Button title="Browse schools" variant="outline" size="sm" onPress={() => onSchools()} /> : undefined} />}
           <View>
-            <Text style={[styles.metricValue, { color: palette.ink }]}>{value == null ? '—' : number.format(value)}</Text>
-            <Text style={[styles.metricLabel, { color: palette.muted }]}>{label}</Text>
+            {scopedRows.slice(0, visibleRows).map((row) => {
+              const config = queue[row.kind];
+              const detail = [row.mandal, formatTime(row.at), row.detail].filter(Boolean).join(' · ');
+              return <MotionPressable key={`${row.kind}-${row.id ?? row.account_id}`} accessibilityRole="button"
+                accessibilityLabel={`${config.label}, ${row.school_name}${detail ? `, ${detail}` : ''}`} onPress={() => openSchool(row)}
+                style={({ hovered, focused }) => [styles.queueRow, { borderColor: palette.line },
+                  (hovered || focused) && { backgroundColor: palette.inset }]}>
+                <SalesIcon icon={config.icon} tone={config.tone} />
+                <View style={styles.queueText}>
+                  <SalesBadge label={config.label} tone={config.tone} />
+                  <Text style={[salesStyles.metricLabel, { color: palette.ink }]} numberOfLines={2}>{row.school_name}</Text>
+                  {detail ? <Text style={[salesStyles.caption, { color: palette.muted }]} numberOfLines={2}>{detail}</Text> : null}
+                </View>
+                <ChevronRight size={20} color={palette.muted} />
+              </MotionPressable>;
+            })}
           </View>
-        </>;
-        const style = [styles.metric, !wide && styles.metricHalf, compact && styles.metricCompact,
-          { backgroundColor: palette.surface, borderColor: palette.line }];
-        return onPress
-          ? <MotionPressable key={label} accessibilityRole="button" accessibilityLabel={`${label}, ${value ?? 'loading'}`}
-            lift onPress={onPress} style={({ focused }) => [style, focused && { borderColor: palette.action }]}>{content}</MotionPressable>
-          : <View key={label} style={style}>{content}</View>;
-      })}
-    </MotionSection>
-
-    {target != null && conversions.length > 0 && <MotionSection index={2}>
-      <Section title="Monthly school conversion target">
-        {ownProgress && <Copy tone="strong">Your progress · {ownProgress.won} of {target} schools</Copy>}
-        <Copy>Team progress · {conversions.reduce((sum, row) => sum + row.won, 0)} of {target * conversions.length} schools</Copy>
-        <View style={[styles.grid, wide && styles.gridWide]}>
-          {conversions.map(({ rep, won }) => <View key={rep} style={styles.aside}>
-            <View style={styles.readinessHeading}><Copy tone="strong">{rep}{rep === today?.label ? ' · You' : ''}</Copy><Copy>{won} / {target}</Copy></View>
-            <View accessibilityRole="progressbar" accessibilityLabel={`${rep}: ${won} of ${target} schools converted`}
-              accessibilityValue={{ min: 0, max: target, now: Math.min(won, target) }}
-              style={[styles.bar, { backgroundColor: palette.line }]}>
-              <View style={[styles.bar, { width: `${Math.min(100, won / target * 100)}%`, backgroundColor: palette.actionFill }]} />
-            </View>
-          </View>)}
-        </View>
-        <Copy>Each school counts once when its CRM deal is marked Won.</Copy>
-      </Section>
-    </MotionSection>}
-
-    <MotionSection index={2} style={[styles.grid, wide && styles.gridWide]}>
-      <View style={styles.main}>
-        <Section title="Today’s action queue">
-          {loading && !today && <Busy />}
-          {!loading && !rows.length && !error && <Copy>Priority A contacts, overdue follow-ups, and confirmed appointments will appear here.</Copy>}
-          {rows.slice(0, showAll ? rows.length : 6).map((row) => {
-            const Icon = icons[row.kind];
-            return <MotionPressable accessibilityRole="button" key={row.id ?? row.account_id}
-              onPress={() => openSchool(row)}
-              style={({ hovered, focused }) => [styles.queueRow, { borderColor: palette.line },
-                (hovered || focused) && { backgroundColor: palette.inset }]}>
-              <View style={[styles.iconTile, { backgroundColor: palette.inset }]}><Icon size={19} color={palette.action} /></View>
-              <View style={styles.queueText}>
-                <Text style={[styles.queueLabel, { color: palette.action }]}>{labels[row.kind]}</Text>
-                <Text style={[styles.queueName, { color: palette.ink }]} numberOfLines={2}>{row.school_name}</Text>
-                <Text style={[styles.detail, { color: palette.muted }]} numberOfLines={2}>
-                  {[row.mandal, formatTime(row.at), row.detail].filter(Boolean).join(' · ')}
-                </Text>
-              </View>
-              <ChevronRight size={20} color={palette.muted} />
-            </MotionPressable>;
-          })}
-          {rows.length > 6 && <Button title={showAll ? 'Show fewer actions' : `Show all ${rows.length} actions`}
-            size="sm" variant="ghost" onPress={() => setShowAll((value) => !value)} />}
-        </Section>
+          {scopedRows.length > visibleRows && <Button title="Show more actions" size="sm" variant="outline"
+            onPress={() => setVisibleRows((value) => value + pageSize)} />}
+          {scopedRows.length > 0 && scopedRows.length < scopedTotal && <Copy>Showing {scopedRows.length} of {scopedTotal} in the queue preview.</Copy>}
+        </SalesPanel>
       </View>
-      <View style={styles.aside}>
-        <Section title="Next field day">
-          {nextDay ? <>
-            <View style={styles.summary}>
-              <View style={[styles.iconTile, { backgroundColor: palette.inset }]}><Route size={19} color={palette.action} /></View>
-              <View style={styles.queueText}>
-                <Text style={[styles.queueName, { color: palette.ink }]}>{formatDay(nextDay.date)}{nextDay.hub ? ` · ${nextDay.hub}` : ''}</Text>
-                <Copy>{nextDay.stops} {nextDay.stops === 1 ? 'stop' : 'stops'} · {nextDay.released ? 'Ready' : 'On hold'}</Copy>
-              </View>
+      <View style={[styles.aside, wide && styles.asideWide]}>
+        <SalesPanel title="Next field day" tone="blue">
+          {nextDay ? <View style={styles.summary}>
+            <SalesIcon icon={Route} tone="blue" />
+            <View style={styles.queueText}>
+              <Text style={[salesStyles.metricLabel, { color: palette.ink }]}>{formatDay(nextDay.date)}{nextDay.hub ? ` · ${nextDay.hub}` : ''}</Text>
+              <Copy>{nextDay.stops} {nextDay.stops === 1 ? 'stop' : 'stops'}</Copy>
+              <SalesBadge label={nextDay.released ? 'Ready' : 'On hold'} tone={nextDay.released ? 'mint' : 'honey'} />
             </View>
-            <Button title="View route" size="sm" variant="outline" onPress={() => router.push({
-              pathname: '/(app)/territory/day/[id]', params: { id: nextDay.id },
-            } as never)} />
-          </> : <>
-            <Copy>{today?.manager ? 'Review the team’s planned visits and office days.' : 'Upcoming field visits will appear here.'}</Copy>
-            <Button title="View field days" size="sm" variant="outline" onPress={onDays} />
-            {onReviewBudgets && <Button title="Review trip budgets" size="sm" onPress={onReviewBudgets} />}
-          </>}
-        </Section>
-        {campus && <Section title="Campus readiness">
-          <View style={styles.readinessHeading}>
-            <Copy tone="strong">{campus.verified} verified</Copy>
-            <Copy>{verifiedPercent}%</Copy>
+          </View> : <Copy>{today?.manager ? 'Review the team’s planned visits and office days.' : 'Upcoming field visits will appear here.'}</Copy>}
+          <Button title={nextDay ? 'View route' : 'View field days'} size="sm" variant="outline" onPress={fieldDayAction} />
+          {onReviewBudgets && <Button {...salesFilledProps} title="Review trip budgets" size="sm" style={salesStyles.heroButton} onPress={onReviewBudgets} />}
+        </SalesPanel>
+        {campus && <SalesPanel title="Campus readiness" tone="mint">
+          <View style={styles.summary}>
+            <SalesIcon icon={MapPin} tone="mint" />
+            <View style={styles.queueText}><Copy tone="strong">{metric(campus.verified)} of {metric(campus.schools)} campuses verified</Copy></View>
+            <SalesBadge label={`${verifiedPercent}%`} tone="mint" />
           </View>
-          <View accessibilityRole="progressbar" accessibilityLabel="Verified campus coverage"
-            accessibilityValue={{ min: 0, max: 100, now: verifiedPercent }}
-            style={[styles.bar, { backgroundColor: palette.line }]}>
-            <View style={[styles.bar, { width: `${verifiedPercent}%`, backgroundColor: palette.actionFill }]} />
-          </View>
-          <Copy>{campus.candidates} candidate pins · {campus.schools - campus.verified - campus.candidates} need a pin</Copy>
-        </Section>}
-        <View style={styles.quickActions}>
-          <Button title="Refresh" loading={loading && Boolean(today)} variant="ghost" size="sm"
-            leftIcon={<RefreshCw size={16} color={palette.action} />} onPress={refresh} />
-        </View>
+          <SalesProgress value={verifiedPercent} label="Verified campus coverage" />
+          <Copy>{metric(campus.candidates)} candidate pins · {metric(campus.schools - campus.verified - campus.candidates)} need a pin</Copy>
+        </SalesPanel>}
       </View>
-    </MotionSection>
+    </View>
+
+    {target != null && target > 0 && conversions.length > 0 && <SalesPanel title="Monthly school conversion target" tone="mint"
+      description={ownProgress ? `You have converted ${ownProgress.won} of ${target} schools this month.` : `${target} schools per person this month.`}>
+      <View style={[styles.grid, wide && styles.gridWide]}>
+        {conversions.map(({ rep, won }) => <View key={rep} style={[styles.aside, wide && styles.asideWide]}>
+          <View style={styles.progressHeading}><Copy tone="strong">{rep}</Copy><Copy>{won} / {target}</Copy></View>
+          <SalesProgress value={Math.min(100, Math.round(won / target * 100))} label={`${rep}: ${won} of ${target} schools converted`} />
+        </View>)}
+      </View>
+    </SalesPanel>}
   </>;
 }
 
+function SalesProgress({ value, label }: { value: number; label: string }) {
+  const { isDark } = useSalesLayout();
+  const paint = getCardTone('mint', isDark);
+  return <View accessibilityRole="progressbar" accessibilityLabel={label}
+    accessibilityValue={{ min: 0, max: 100, now: value }} style={[styles.bar, { backgroundColor: paint.border }]}>
+    <View style={[styles.bar, { width: `${value}%`, backgroundColor: paint.accent }]} />
+  </View>;
+}
+
 const styles = StyleSheet.create({
-  hero: {
-    overflow: 'hidden', borderRadius: workspaceUi.cardRadius, padding: 28, backgroundColor: brandColors.navyDeep,
-  },
-  heroCompact: { padding: 20 },
-  heroRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 24 },
-  heroBody: { flex: 1, minWidth: 0, gap: 12 },
-  title: { fontSize: 39, lineHeight: 46, letterSpacing: -1.4, fontWeight: '700', color: brandColors.onNavy },
-  titleCompact: { fontSize: 30, lineHeight: 36, letterSpacing: -0.9 },
-  dateRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  date: { color: brandColors.onNavyMuted, fontSize: 13, fontWeight: '600' },
-  heroTask: { gap: 4 },
-  heroCaption: { color: brandColors.onNavyMuted, fontSize: 13, lineHeight: 19 },
-  heroSchool: { color: brandColors.onNavy, fontSize: 17, lineHeight: 23, fontWeight: '600' },
-  heroAside: { borderRadius: workspaceUi.cardRadius, backgroundColor: brandColors.navyRaised,
-    borderWidth: 1, borderColor: brandColors.navyLine, minWidth: 186, padding: 18, gap: 8 },
-  heroAsideNumber: { color: brandColors.onNavy, fontSize: 32, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  heroAsideTotal: { color: brandColors.onNavyMuted, fontSize: 19, fontWeight: '500' },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 4 },
-  workspaceLink: { minHeight: 44, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10,
-    borderWidth: 1, borderColor: 'transparent', borderRadius: workspaceUi.chipRadius, gap: 6 },
-  workspaceLabel: { color: brandColors.onNavy, fontWeight: '600', fontSize: 13 },
-  metrics: { flexDirection: 'row', gap: 12 },
-  metricsWrapped: { flexWrap: 'wrap' },
-  metric: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, borderWidth: 1, borderRadius: workspaceUi.cardRadius, padding: 14,
-    minHeight: 112, justifyContent: 'space-between', gap: 8 },
-  metricHalf: { flexBasis: '46%' },
-  metricCompact: { minHeight: 102, padding: 12, gap: 6 },
-  iconTile: { width: 38, height: 38, borderRadius: workspaceUi.chipRadius, alignItems: 'center', justifyContent: 'center' },
-  metricValue: { fontSize: 28, lineHeight: 34, fontWeight: '700', letterSpacing: -0.7, fontVariant: ['tabular-nums'] },
-  metricLabel: { fontSize: 13, lineHeight: 18, fontWeight: '600' },
-  grid: { gap: 16 },
-  gridWide: { flexDirection: 'row', alignItems: 'flex-start' },
+  focus: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: theme.spacing.sm,
+    backgroundColor: salesColors.heroInset, borderRadius: borderRadius.lg, padding: theme.spacing.sm },
+  focusName: { ...theme.typography.body, fontWeight: '700', color: salesColors.heroInk, flexGrow: 1, flexShrink: 1 },
+  grid: { gap: theme.spacing.md },
+  gridWide: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start' },
   main: { flex: 2, minWidth: 0 },
-  aside: { flex: 1, gap: 12, minWidth: 0 },
-  queueRow: { flexDirection: 'row', alignItems: 'center', minHeight: 64, gap: 12, paddingVertical: 10,
-    paddingHorizontal: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderRadius: workspaceUi.chipRadius },
-  queueText: { flex: 1, minWidth: 0, gap: 3 },
-  queueLabel: { fontSize: 11, lineHeight: 15, fontWeight: '700' },
-  queueName: { fontSize: 14, lineHeight: 20, fontWeight: '700' },
-  detail: { fontSize: 12, lineHeight: 17 },
-  summary: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 4 },
-  readinessHeading: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
-  bar: { height: 7, borderRadius: 8 },
-  quickActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
+  aside: { gap: theme.spacing.md, minWidth: 0 },
+  asideWide: { flex: 1, minWidth: 260 },
+  queueRow: { flexDirection: 'row', alignItems: 'center', minHeight: 72, gap: theme.spacing.sm,
+    paddingVertical: theme.spacing.sm, paddingHorizontal: theme.spacing.xs, borderTopWidth: StyleSheet.hairlineWidth },
+  queueText: { flex: 1, minWidth: 0, gap: theme.spacing.xs },
+  summary: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm },
+  progressHeading: { flexDirection: 'row', justifyContent: 'space-between', gap: theme.spacing.sm },
+  bar: { height: 8, borderRadius: borderRadius.full },
 });

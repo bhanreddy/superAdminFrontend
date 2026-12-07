@@ -177,6 +177,28 @@ export const cardTones = {
       border: '#58466E',
     },
   },
+  mint: {
+    light: {
+      surface: '#DDF5E9',
+      panel: '#F1FAF5',
+      cover: '#A6DCC1',
+      coverEnd: '#CDF0DB',
+      ink: '#16392D',
+      muted: '#41675A',
+      accent: '#176448',
+      border: '#ADD8C0',
+    },
+    dark: {
+      surface: '#1B3732',
+      panel: '#202F2D',
+      cover: '#315D52',
+      coverEnd: '#26483F',
+      ink: '#EAFBF2',
+      muted: '#AFD8C6',
+      accent: '#92E2BA',
+      border: '#386355',
+    },
+  },
   slate: {
     light: {
       surface: '#E9EDF3',
@@ -204,3 +226,54 @@ export type CardTone = keyof typeof cardTones;
 export function getCardTone(tone: CardTone, isDark: boolean) {
   return cardTones[tone][isDark ? 'dark' : 'light'];
 }
+
+export const liquidGlossColors = {
+  light: {
+    canvas: '#EDF0FC',
+    surface: '#FFFFFF',
+    raised: '#F7F8FF',
+    line: '#DBE1EF',
+    muted: '#52607D',
+    subtleInk: '#59647E',
+    sweep: '#E2E4FC',
+    shine: '#FFFFFFD9',
+    rim: '#FFFFFFCC',
+    shadow: '#25247816',
+  },
+  dark: {
+    canvas: '#171B2A',
+    surface: '#202637',
+    raised: '#292F45',
+    line: '#38445E',
+    sweep: '#363665',
+    shine: '#B3BAFF26',
+    rim: '#C7CDFF33',
+    shadow: '#080B2144',
+  },
+} as const;
+
+export const salesColors = {
+  light: {
+    ...liquidGlossColors.light,
+    ink: '#1B2542',
+    inset: '#E9EDFC',
+    action: '#4936A8',
+  },
+  dark: {
+    ...liquidGlossColors.dark,
+    ink: '#F2F4FF',
+    muted: '#BFC9E3',
+    inset: '#2D3150',
+    action: '#CABEFF',
+  },
+  actionFill: '#523BB8',
+  actionHover: '#3D268F',
+  heroHighlight: '#5148C4',
+  heroGlint: '#CDD1FF40',
+  heroStart: '#241B68',
+  heroEnd: '#4131AA',
+  heroInk: '#FFFFFF',
+  heroMuted: '#E4DCFF',
+  heroLine: '#FFFFFF38',
+  heroInset: '#2419557A',
+} as const;
