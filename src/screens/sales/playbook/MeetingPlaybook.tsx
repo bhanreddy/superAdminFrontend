@@ -11,6 +11,7 @@ import {
   audienceQuestion, nextActionGuide, objections, outreachScripts, schoolSalesTracks, switchReview,
   type PlaybookLanguage, type SalesTrackId,
 } from '../../../content/schoolSalesPlaybook';
+import { chapterCoaching } from '../../../content/schoolPitchCoaching';
 import SchoolPresentation from './SchoolPresentation';
 import { coverPhotos, PlaybookReveal, trackColors } from './visuals';
 
@@ -24,6 +25,7 @@ const trackIds = ['first', 'existing'] as const;
 const prepTabs = [
   { id: 'plan', label: 'Visit plan', icon: ClipboardList },
   { id: 'scripts', label: 'Talk tracks', icon: MessageCircle },
+  { id: 'chapters', label: 'Chapter coaching', icon: BookOpen },
   { id: 'followUp', label: 'Follow-up', icon: ListChecks },
 ] as const;
 type PrepTab = typeof prepTabs[number]['id'];
@@ -106,6 +108,24 @@ function VisitPreparation({ trackId, tab, language, onLanguageChange, ui }: {
     <View style={[styles.callout, { backgroundColor: ui.soft }]}>
       <Text style={small}>Who should be in the room?</Text>
       <Text style={body}>The owner or correspondent approves. The principal helps choose the workflow and timing. The office user tries it, and the fee owner verifies balances if fees are in scope.</Text>
+    </View>
+  </>;
+
+  if (tab === 'chapters') return <>
+    <View style={styles.scriptHeader}>
+      <Text accessibilityRole="header" style={[styles.sectionTitle, { color: ui.text, flex: 1 }]}>Chapter coaching</Text>
+      <LanguageToggle language={language} onChange={onLanguageChange} ui={ui} />
+    </View>
+    <View style={styles.detailList}>
+      {chapterCoaching(trackId).map(({ slide, purpose, opener, show, observe, transition }, index) => (
+        <Detail key={slide.id} title={`${index + 1}. ${slide.title[language]}`} ui={ui}>
+          <Text style={small}>{purpose}</Text>
+          {script('Opening question', opener[language])}
+          <Text style={small}>Demonstrate</Text><Text style={body}>{show}</Text>
+          <Text style={small}>What to observe</Text><Text style={body}>{observe}</Text>
+          <Text style={small}>Move the conversation forward</Text><Text style={body}>{transition}</Text>
+        </Detail>
+      ))}
     </View>
   </>;
 

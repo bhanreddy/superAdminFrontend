@@ -1,22 +1,9 @@
-export type SalesTrackId = 'first' | 'existing';
-export type PlaybookLanguage = 'en' | 'te';
-type Localized = { en: string; te: string };
-
-export const words = (en: string, te: string): Localized => ({ en, te });
+import { salesDecks, words, type SchoolSlide, type Localized, type SalesTrackId } from '../school-pitch/decks';
+export { words } from '../school-pitch/decks';
+export type { SchoolSlide, SalesTrackId, PlaybookLanguage, WorkflowVariant } from '../school-pitch/decks';
 
 type TalkTrack = { label: string; copy: Localized };
 type MeetingStep = { time: string; title: string; detail: string };
-
-export type WorkflowVariant = 'workflow' | 'comparison' | 'records' | 'review';
-
-export type SchoolSlide = {
-  id: string;
-  chapter: Localized;
-  title: Localized;
-  body: Localized;
-  steps: Localized[];
-  visual: 'photo' | 'fee' | 'reconcile' | WorkflowVariant;
-};
 
 export type SchoolSalesTrack = {
   label: string;
@@ -41,21 +28,21 @@ export const schoolSalesTracks: Record<SalesTrackId, SchoolSalesTrack> = {
   first: {
     label: 'New to ERP',
     context: 'Registers, Excel or a billing-only tool',
-    headline: 'Start with one familiar task.',
-    intro: 'Show the office how to do work they already know, then give the person who does it a turn.',
+    headline: 'Show the principal what needs attention.',
+    intro: 'Pick one daily management question and let the office user prove how they would keep the answer current.',
     duration: '15-minute demo',
-    outcome: 'Leave with one workflow, a named staff user and a review with the approver.',
+    outcome: 'Leave with one routine the principal can check and the office can repeat, a named staff user and a one-class review date.',
     checks: [
-      'Confirm the appointment, preferred language, location and approved travel plan.',
-      'Identify the person who approves the purchase and the office user who will try the task.',
-      'Choose one recurring fee or attendance task and ask for a recent example.',
-      'Test the working login and exact workflow on the device you’ll bring. Use approved sample records.',
-      'Bring the approved commercial sheet and confirm training and pilot support capacity.',
+      'Confirm the appointment, school location, preferred language, usual device and school connection.',
+      'Invite the owner or principal and the office user. Identify who approves the purchase and who verifies the records.',
+      'Ask which collections, attendance or pending-work answer the principal still gets by calling staff. Choose one recent example.',
+      'Rehearse the chosen feature on the school’s usual connection. Bring an approved demo admin and parent phone, seeded records and the deck’s offline audio samples.',
+      'Confirm who can practise in Telugu or English, a training contact, an approved plan and one class for a pilot.',
     ],
     agenda: [
-      { time: '3 min', title: 'Watch the current task', detail: 'Ask the office user to show how they do it today and what the owner asks them to report.' },
-      { time: '7 min', title: 'Run the same task', detail: 'Record a sample payment, find the receipt and check the balance. For attendance, use one class and the verified attendance view.' },
-      { time: '3 min', title: 'Hand over the device', detail: 'Ask the staff user to repeat the task in their own words. Note exactly where they ask for help.' },
+      { time: '3 min', title: 'Watch the current task', detail: 'Ask the principal which number needs a call today. Ask the office user to show how they find it.' },
+      { time: '7 min', title: 'Run the same task', detail: 'Start with Copilot or Fee Recovery. Let the school choose a second chapter such as audible parent alerts, live transport, Exam Intelligence or PaperForge.' },
+      { time: '3 min', title: 'Hand over the device', detail: 'Have the staff user repeat the task on their usual device, in the language they want. Record the steps that still need help.' },
       { time: '2 min', title: 'Agree the pilot and review', detail: 'Choose one class, one user and one workflow. Propose seven working days if support is available, then book a review with the approver.' },
     ],
     scripts: [
@@ -69,56 +56,25 @@ export const schoolSalesTracks: Record<SalesTrackId, SchoolSalesTrack> = {
       ) },
     ],
     followUp: 'Write down the one-class scope, named staff user, baseline and success check. Confirm access before the school provides any real records. At review, use the same sample inputs and let the staff user show the result independently.',
-    slides: [
-      {
-        id: 'first-intro', chapter: words('Start here', 'మొదలు'),
-        title: words('One task. A simpler school day.', 'ఒక పని. ఆఫీసుకు మరింత సులభం.'),
-        body: words('Let’s start with something your office already does, such as recording a fee or taking attendance for one class.', 'మీ ఆఫీసులో రోజూ చేసే ఒక పనితో మొదలుపెడదాం. ఫీజు నమోదు లేదా ఒక తరగతి హాజరు చూద్దాం.'),
-        steps: [words('Which task would you like to try first?', 'ముందుగా ఏ పని చేసి చూడాలనుకుంటున్నారు?')], visual: 'photo',
-      },
-      {
-        id: 'first-fees', chapter: words('A fee example', 'ఫీజు ఉదాహరణ'),
-        title: words('From payment to receipt.', 'చెల్లింపు నుంచి రసీదు వరకు.'),
-        body: words('We’ll use a sample fee payment to see how the amount received, its receipt and the outstanding balance fit together.', 'నమూనా ఫీజు చెల్లింపుతో అందిన మొత్తం, రసీదు, ఇంకా రావాల్సిన బకాయి ఎలా కనిపిస్తాయో చూద్దాం.'),
-        steps: [], visual: 'fee',
-      },
-      {
-        id: 'first-handover', chapter: words('Staff walkthrough', 'సిబ్బంది ప్రయత్నం'),
-        title: words('Now your office takes a turn.', 'ఇప్పుడు మీ ఆఫీసు సిబ్బంది చేస్తారు.'),
-        body: words('The person who does this every day can try the same task and tell us where they need help.', 'రోజూ ఈ పని చేసే సిబ్బంది అదే పని చేసి, ఎక్కడ సహాయం అవసరమో చెప్పొచ్చు.'),
-        steps: [words('Record the sample', 'నమూనా నమోదు'), words('Find the receipt', 'రసీదు చూడండి'), words('Check the balance', 'బకాయి తనిఖీ')], visual: 'workflow',
-      },
-      {
-        id: 'first-pilot', chapter: words('Pilot scope', 'పైలట్ పరిధి'),
-        title: words('Start with one class.', 'ఒక తరగతితో మొదలుపెడదాం.'),
-        body: words('Agree on a small pilot, the training your staff need and the result we’ll check together.', 'చిన్న పైలట్, సిబ్బందికి కావాల్సిన శిక్షణ, కలిసి చూడాల్సిన ఫలితం నిర్ణయిద్దాం.'),
-        steps: [words('One workflow', 'ఒక పని'), words('One staff user', 'ఒక సిబ్బంది సభ్యుడు'), words('One class', 'ఒక తరగతి')], visual: 'workflow',
-      },
-      {
-        id: 'first-review', chapter: words('Next step', 'తదుపరి అడుగు'),
-        title: words('Choose a date to review.', 'సమీక్షకు తేదీ నిర్ణయిద్దాం.'),
-        body: words('At the review, your staff can run the task and your approver can decide whether to expand the pilot, adjust it or stop.', 'సమీక్షలో సిబ్బంది పని చేసి చూపిస్తారు. తర్వాత పైలట్ విస్తరించాలా, మార్చాలా, ముగించాలా అనేది నిర్ణయించవచ్చు.'),
-        steps: [words('Name the staff user', 'సిబ్బంది సభ్యుడిని ఎంచుకోండి'), words('Agree a success check', 'ఫలితాన్ని ఎలా తనిఖీ చేయాలో నిర్ణయించండి'), words('Book the review', 'సమీక్ష తేదీ నిర్ణయించండి')], visual: 'review',
-      },
-    ],
+    slides: salesDecks.first,
   },
   existing: {
     label: 'Already using ERP',
     context: 'A school evaluating a possible switch',
-    headline: 'Prove one reason to switch.',
-    intro: 'Start with a recent problem. Compare the same task and make the changeover effort clear.',
+    headline: 'Compare the work the principal still chases.',
+    intro: 'Use a real management follow-up, compare the same task on the school’s device and show what a changeover requires.',
     duration: 'Workflow comparison',
     outcome: 'Leave with an observed result and, where useful, an export assessment date.',
     checks: [
-      'Confirm the appointment, preferred language, location and approved travel plan.',
-      'Ask for a recent example of repeated entry, a slow report or an unresolved support issue.',
+      'Confirm the appointment, school location, preferred language, usual device and school connection.',
+      'Ask the principal for a recent call to the office about collections, attendance or a pending request. Note the manual step.',
       'Confirm the renewal month, any notice date, changeover window and approver.',
       'Ask what must move, what can stay archived and which exports the school can authorize.',
-      'Rehearse the same inputs and expected result on the presentation device using approved sample records.',
+      'Rehearse identical inputs with seeded accounts. Check the parent phone’s alerts, Telugu voice, bus stop order or question-bank inventory when those features are chosen.',
     ],
     agenda: [
       { time: '3 min', title: 'Find a recent example', detail: 'Confirm the recurring gap, who does the work and what a better outcome would look like.' },
-      { time: '7 min', title: 'Compare the same task', detail: 'Let the office user show the current steps with a safe example. Run the same inputs and result in SchoolIMS.' },
+      { time: '7 min', title: 'Compare the same task', detail: 'Let the same office user run the same approved sample in both tools. Ask the principal to find the answer afterward.' },
       { time: '3 min', title: 'Record the observed difference', detail: 'Compare the steps, repeat entry, time or usefulness of the report you observed. Ask if the difference matters.' },
       { time: '2 min', title: 'Agree a useful next move', detail: 'If the result warrants evaluation, schedule an authorized export assessment and work back from the confirmed decision date.' },
     ],
@@ -137,44 +93,7 @@ export const schoolSalesTracks: Record<SalesTrackId, SchoolSalesTrack> = {
       ) },
     ],
     followUp: 'If the gap is real and renewal is close, book the comparison and export assessment. For a newly installed ERP, schedule a comparison when a serious gap warrants it or agree when to reconnect. If renewal is distant, confirm urgency or agree when to reconnect. If the current process fits, record that outcome. Scope and quote migration after implementation reviews an authorized sample.',
-    slides: [
-      {
-        id: 'existing-intro', chapter: words('Start here', 'మొదలు'),
-        title: words('Which task could work better?', 'ఏ పనిని మరింత సులభం చేయొచ్చు?'),
-        body: words('Think of a recent report that took too long, a task you entered twice or a support issue that kept coming back.', 'ఇటీవల ఎక్కువ సమయం పట్టిన రిపోర్టు, రెండుసార్లు నమోదు చేసిన పని లేదా మళ్లీ వచ్చిన సపోర్ట్ సమస్యను గుర్తు చేసుకోండి.'),
-        steps: [words('Choose one example from your office.', 'మీ ఆఫీసు నుంచి ఒక ఉదాహరణ ఎంచుకోండి.')], visual: 'photo',
-      },
-      {
-        id: 'existing-compare', chapter: words('Side by side', 'పక్కపక్కన పోలిక'),
-        title: words('Same task. Same inputs.', 'అదే పని. అదే వివరాలు.'),
-        body: words('Show how your office gets the result today. We’ll use the same sample to run it in SchoolIMS and compare what you observe.', 'మీ ఆఫీసులో ఈ ఫలితం ఇప్పుడు ఎలా వస్తుందో చూపించండి. అదే నమూనాతో SchoolIMSలో చేసి, కనిపించిన తేడాను పోల్చుదాం.'),
-        steps: [words('Your current process', 'ఇప్పటి విధానం'), words('The same task in SchoolIMS', 'SchoolIMSలో అదే పని'), words('The difference you observed', 'మీరు గమనించిన తేడా')], visual: 'comparison',
-      },
-      {
-        id: 'existing-export', chapter: words('Data scope', 'రికార్డుల పరిధి'),
-        title: words('Decide which records need to move.', 'తరలించాల్సిన రికార్డులను నిర్ణయిద్దాం.'),
-        body: words('Agree which records your staff need in SchoolIMS, which can stay in an archive and which exports are available to review.', 'SchoolIMSలో సిబ్బందికి కావాల్సిన రికార్డులు, ఆర్కైవ్‌లో ఉంచే వివరాలు, పరిశీలించగల ఎక్స్‌పోర్ట్‌లు నిర్ణయిద్దాం.'),
-        steps: [words('Records to move', 'తరలించే రికార్డులు'), words('History to keep', 'భద్రపరిచే చరిత్ర'), words('Approved sample export', 'అనుమతించిన నమూనా')], visual: 'records',
-      },
-      {
-        id: 'existing-reconcile', chapter: words('Trial import', 'నమూనా దిగుమతి'),
-        title: words('Check balances with your fee owner.', 'ఫీజుల బాధ్యుడితో బకాయిలను సరిచూద్దాం.'),
-        body: words('For a trial import, compare sample receipts and balances with the source. Resolve differences before the school changes systems.', 'నమూనా దిగుమతిలో రసీదులు, బకాయిలను పాత రికార్డులతో పోల్చుదాం. వ్యవస్థ మార్చే ముందు తేడాలను పరిష్కరిద్దాం.'),
-        steps: [], visual: 'reconcile',
-      },
-      {
-        id: 'existing-changeover', chapter: words('Changeover', 'మార్పు ప్రణాళిక'),
-        title: words('Plan the switch around your school.', 'మీ స్కూలుకు అనువైన సమయంలో మారుదాం.'),
-        body: words('If you decide to switch, agree on a quiet window for the final export, who checks day-one records and what to do if something needs fixing.', 'మారాలని నిర్ణయిస్తే, చివరి ఎక్స్‌పోర్ట్‌కు సరైన సమయం, మొదటి రోజు రికార్డులు చూసే బాధ్యుడు, సమస్య వస్తే తీసుకునే చర్య నిర్ణయిద్దాం.'),
-        steps: [words('Final export', 'చివరి ఎక్స్‌పోర్ట్'), words('Day-one checks', 'మొదటి రోజు తనిఖీ'), words('Fallback plan', 'ప్రత్యామ్నాయ ప్రణాళిక')], visual: 'workflow',
-      },
-      {
-        id: 'existing-review', chapter: words('Next step', 'తదుపరి అడుగు'),
-        title: words('Is the difference worth a closer look?', 'ఈ తేడాను మరింత పరిశీలించాలా?'),
-        body: words('If the result matters to your office, let’s review an approved sample export and confirm the scope, timing and cost before you decide.', 'ఈ ఫలితం మీ ఆఫీసుకు ఉపయోగపడితే, అనుమతించిన నమూనా ఎక్స్‌పోర్ట్‌ను చూసి, నిర్ణయానికి ముందు పరిధి, సమయం, ఖర్చు నిర్ధారిద్దాం.'),
-        steps: [words('Agree the workflow', 'పనిని నిర్ణయించండి'), words('Name the export contact', 'ఎక్స్‌పోర్ట్ బాధ్యుడిని ఎంచుకోండి'), words('Set the review date', 'సమీక్ష తేదీ నిర్ణయించండి')], visual: 'review',
-      },
-    ],
+    slides: salesDecks.existing,
   },
 };
 
@@ -211,11 +130,13 @@ export const objections: { track?: SalesTrackId; question: string; response: Loc
   { track: 'existing', question: '“We already paid for an ERP.”', response: words('When do you renew? If there’s a task you’d like to improve by then, we can review it together.', 'రెన్యువల్ ఎప్పుడు సార్? అప్పటికి ఏ పని మెరుగవ్వాలో ఒకసారి చూసుకుందాం.'), action: 'Record the renewal window and book a review if useful.' },
   { track: 'existing', question: '“What happens to old records?”', response: words('Which records do you need to bring over? We can look at an approved sample export and confirm what can move.', 'ఏ రికార్డులు తీసుకురావాలో ముందు మీరు చెప్పండి. పాత సాఫ్ట్‌వేర్ నుంచి వచ్చిన నమూనా చూసి ఏవి తీసుకురాగలమో చెప్తాం.'), action: 'Have implementation assess the export and confirm scope.' },
   { question: '“The internet is unreliable.”', response: words('Could we try it on the device and connection your office normally uses?', 'మీ ఆఫీసులో వాడే ఫోన్ లేదా కంప్యూటర్‌లో ఒకసారి ప్రయత్నిద్దాం సార్. అక్కడ ఎలా పనిచేస్తుందో చూద్దాం.'), action: 'Test on the school’s usual connection and confirm supported behavior.' },
+  { question: '“Our staff prefer Telugu.”', response: words('Let’s rehearse one task in Telugu with the person who does it every day.', 'రోజూ ఆ పని చేసే సిబ్బందితో తెలుగులో ఒకసారి చేసి చూద్దాం.'), action: 'Check the actual screen and training language during the same demonstration.' },
+  { question: '“Some families do not have a smartphone.”', response: words('How do those families receive school notices today? Let’s agree which families can use the app and keep a way to reach the others.', 'స్మార్ట్‌ఫోన్ లేని కుటుంబాలకు ఇప్పుడు సమాచారం ఎలా అందుతుంది? యాప్ వాడగల కుటుంబాలను చూసి, మిగిలిన వారికీ సమాచారం అందే పద్ధతి ఉంచుదాం.'), action: 'Agree an adoption and communication plan with the school before enrolling a class.' },
   { question: '“The price is high.”', response: words('I can send a one-page quote covering your workflows, training, support and total cost. When can we review it together?', 'మీకు కావాల్సిన పనులు, శిక్షణ, సపోర్ట్ కలిపి మొత్తం ఖర్చు ఒక పేజీలో పంపుతాను సార్. ఎప్పుడు కలిసి చూసుకుందాం?'), action: 'Send the approved quote and agree on a decision date.' },
 ];
 
 export const nextActionGuide = [
-  { title: 'Pilot and implementation handoff', body: 'Record the agreed workflow, named staff operator and reviewer, baseline, success check and review date. Capture approved scope, quote, training contact, target date and blockers for implementation to confirm. Ask the school approver to sign off after the office user verifies the result.' },
+  { title: 'Pilot and implementation handoff', body: 'Record the agreed workflow, named staff operator and reviewer, baseline, success check and review date. Capture approved scope, quote, training contact, target date and blockers for implementation to confirm. Include the usual device and connection, preferred training language and any family onboarding needs. Ask the school approver to sign off after the office user verifies the result.' },
   { title: 'Follow-up cadence', body: 'Confirm on the agreed day. With permission, send a WhatsApp recap within one working day of the demo. Follow up on the agreed date. If the school gave no date, follow up once after three to five working days and park the lead if there is no reply.' },
   { title: 'Approved one-page quote', body: 'Include the school and contact, agreed workflows, subscription term and fee, setup or migration charges, applicable taxes, support, training, payment terms and a planned start subject to approval. For a switch, list the first-year total and renewal terms separately.' },
   { title: 'CRM evidence and next action', body: 'Use the current Lead ID and assigned rep. Record the segment, recent problem, approver, staff user, timeline, export readiness if relevant, and one dated action with an owner. Advance the stage when you reach a relevant contact, book a meeting, record a demo result, send an approved proposal, or document a decision or callback.' },
