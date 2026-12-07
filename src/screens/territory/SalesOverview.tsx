@@ -158,7 +158,7 @@ export function SalesOverview({ dashboard = false, onSchools, onDays }: {
               <View style={[styles.iconTile, { backgroundColor: palette.inset }]}><Route size={19} color={palette.action} /></View>
               <View style={styles.queueText}>
                 <Text style={[styles.queueName, { color: palette.ink }]}>{formatDay(nextDay.date)}{nextDay.hub ? ` · ${nextDay.hub}` : ''}</Text>
-                <Copy>{nextDay.stops} stops · {nextDay.released ? 'Ready' : 'On hold'}</Copy>
+                <Copy>{nextDay.stops} {nextDay.stops === 1 ? 'stop' : 'stops'} · {nextDay.released ? 'Ready' : 'On hold'}</Copy>
               </View>
             </View>
             <Button title="View route" size="sm" variant="outline" onPress={() => router.push({

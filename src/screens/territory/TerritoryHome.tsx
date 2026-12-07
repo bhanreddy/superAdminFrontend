@@ -162,7 +162,9 @@ function SchoolList({ navigation, priority, title }: { navigation: React.ReactNo
         <Button title="Retry" size="sm" onPress={() => void load(active, rows.length && next ? next : undefined)} />
       </Section>}
       {rows.length > 0 && <View style={[styles.tableHeader, { borderBottomColor: palette.line }]}>
-        <Text style={[styles.headingText, styles.schoolColumn, { color: palette.muted }]}>{rows.length} {next ? 'schools loaded' : 'schools'}</Text>
+        <Text style={[styles.headingText, styles.schoolColumn, { color: palette.muted }]}>
+          {rows.length} {rows.length === 1 ? 'school' : 'schools'}{next ? ' loaded' : ''}
+        </Text>
         {wide && <>
           <Text style={[styles.headingText, styles.cell, { color: palette.muted }]}>Location</Text>
           <Text style={[styles.headingText, styles.cell, { color: palette.muted }]}>Campus pin</Text>
@@ -247,7 +249,8 @@ function FieldDays({ planner }: { planner: boolean }) {
         <View style={[styles.calendarTile, { backgroundColor: palette.inset }]}><CalendarDays color={palette.action} size={20} /></View>
         <View style={styles.dayText}>
           <Copy tone="strong">{formatDay(day.date)} · {day.territory_hub || (office ? 'Office follow-up' : 'Field route')}</Copy>
-          <Copy>{office ? day.territory_note || 'Office follow-up' : `${day.source_label} · ${status} · ${day.planned_count ?? 0} stops`}</Copy>
+          <Copy>{office ? day.territory_note || 'Office follow-up' :
+            `${day.source_label} · ${status} · ${day.planned_count ?? 0} ${day.planned_count === 1 ? 'stop' : 'stops'}`}</Copy>
         </View>
         {!office && <Button title="Open route" size="sm" variant="outline" onPress={() => router.push({
           pathname: '/(app)/territory/day/[id]', params: { id: day.id },
