@@ -154,7 +154,7 @@ function SourceImport() {
         </Copy>)}
         {preview.review.length>reviewLimit&&<Button title="Show more held matches" variant="outline" onPress={()=>setReviewLimit(reviewLimit+12)}/>}
         {preview.review.length>0&&<Choice items={[[ 'hold','Keep import on hold'],['accept','Import clear records and leave matches held']]} value={skip} onChange={setSkip}/>}
-        <Choice items={[[ 'pending','Scope pending'],['approved','Confirm scoped access for these three accounts']]} value={confirm} onChange={setConfirm}/>
+        <Choice items={[[ 'pending','Assignments pending'],['approved','Confirm territory assignments']]} value={confirm} onChange={setConfirm}/>
         <Copy>The three accounts will sign in again with private territory access. Existing approved, bounded non-sales grants are retained.</Copy>
         <Button title="Apply confirmed import" loading={busy} disabled={confirm!=='approved'||(preview.review.length>0&&skip!=='accept')} onPress={()=>run(async()=>{
           const result=await territoryApi.apply(preview.id,skip==='accept');

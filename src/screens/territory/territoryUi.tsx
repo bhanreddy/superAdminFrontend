@@ -1,41 +1,49 @@
 import React from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Button } from '../../components/ui/Button';
+import { MotionSection } from '../../components/ui/MotionSection';
 import { useTheme } from '../../contexts/ThemeContext';
 import { workspaceUi } from '../../constants/layout';
+import { experienceColors } from '../../constants/experienceColors';
 
 export const territoryStyles = StyleSheet.create({
   page: { flex: 1 },
-  content: { padding: workspaceUi.pageGutter, gap: workspaceUi.sectionGap, width: '100%', maxWidth: 1120, alignSelf: 'center' },
-  phone: { padding: workspaceUi.phoneGutter },
+  content: { padding: workspaceUi.pageGutter, paddingBottom: 48, gap: workspaceUi.sectionGap, width: '100%', maxWidth: 1512, alignSelf: 'center' },
+  phone: { padding: workspaceUi.phoneGutter, paddingBottom: 32, gap: 16 },
   section: { borderWidth: 1, borderRadius: workspaceUi.cardRadius, padding: workspaceUi.cardPadding, gap: workspaceUi.phoneGutter / 2 },
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: workspaceUi.phoneGutter / 2 },
   field: { minWidth: 140, flexGrow: 1, flexBasis: 165 },
-  listRow: { paddingVertical: workspaceUi.phoneGutter / 2, borderBottomWidth: StyleSheet.hairlineWidth, gap: 4 },
   title: workspaceUi.pageTitle,
   subtitle: workspaceUi.sectionTitle,
   info: workspaceUi.body,
   caption: workspaceUi.caption,
 });
 
-export function useTerritoryPageStyle() {
+export function useTerritoryLayout() {
   const { width } = useWindowDimensions();
-  return [territoryStyles.content, width < 600 && territoryStyles.phone];
+  const { layout, isDark } = useTheme();
+  const available = width - (width >= layout.mobileBreakpoint ? layout.sidebarWidth : 0);
+  return { wide: available >= 860, compact: available < 600, palette: isDark ? experienceColors.dark : experienceColors.light };
 }
 
-export function Page({ title, children }: {title: string; children: React.ReactNode}) {
+export function useTerritoryPageStyle() {
+  const { compact } = useTerritoryLayout();
+  return [territoryStyles.content, compact && territoryStyles.phone];
+}
+
+export function Page({ title, children }: {title?: string; children: React.ReactNode}) {
   const { colors } = useTheme();
   const pageStyle = useTerritoryPageStyle();
   return <ScrollView style={territoryStyles.page} keyboardShouldPersistTaps="handled" contentContainerStyle={pageStyle}>
-    <Text accessibilityRole="header" style={[territoryStyles.title,{color:colors.textPrimary}]}>{title}</Text>
+    {title && <MotionSection><Text accessibilityRole="header" style={[territoryStyles.title,{color:colors.textPrimary}]}>{title}</Text></MotionSection>}
     {children}
   </ScrollView>;
 }
 
 export function Section({title,children}: {title:string;children:React.ReactNode}) {
-  const {colors} = useTheme();
-  return <View style={[territoryStyles.section,{backgroundColor:colors.surface,borderColor:colors.border}]}>
-    <Text accessibilityRole="header" style={[territoryStyles.subtitle,{color:colors.textPrimary}]}>{title}</Text>
+  const {palette} = useTerritoryLayout();
+  return <View style={[territoryStyles.section,{backgroundColor:palette.surface,borderColor:palette.line}]}>
+    <Text accessibilityRole="header" style={[territoryStyles.subtitle,{color:palette.ink}]}>{title}</Text>
     {children}
   </View>;
 }
@@ -47,7 +55,11 @@ export function Copy({children,tone='default'}: {children:React.ReactNode;tone?:
 }
 
 export function Busy() {
-  return <View accessibilityLabel="Loading territory data" accessibilityRole="progressbar"><ActivityIndicator /></View>;
+  const { palette } = useTerritoryLayout();
+  return <View accessibilityLabel="Loading territory data" accessibilityRole="progressbar" style={{ gap: 12, paddingVertical: 8 }}>
+    {[68, 100, 86].map((width) => <View key={width}
+      style={{ width: `${width}%`, height: 12, borderRadius: 6, backgroundColor: palette.line }} />)}
+  </View>;
 }
 
 export function Choice<T extends string>({items,value,onChange}: {
@@ -63,6 +75,11 @@ export function formatTime(value?: string) {
   return value ? new Intl.DateTimeFormat('en-IN',{
     timeZone:'Asia/Kolkata',day:'numeric',month:'short',hour:'numeric',minute:'2-digit',
   }).format(new Date(value)) : '';
+}
+
+export function formatDay(value: string) {
+  return new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',weekday:'short',day:'numeric',month:'short'})
+    .format(new Date(`${value}T12:00:00+05:30`));
 }
 
 export function indiaDate() {

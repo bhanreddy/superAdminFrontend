@@ -1,142 +1,293 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
-import { useTheme } from '../../contexts/ThemeContext';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { FlatList, StyleSheet, Text, View } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import {
+  CalendarDays, ChevronRight, CircleCheck, Clock3, Fuel, ListFilter, MapPin,
+  MessageCircle, School, Search, Settings,
+} from 'lucide-react-native';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
-import { Day, SchoolRow, Today, errorText, pinLabel, territoryApi } from '../../services/territoryService';
-import { Busy, Choice, Copy, Page, Section, formatTime, indiaDate, territoryStyles, useTerritoryPageStyle } from './territoryUi';
-import { useAuth } from '../../hooks/useAuth';
+import { MotionPressable } from '../../components/ui/MotionPressable';
+import { MotionSection } from '../../components/ui/MotionSection';
+import { workspaceUi } from '../../constants/layout';
+import { useTerritory } from '../../contexts/TerritoryContext';
+import { type Day, type SchoolRow, errorText, pinLabel, territoryApi } from '../../services/territoryService';
+import {
+  Busy, Choice, Copy, Page, Section, formatDay, indiaDate, territoryStyles,
+  useTerritoryLayout, useTerritoryPageStyle,
+} from './territoryUi';
+import { SalesOverview, useRefreshOnReturn } from './SalesOverview';
 import { TerritoryManagement } from './TerritoryManagement';
 import { TerritoryMileage } from './TerritoryTrip';
 
-type Tab = 'today'|'schools'|'days'|'mileage'|'manage';
-const tabs = [['today','Today'],['schools','Schools'],['days','Field days'],['mileage','Mileage']] as const;
-const displayOutcome = (value?:string) => value === 'DM_UNAVAILABLE' ? 'Not available' : value?.toLowerCase().replace(/_/g,' ');
-const queueLabels = { OVERDUE:'Overdue follow-up', APPOINTMENT:'Confirmed appointment', FIRST_CONTACT:'Priority A · first contact' };
+const tabs = [
+  { key: 'today', label: 'Today', icon: Clock3 },
+  { key: 'schools', label: 'Schools', icon: School },
+  { key: 'days', label: 'Field days', icon: CalendarDays },
+  { key: 'mileage', label: 'Mileage', icon: Fuel },
+  { key: 'manage', label: 'Management', icon: Settings },
+] as const;
+type Tab = (typeof tabs)[number]['key'];
+
+const emptyFilter = { q: '', mandal: '', cluster: '', priority: '', outcome: '' };
+const priorities = [['', 'All priorities'], ['A', 'Priority A'], ['B', 'Priority B'], ['C', 'Priority C']] as const;
+const outcomes = [['', 'All outcomes'], ['NO_VISIT', 'Unvisited'], ['VISITED', 'Visited only'],
+  ['INTERESTED', 'Interested'], ['NOT_INTERESTED', 'Not interested'], ['DM_UNAVAILABLE', 'Not available']] as const;
+const outcomeLabel = (value?: string) => value === 'DM_UNAVAILABLE'
+  ? 'Not available' : value?.toLowerCase().replace(/_/g, ' ');
+const schoolKey = (school: SchoolRow) => school.source_id;
 
 export default function TerritoryHome() {
-  const [tab,setTab] = useState<Tab>('today');
-  const [today,setToday] = useState<Today>();
-  const [error,setError] = useState('');
-  const [loading,setLoading] = useState(true);
-  const { role,can } = useAuth();
-  const manager = today?.manager ?? (role !== 'TERRITORY_SUPER_ADMIN' && can('territory.manage'));
-  const load = useCallback(async () => {
-    setLoading(true);
-    try { setToday(await territoryApi.today()); setError(''); }
-    catch (cause) { setError(errorText(cause)); }
-    finally { setLoading(false); }
-  },[]);
-  useEffect(() => { void load(); },[load]);
+  const { tab: selected, priority } = useLocalSearchParams<{ tab?: Tab; priority?: string }>();
+  const { today, refresh } = useTerritory();
   const router = useRouter();
-  const title = manager ? 'SchoolIMS Territories' : today?.label ? `My Territory · ${today.label}` : 'My Territory';
-  const choices = manager ? [...tabs,['manage','Management'] as const] : tabs;
-  const nav = <Choice<Tab> items={choices} value={tab} onChange={setTab} />;
-  if (tab === 'schools') return <SchoolList title={title} navigation={nav} />;
-  return <Page title={title}>
+  useRefreshOnReturn(refresh);
+  const manager = today?.manager === true;
+  const visibleTabs = tabs.filter(({ key }) => key === 'manage' ? manager : key !== 'mileage' || !manager);
+  const tab = visibleTabs.some(({ key }) => key === selected) ? selected : 'today';
+  const selectTab = (next: Tab, filter = '') => router.setParams({ tab: next, priority: filter });
+  const nav = <TerritoryTabs items={visibleTabs} value={tab ?? 'today'} onChange={selectTab} />;
+  const title = manager ? 'SchoolIMS territories' : 'My Territory';
+
+  if (tab === 'schools') return <SchoolList key={priority || ''} navigation={nav} priority={priority} title={title} />;
+
+  return <Page title={tab === 'today' ? undefined : title}>
     {nav}
-    {tab === 'today' && <Section title="Next actions">
-      {loading && <Busy />}
-      {error && <><Copy tone="error">{error}</Copy><Button title="Retry today’s queue" onPress={load} /></>}
-      {!loading && !error && !today?.rows.length && <Copy>No priority follow-ups or confirmed appointments are due.</Copy>}
-      {today?.rows.map((row) => <SchoolLink key={row.id || row.account_id} title={row.school_name} id={row.account_id}
-        text={[queueLabels[row.kind],row.mandal,formatTime(row.at),row.detail].filter(Boolean).join(' · ')} />)}
-    </Section>}
-    {tab === 'days' && <FieldDays onOpen={(id) => router.push(`/(app)/territory/day/${id}` as never)} planner={!manager} />}
-    {tab === 'mileage' && <TerritoryMileage />}
-    {tab === 'manage' && manager && <TerritoryManagement />}
+    {tab === 'today' && <SalesOverview onSchools={(filter) => selectTab('schools', filter)} onDays={() => selectTab('days')} />}
+    {tab !== 'today' && <MotionSection transitionKey={tab}>
+      {tab === 'days' && <FieldDays planner={!manager} />}
+      {tab === 'mileage' && <TerritoryMileage />}
+      {tab === 'manage' && manager && <TerritoryManagement />}
+    </MotionSection>}
   </Page>;
 }
 
-function SchoolLink({id,title,text}: {id:string;title:string;text:string}) {
-  const {colors} = useTheme();
-  const router = useRouter();
-  return <Pressable accessibilityRole="link" accessibilityLabel={title} onPress={() => router.push(`/(app)/territory/school/${id}` as never)}
-    style={({pressed}) => [territoryStyles.listRow,{borderColor:colors.border,opacity:pressed?0.75:1}]}>
-    <Text style={[territoryStyles.info,{color:colors.textPrimary,fontWeight:'600'}]}>{title}</Text>
-    <Copy>{text}</Copy>
-  </Pressable>;
+function TerritoryTabs({ items, value, onChange }: {
+  items: ReadonlyArray<(typeof tabs)[number]>;
+  value: Tab;
+  onChange: (key: Tab) => void;
+}) {
+  const { palette, compact } = useTerritoryLayout();
+  return <View accessibilityRole="tablist" style={[styles.tabBar, compact && styles.tabBarCompact,
+    { borderColor: palette.line, backgroundColor: palette.surface }]}>
+    {items.map(({ key, label, icon: Icon }) => {
+      const selected = key === value;
+      const color = selected ? palette.action : palette.muted;
+      return <MotionPressable key={key} accessibilityRole="tab" accessibilityLabel={label}
+        accessibilityState={{ selected }} onPress={() => onChange(key)}
+        style={({ focused, hovered }) => [styles.tab, compact && styles.tabCompact, {
+          backgroundColor: selected || hovered ? palette.inset : 'transparent',
+          borderColor: focused ? palette.action : 'transparent',
+        }]}>
+        <Icon size={compact ? 16 : 18} color={color} />
+        <Text style={[styles.tabText, compact && styles.tabTextCompact, { color }]}>{compact && key === 'manage' ? 'Manage' : label}</Text>
+      </MotionPressable>;
+    })}
+  </View>;
 }
 
-function SchoolList({title,navigation}:{title:string;navigation:React.ReactNode}) {
-  const {colors} = useTheme();
+function SchoolList({ navigation, priority, title }: { navigation: React.ReactNode; priority?: string; title: string }) {
+  const { palette, wide } = useTerritoryLayout();
   const pageStyle = useTerritoryPageStyle();
-  const [rows,setRows] = useState<SchoolRow[]>([]);
-  const [next,setNext] = useState<string|null>(null);
-  const [loading,setLoading] = useState(false);
-  const [error,setError] = useState('');
-  const [filter,setFilter] = useState({q:'',mandal:'',cluster:'',priority:'',outcome:''});
-  const [active,setActive] = useState(filter);
-  const load = useCallback(async (params:typeof filter,after?:string) => {
+  const router = useRouter();
+  const [rows, setRows] = useState<SchoolRow[]>([]);
+  const [next, setNext] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [expanded, setExpanded] = useState(false);
+  const [filter, setFilter] = useState({ ...emptyFilter, priority: priority === 'A' ? 'A' : '' });
+  const [active, setActive] = useState(filter);
+  const request = useRef(0);
+  const load = useCallback(async (criteria: typeof emptyFilter, after?: string) => {
+    const version = ++request.current;
     setLoading(true);
+    setError('');
+    if (!after) { setRows([]); setNext(null); }
     try {
-      const result = await territoryApi.schools({...params,after});
-      setRows((old) => after ? [...old,...result.rows] : result.rows);
+      const result = await territoryApi.schools({ ...criteria, after });
+      if (version !== request.current) return;
+      setRows((old) => after ? [...old, ...result.rows] : result.rows);
       setNext(result.next);
-      setError('');
-    } catch (cause) { setError(errorText(cause)); }
-    finally { setLoading(false); }
-  },[]);
-  useEffect(() => { void load(active); },[active,load]);
-  return <FlatList data={rows} keyExtractor={(row)=>row.source_id} keyboardShouldPersistTaps="handled"
+    } catch (cause) {
+      if (version === request.current) setError(errorText(cause));
+    } finally {
+      if (version === request.current) setLoading(false);
+    }
+  }, []);
+  useEffect(() => {
+    void load(active);
+    return () => { request.current++; };
+  }, [active, load]);
+  const open = useCallback((id: string, panel?: string) => router.push({
+    pathname: '/(app)/territory/school/[id]', params: { id, ...(panel && { panel }) },
+  } as never), [router]);
+  const renderSchool = useCallback(({ item }: { item: SchoolRow }) => <SchoolResult item={item} wide={wide} onOpen={open} />, [open, wide]);
+  const hasFilter = Object.values(active).some(Boolean);
+  const apply = () => setActive({ ...filter, q: filter.q.trim(), mandal: filter.mandal.trim(), cluster: filter.cluster.trim() });
+
+  return <FlatList data={rows} keyExtractor={schoolKey} keyboardShouldPersistTaps="handled"
     style={territoryStyles.page} contentContainerStyle={pageStyle}
-    renderItem={({item}) => <SchoolLink id={item.account_id} title={item.school_name}
-      text={[`Priority ${item.priority}`,item.mandal,item.cluster,pinLabel[item.pin_state],displayOutcome(item.last_outcome),item.current_rep].filter(Boolean).join(' · ')} />}
-    ListHeaderComponent={<View style={styles.heading}>
-      <Text accessibilityRole="header" style={[territoryStyles.title,{color:colors.textPrimary}]}>{title}</Text>
+    renderItem={renderSchool} initialNumToRender={10} maxToRenderPerBatch={8} windowSize={7}
+    ListHeaderComponent={<MotionSection style={styles.stack}>
+      <Text accessibilityRole="header" style={[territoryStyles.title, { color: palette.ink }]}>{title}</Text>
       {navigation}
-      <Section title="Find assigned schools">
-        <View style={territoryStyles.row}>
-          {([['q','School or Lead ID'],['mandal','Mandal'],['cluster','Cluster']] as const).map(([key,label]) => <View key={key} style={territoryStyles.field}>
-            <Input label={label} value={filter[key]} onChangeText={(value)=>setFilter((old)=>({...old,[key]:value}))} />
-          </View>)}
+      <Section title="School directory">
+        <View style={styles.search}>
+          <Input accessibilityLabel="Search by school or Lead ID" placeholder="Search by school or Lead ID"
+            value={filter.q} onChangeText={(q) => setFilter((old) => ({ ...old, q }))}
+            returnKeyType="search" onSubmitEditing={apply} containerStyle={styles.searchInput} />
+          <Button title="Search" size="sm" leftIcon={<Search size={16} color={palette.heroText} />} loading={loading} onPress={apply} />
+          <Button title={expanded ? 'Hide filters' : 'Filters'} size="sm" variant="outline"
+            leftIcon={<ListFilter size={17} color={palette.action} />} accessibilityState={{ expanded }}
+            onPress={() => setExpanded((old) => !old)} />
         </View>
-        <Choice items={[[ '', 'All priorities'],['A','A'],['B','B'],['C','C']]} value={filter.priority}
-          onChange={(priority)=>setFilter((old)=>({...old,priority}))} />
-        <Choice items={[[ '', 'All visits'],['NO_VISIT','Unvisited'],['VISITED','Visited only'],['INTERESTED','Interested'],
-          ['NOT_INTERESTED','Not interested'],['DM_UNAVAILABLE','Not available']]}
-          value={filter.outcome} onChange={(outcome)=>setFilter((old)=>({...old,outcome}))}/>
-        <Button title="Search schools" loading={loading} onPress={() => setActive({...filter})} />
+        {expanded && <MotionSection style={styles.stack}>
+          <View style={territoryStyles.row}>
+            <Input label="Mandal" containerStyle={territoryStyles.field} value={filter.mandal}
+              onChangeText={(mandal) => setFilter((old) => ({ ...old, mandal }))} />
+            <Input label="Cluster" containerStyle={territoryStyles.field} value={filter.cluster}
+              onChangeText={(cluster) => setFilter((old) => ({ ...old, cluster }))} />
+          </View>
+          <Choice items={priorities} value={filter.priority} onChange={(value) => setFilter((old) => ({ ...old, priority: value }))} />
+          <Choice items={outcomes} value={filter.outcome} onChange={(value) => setFilter((old) => ({ ...old, outcome: value }))} />
+          <Button title="Apply filters" size="sm" onPress={apply} />
+        </MotionSection>}
+        {hasFilter && <View style={territoryStyles.row}>
+          <Copy>{[active.q, active.mandal, active.cluster, active.priority && `Priority ${active.priority}`,
+            active.outcome === 'NO_VISIT' ? 'Unvisited' : outcomeLabel(active.outcome)].filter(Boolean).join(' · ')}</Copy>
+          <Button title="Clear filters" variant="ghost" size="sm" onPress={() => { setFilter(emptyFilter); setActive({ ...emptyFilter }); }} />
+        </View>}
       </Section>
-      {error && <Copy tone="error">{error}</Copy>}
-    </View>}
-    ListEmptyComponent={loading ? <Busy /> : error ? null : <Copy>No schools match these filters.</Copy>}
+      {!!error && <Section title="School directory"><Copy tone="error">{error}</Copy>
+        <Button title="Retry" size="sm" onPress={() => void load(active, rows.length && next ? next : undefined)} />
+      </Section>}
+      {rows.length > 0 && <View style={[styles.tableHeader, { borderBottomColor: palette.line }]}>
+        <Text style={[styles.headingText, styles.schoolColumn, { color: palette.muted }]}>{rows.length} {next ? 'schools loaded' : 'schools'}</Text>
+        {wide && <>
+          <Text style={[styles.headingText, styles.cell, { color: palette.muted }]}>Location</Text>
+          <Text style={[styles.headingText, styles.cell, { color: palette.muted }]}>Campus pin</Text>
+          <Text style={[styles.headingText, styles.cell, { color: palette.muted }]}>Visit outcome</Text>
+          <View style={styles.rowActions} />
+        </>}
+      </View>}
+    </MotionSection>}
+    ListEmptyComponent={loading ? <Section title="Loading schools"><Busy /></Section> : error ? null :
+      <Section title="No matching schools"><Copy>Try another school name or clear your filters.</Copy></Section>}
     ListFooterComponent={next ? <Button title="Load more schools" variant="outline" loading={loading}
-      onPress={() => void load(active,next)} /> : null}
+      onPress={() => void load(active, next)} /> : null}
   />;
 }
 
-function FieldDays({onOpen,planner}: {onOpen:(id:string)=>void;planner:boolean}) {
+const SchoolResult = React.memo(function SchoolResult({ item, wide, onOpen }: {
+  item: SchoolRow; wide: boolean; onOpen: (id: string, panel?: string) => void;
+}) {
+  const { palette } = useTerritoryLayout();
+  const verified = item.pin_state === 'VERIFIED';
+  return <View style={[styles.schoolRow, wide ? styles.schoolRowWide : styles.schoolRowCompact,
+    { backgroundColor: palette.surface, borderColor: palette.line }]}>
+    <MotionPressable accessibilityRole="link" onPress={() => onOpen(item.account_id)}
+      style={({ focused }) => [styles.schoolColumn, styles.schoolLink, focused && { backgroundColor: palette.inset }]}>
+      <View style={styles.schoolText}>
+        <Text style={[styles.schoolName, { color: palette.ink }]} numberOfLines={2}>{item.school_name}</Text>
+        <Text style={[styles.schoolMeta, { color: palette.muted }]} numberOfLines={1}>
+          {[`Priority ${item.priority}`, wide ? item.current_rep : item.mandal, wide ? null : item.district].filter(Boolean).join(' · ')}
+        </Text>
+      </View>
+      {!wide && <ChevronRight size={18} color={palette.muted} />}
+    </MotionPressable>
+    {wide && <Text style={[styles.cell, styles.schoolMeta, { color: palette.muted }]} numberOfLines={2}>
+      {[item.mandal, item.district].filter(Boolean).join(' · ')}
+    </Text>}
+    <Text style={[wide && styles.cell, styles.schoolMeta, { color: palette.muted }]}>
+      {pinLabel[item.pin_state]}{!wide && item.last_outcome ? ` · ${outcomeLabel(item.last_outcome)}` : ''}
+    </Text>
+    {wide && <Text style={[styles.cell, styles.schoolMeta, { color: palette.muted }]}>{outcomeLabel(item.last_outcome) || 'Unvisited'}</Text>}
+    <View style={styles.rowActions}>
+      <MotionPressable accessibilityRole="button" accessibilityLabel={`Location for ${item.school_name}`}
+        onPress={() => onOpen(item.account_id, 'map')} style={({ hovered, focused }) => [styles.rowAction, (hovered || focused) && { backgroundColor: palette.inset }]}>
+        {verified ? <CircleCheck size={18} color={palette.action} /> : <MapPin size={18} color={palette.action} />}
+        {!wide && <Text style={[styles.actionText, { color: palette.action }]}>Location</Text>}
+      </MotionPressable>
+      {item.has_mobile && <MotionPressable accessibilityRole="button" accessibilityLabel={`WhatsApp for ${item.school_name}`}
+        onPress={() => onOpen(item.account_id, 'outreach')} style={({ hovered, focused }) => [styles.rowAction, (hovered || focused) && { backgroundColor: palette.inset }]}>
+        <MessageCircle size={18} color={palette.action} />
+        {!wide && <Text style={[styles.actionText, { color: palette.action }]}>WhatsApp</Text>}
+      </MotionPressable>}
+    </View>
+  </View>;
+});
+
+function FieldDays({ planner }: { planner: boolean }) {
   const router = useRouter();
-  const [days,setDays] = useState<Day[]>([]);
-  const [from,setFrom] = useState(indiaDate);
-  const [error,setError] = useState('');
-  const [loading,setLoading] = useState(true);
-  const load = useCallback(async (date:string) => {
+  const { palette } = useTerritoryLayout();
+  const [days, setDays] = useState<Day[]>([]);
+  const [from, setFrom] = useState(indiaDate);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const load = useCallback(async (date: string) => {
     setLoading(true);
-    try { setDays(await territoryApi.days({from:date})); setError(''); }
+    try { setDays(await territoryApi.days({ from: date })); setError(''); }
     catch (cause) { setError(errorText(cause)); }
     finally { setLoading(false); }
-  },[]);
-  useEffect(() => { void load(indiaDate()); },[load]);
+  }, []);
+  useEffect(() => { void load(indiaDate()); }, [load]);
   return <Section title="Field and office days">
     <View style={territoryStyles.row}>
       <View style={territoryStyles.field}><Input label="Four weeks from (YYYY-MM-DD)" value={from} onChangeText={setFrom} /></View>
       <Button title="Load days" loading={loading} onPress={() => load(from)} />
-      {planner && <Button title="Plan school stops" variant="outline" onPress={() => router.push('/(app)/field/planner' as never)} />}
+      {planner && <Button title="Plan school stops" variant="outline" onPress={() => router.push('/(app)/field/planner')} />}
     </View>
     {error && <Copy tone="error">{error}</Copy>}
-    {!loading && !days.length && !error && <Copy>No field days in this range. Plan a school stop or load the four-week draft.</Copy>}
-    {days.map((day) => <View key={day.id} style={territoryStyles.row}>
-      <View style={territoryStyles.field}>
-        <Copy tone="strong">{day.date} · {day.source_label} · {day.territory_hub ?? 'Field route'}</Copy>
-        <Copy>{day.territory_activity === 'OFFICE' ? day.territory_note || 'Office follow-up' :
-          `${day.status === 'COMPLETED' ? 'Completed' : day.released_at ? 'Ready for field work' : 'On hold'} · ${day.planned_count ?? 0} stops`}</Copy>
-      </View>
-      {day.territory_activity !== 'OFFICE' && <Button title="Open route" variant="outline" onPress={() => onOpen(day.id)} />}
-    </View>)}
+    {loading && !days.length && <Busy />}
+    {!loading && !days.length && !error && <Copy>No field or office days in this date range.</Copy>}
+    {days.map((day) => {
+      const office = day.territory_activity === 'OFFICE';
+      const status = day.status === 'COMPLETED' ? 'Completed' : day.status === 'ACTIVE' ? 'In progress' : day.released_at ? 'Ready' : 'On hold';
+      return <View key={day.id} style={[styles.day, { borderTopColor: palette.line }]}>
+        <View style={[styles.calendarTile, { backgroundColor: palette.inset }]}><CalendarDays color={palette.action} size={20} /></View>
+        <View style={styles.dayText}>
+          <Copy tone="strong">{formatDay(day.date)} · {day.territory_hub || (office ? 'Office follow-up' : 'Field route')}</Copy>
+          <Copy>{office ? day.territory_note || 'Office follow-up' : `${day.source_label} · ${status} · ${day.planned_count ?? 0} stops`}</Copy>
+        </View>
+        {!office && <Button title="Open route" size="sm" variant="outline" onPress={() => router.push({
+          pathname: '/(app)/territory/day/[id]', params: { id: day.id },
+        } as never)} />}
+      </View>;
+    })}
   </Section>;
 }
 
-const styles = StyleSheet.create({ heading:{gap:territoryStyles.content.gap} });
+const styles = StyleSheet.create({
+  stack: { gap: 12 },
+  tabBar: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, padding: 4, borderWidth: 1,
+    alignSelf: 'flex-start', maxWidth: '100%', borderRadius: workspaceUi.controlRadius },
+  tabBarCompact: { alignSelf: 'stretch', flexWrap: 'nowrap' },
+  tab: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 15,
+    gap: 7, borderRadius: workspaceUi.chipRadius, borderWidth: 1 },
+  tabCompact: { flexDirection: 'column', paddingHorizontal: 3, gap: 3, minHeight: 48, minWidth: 0, flexGrow: 1, flexBasis: 0 },
+  tabText: { fontSize: 13, fontWeight: '600' },
+  tabTextCompact: { fontSize: 11, textAlign: 'center' },
+  search: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+  searchInput: { flexGrow: 1, flexBasis: 212, minWidth: 120 },
+  tableHeader: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 12,
+    paddingVertical: 6, borderBottomWidth: StyleSheet.hairlineWidth },
+  headingText: { fontSize: 12, fontWeight: '700' },
+  schoolRow: { borderWidth: 1, borderRadius: workspaceUi.controlRadius, paddingHorizontal: 10, gap: 8 },
+  schoolRowWide: { flexDirection: 'row', alignItems: 'center', minHeight: 68, gap: 14 },
+  schoolRowCompact: { paddingVertical: 8, paddingHorizontal: 12 },
+  schoolColumn: { flex: 2.5, minWidth: 0 },
+  schoolLink: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingHorizontal: 3, borderRadius: workspaceUi.chipRadius, gap: 8 },
+  schoolText: { flex: 1, gap: 3 },
+  schoolName: { fontSize: 15, lineHeight: 21, fontWeight: '700' },
+  schoolMeta: { fontSize: 13, lineHeight: 18 },
+  cell: { flex: 1, minWidth: 0 },
+  rowActions: { minWidth: 90, flexDirection: 'row', alignItems: 'center', gap: 2 },
+  rowAction: { minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'center',
+    flexDirection: 'row', gap: 6, paddingHorizontal: 8, borderRadius: workspaceUi.chipRadius },
+  actionText: { fontSize: 12, fontWeight: '700' },
+  day: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', borderTopWidth: StyleSheet.hairlineWidth,
+    minHeight: 72, paddingVertical: 10, gap: 10 },
+  dayText: { flex: 1, minWidth: 130 },
+  calendarTile: { width: 40, height: 40, borderRadius: workspaceUi.chipRadius, justifyContent: 'center', alignItems: 'center' },
+});

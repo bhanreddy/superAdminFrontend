@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Linking, View } from 'react-native';
+import { Linking, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { ArrowLeft, Fuel, Route } from 'lucide-react-native';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
+import { MotionSection } from '../../components/ui/MotionSection';
 import { Mileage, Stop, Trip, TripDetails, Vehicle, errorText, newTerritoryKey, pickFile, territoryApi, pinLabel } from '../../services/territoryService';
-import { Busy, Choice, Copy, Page, Section, formatTime, indiaDate, indiaTime, rupees, territoryStyles } from './territoryUi';
-import { useAuth } from '../../hooks/useAuth';
+import { Busy, Choice, Copy, Page, Section, formatDay, formatTime, indiaDate, indiaTime, rupees, territoryStyles, useTerritoryLayout } from './territoryUi';
+import { useTerritory } from '../../contexts/TerritoryContext';
 
 const vehicles: ReadonlyArray<readonly [Vehicle,string]> = [['MOTORCYCLE','Motorcycle'],['CAR','Petrol car']];
 const pendingLabel:Record<string,string> = {
@@ -16,6 +18,7 @@ const pendingLabel:Record<string,string> = {
 export default function TerritoryTrip() {
   const {id}=useLocalSearchParams<{id:string}>();
   const router=useRouter();
+  const {wide,palette}=useTerritoryLayout();
   const [data,setData]=useState<TripDetails>();
   const [trip,setTrip]=useState<Trip|null>(null);
   const [mode,setMode]=useState<Vehicle>('MOTORCYCLE');
@@ -50,14 +53,25 @@ export default function TerritoryTrip() {
     ? (stop.pin_state!=='UNVERIFIED' && stop.lat!=null && stop.lng!=null ? `${stop.lat},${stop.lng}` : null)
     : (data.base ? `${data.base.lat},${data.base.lng}` : null);
   const routeMatches = trip?.vehicle===mode && Number(trip?.other_cost)===Number(other);
-  return <Page title={data.day.territory_hub || 'School route'}>
-    <Copy>{data.day.date} · {data.day.source_label} · {finished?'Completed':routeMatches&&trip?.released_at?'Ready for field work':'On hold'}</Copy>
-    <View style={territoryStyles.row}><Button title="Back to territory" variant="ghost" onPress={()=>router.navigate('/(app)/territory' as never)}/></View>
-    {data.day.territory_note&&<Copy>{data.day.territory_note}</Copy>}
+  return <Page>
+    <MotionSection style={{gap:12}}>
+      <View style={territoryStyles.row}><Button title="Back to field days" variant="ghost" size="sm"
+        leftIcon={<ArrowLeft size={17} color={palette.action} />} onPress={()=>router.canGoBack() ? router.back() :
+          router.replace({pathname:'/(app)/territory',params:{tab:'days'}} as never)} /></View>
+      <View style={[territoryStyles.section,{backgroundColor:palette.surface,borderColor:palette.line}]}>
+        <Text accessibilityRole="header" style={[territoryStyles.title,{color:palette.ink}]}>{data.day.territory_hub || 'School route'}</Text>
+        <Copy>{formatDay(data.day.date)} · {data.day.source_label} · {finished?'Completed':routeMatches&&trip?.released_at?'Ready for field work':'On hold'}</Copy>
+        {data.day.territory_note&&<Copy>{data.day.territory_note}</Copy>}
+      </View>
+    </MotionSection>
+    <MotionSection index={1} style={{ flexDirection:wide?'row':'column', alignItems:wide?'flex-start':'stretch', gap:16 }}>
+    <View style={wide?{flex:1,minWidth:0}:undefined}>
     <Section title="School stops">
       {!data.stops.length&&<Copy>Add an assigned school in Planner to calculate the route.</Copy>}
       {data.stops.map((stop)=><Appointment key={stop.id} stop={stop} day={data.day} onChange={load}/>)}
     </Section>
+    </View>
+    <View style={wide?{flex:1.2,minWidth:0}:undefined}>
     <Section title="Maddur round trip">
       <Choice items={vehicles} value={mode} onChange={(value)=>{if(!finished && !trip?.odometer_end)setMode(value);}}/>
       <Input label="Additional trip costs (₹)" value={other} onChangeText={setOther} keyboardType="decimal-pad" editable={!finished}/>
@@ -85,7 +99,12 @@ export default function TerritoryTrip() {
         </View>;
       })}
       {routeMatches && trip && <>
-        <Copy tone="strong">Road estimate {trip.road_meters==null?'pending':`${(trip.road_meters/1000).toFixed(2)} km`} · Planned fuel {rupees(trip.planned_fuel_rupees)}</Copy>
+        <View style={[territoryStyles.row,{padding:12,borderRadius:territoryStyles.section.borderRadius,backgroundColor:palette.inset}] }>
+          <Route size={18} color={palette.action}/>
+          <Copy tone="strong">{trip.road_meters==null?'Road estimate pending':`${(trip.road_meters/1000).toFixed(2)} km`}</Copy>
+          <Fuel size={18} color={palette.action}/>
+          <Copy tone="strong">{rupees(trip.planned_fuel_rupees)} planned fuel</Copy>
+        </View>
         <Copy>Planned total {rupees(trip.planned_total_rupees)}{trip.remaining_before_trip!=null?` · Monthly balance before trip ${rupees(trip.remaining_before_trip)}`:''}</Copy>
         {trip.hold?.map((hold)=><Copy tone="warning" key={hold}>{hold}</Copy>)}
       </>}
@@ -93,6 +112,8 @@ export default function TerritoryTrip() {
       <Copy>Road data © OpenStreetMap contributors</Copy>
       <Button title="OpenStreetMap attribution" variant="ghost" onPress={()=>Linking.openURL('https://www.openstreetmap.org/copyright')}/>
     </Section>
+    </View>
+    </MotionSection>
     <TripActuals key={`${id}:${trip?.odometer_end??''}`} id={id} trip={trip} mode={mode} stops={data.stops} onSaved={setTrip}/>
   </Page>;
 }
@@ -181,7 +202,7 @@ function TripActuals({id,trip,mode,stops,onSaved}:{id:string;trip:Trip|null;mode
 }
 
 export function TerritoryMileage() {
-  const {role}=useAuth();
+  const {today}=useTerritory();
   const [mode,setMode]=useState<Vehicle>('MOTORCYCLE');
   const [label,setLabel]=useState('');
   const [date,setDate]=useState(indiaDate);
@@ -201,7 +222,7 @@ export function TerritoryMileage() {
     }catch(cause){setError(errorText(cause));}
     finally{setBusy(false);}
   };
-  if(role!=='TERRITORY_SUPER_ADMIN')return <Section title="Observed vehicle mileage"><Copy>Reps record fuel refills under their own territory account.</Copy></Section>;
+  if(!today?.label)return <Section title="Observed vehicle mileage"><Copy>Fuel refills are recorded under an assigned territory account.</Copy></Section>;
   return <Section title="Observed vehicle mileage">
     <Choice items={vehicles} value={mode} onChange={(value)=>{setMode(value);setData(undefined);}}/>
     <Input label="Vehicle label" value={label} onChangeText={(value)=>{setLabel(value);setData(undefined);}} placeholder="Use the same label for each refill"/>

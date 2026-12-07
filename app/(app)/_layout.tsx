@@ -5,6 +5,7 @@ import { useCluster } from "../../src/contexts/ClusterContext";
 import { Stack } from "expo-router";
 import { DashboardLayout } from "../../src/components/layout/DashboardLayout";
 import { AppRouteGuard } from "../../src/components/auth/AppRouteGuard";
+import { TerritoryProvider } from "../../src/contexts/TerritoryProvider";
 
 /**
  * The (app) group layout.
@@ -22,17 +23,19 @@ export default function AppLayout() {
     <NotificationProvider
       key={`${user?.id || "guest"}:${selectedCluster?.cluster_id || "default"}:${role}:${permissions.join(",")}:${assignedSchools.join(",")}`}
     >
-      <DashboardLayout>
-        <AppRouteGuard>
-          <Stack
-            screenOptions={{
-              headerShown: false,
-              animation: "none",
-              contentStyle: { backgroundColor: "transparent" },
-            }}
-          />
-        </AppRouteGuard>
-      </DashboardLayout>
+      <TerritoryProvider>
+        <DashboardLayout>
+          <AppRouteGuard>
+            <Stack
+              screenOptions={{
+                headerShown: false,
+                animation: "none",
+                contentStyle: { backgroundColor: "transparent" },
+              }}
+            />
+          </AppRouteGuard>
+        </DashboardLayout>
+      </TerritoryProvider>
     </NotificationProvider>
   );
 }

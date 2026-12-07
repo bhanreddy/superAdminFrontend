@@ -39,6 +39,7 @@ const DashboardShell = React.memo(function DashboardShell({
   const isExecutive =
     (pathname === '/' || pathname === '/console') &&
     isFounderOrSuperAdmin(role);
+  const ownLayout = isConnect || isExecutive || /^\/territory(?:\/|$)/.test(pathname || '');
   const isMobile = screenWidth < layoutTokens.mobileBreakpoint;
   const isCompactMobile = screenWidth < 480;
 
@@ -140,15 +141,15 @@ const DashboardShell = React.memo(function DashboardShell({
           style={[
             styles.scroller,
             {
-              maxWidth: isConnect || isExecutive ? undefined : 1480,
+              maxWidth: ownLayout ? undefined : 1480,
               width: '100%',
               alignSelf: 'center',
-              paddingTop: isConnect || isExecutive ? 0 : isMobile ? workspaceUi.phoneGutter : workspaceUi.pageGutter,
+              paddingTop: ownLayout ? 0 : isMobile ? workspaceUi.phoneGutter : workspaceUi.pageGutter,
               paddingHorizontal:
-                isConnect || isExecutive
+                ownLayout
                   ? 0
                   : isMobile ? workspaceUi.phoneGutter : workspaceUi.pageGutter,
-              paddingBottom: isConnect || isExecutive ? 0 : 48,
+              paddingBottom: ownLayout ? 0 : 48,
               ...(isConnect ? { overflow: 'hidden' as const } : {}),
             },
           ]}

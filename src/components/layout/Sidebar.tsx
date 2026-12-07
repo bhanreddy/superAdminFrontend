@@ -49,6 +49,7 @@ import {
 } from 'lucide-react-native';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useAuth } from '../../hooks/useAuth';
+import { useTerritory } from '../../contexts/TerritoryContext';
 import {
   Role,
   PERMISSIONS,
@@ -798,10 +799,11 @@ function getNavGroupsForRole(
   ];
 }
 
-function organizeFounderNavigation(groups: NavGroup[]): NavGroup[] {
+function organizeFounderNavigation(groups: NavGroup[], hasTerritory: boolean): NavGroup[] {
   const all = groups.flatMap((group) => group.items);
   const primaryKeys = [
     'dashboard',
+    ...(hasTerritory ? ['territory'] : []),
     'connect',
     'schools',
     'books',
@@ -860,7 +862,7 @@ function organizeFounderNavigation(groups: NavGroup[]): NavGroup[] {
     },
   ];
   for (const domain of domains) {
-    const items = domain.keys.flatMap((key) =>
+    const items = domain.keys.filter((key) => !assigned.has(key)).flatMap((key) =>
       all.filter((item) => item.key === key)
     );
     items.forEach((item) => assigned.add(item.key));
@@ -893,6 +895,7 @@ export const Sidebar = React.memo(function Sidebar({
     can,
     isSuperAdmin,
   } = useAuth();
+  const hasTerritory = Boolean(useTerritory().today?.label);
   const router = useRouter();
   const pathname = usePathname() || '/';
   const [query, setQuery] = useState('');
@@ -951,7 +954,12 @@ export const Sidebar = React.memo(function Sidebar({
     // Keep frequent destinations visible; every other permitted route belongs to
     if(can('curriculum.questions.read'))groups.push({title:'QUESTION BANK',items:[{key:'question-bank',label:'Question Bank',icon:(c,s)=><BookOpen size={s} color={c}/>,route:'/(app)/question-bank'}]});
     // one searchable domain. This changes presentation, never role authorization.
-    const organized = isFounder ? organizeFounderNavigation(groups) : groups;
+    if (hasTerritory) {
+      for (const group of groups) {
+        group.items = group.items.map((item) => item.key === 'territory' ? { ...item, label: 'My Territory' } : item);
+      }
+    }
+    const organized = isFounder ? organizeFounderNavigation(groups, hasTerritory) : groups;
     return organized.map((group) => ({
       ...group,
       items: group.items.filter(
@@ -966,6 +974,7 @@ export const Sidebar = React.memo(function Sidebar({
     isSupport,
     can,
     isSuperAdmin,
+    hasTerritory,
   ]);
   const activeRoute = activeWorkspaceRoute(
     pathname,

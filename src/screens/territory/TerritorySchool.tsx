@@ -1,12 +1,15 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Linking, View } from 'react-native';
+import { Linking, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { ArrowLeft } from 'lucide-react-native';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
+import { MotionSection } from '../../components/ui/MotionSection';
+import { useTerritory } from '../../contexts/TerritoryContext';
 import { useAuth } from '../../hooks/useAuth';
 import { School, TerritoryReport, errorText, newTerritoryKey, pinLabel, territoryApi } from '../../services/territoryService';
 import { captureTerritoryLocation } from '../../services/territoryLocation';
-import { Busy, Choice, Copy, Page, Section, formatTime, indiaDate, indiaTime, territoryStyles } from './territoryUi';
+import { Busy, Choice, Copy, Page, Section, formatTime, indiaDate, indiaTime, territoryStyles, useTerritoryLayout } from './territoryUi';
 import { TerritoryVisit } from './TerritoryVisit';
 import { TerritoryOutreach } from './TerritoryOutreach';
 
@@ -14,11 +17,13 @@ type Panel = 'overview'|'visit'|'outreach'|'map';
 const tabs: ReadonlyArray<readonly [Panel,string]> = [['overview','Overview'],['visit','Record visit'],['outreach','WhatsApp'],['map','Location']];
 
 export default function TerritorySchool() {
-  const {id} = useLocalSearchParams<{id:string}>();
+  const {id,panel:openPanel} = useLocalSearchParams<{id:string;panel?:Panel}>();
   const router = useRouter();
-  const {user,internalUser,role,can} = useAuth();
+  const {user,internalUser} = useAuth();
+  const {today,refresh} = useTerritory();
+  const {palette,wide,compact} = useTerritoryLayout();
   const [school,setSchool] = useState<School>();
-  const [panel,setPanel] = useState<Panel>('overview');
+  const [panel,setPanel] = useState<Panel>(() => tabs.find(([key])=>key===openPanel)?.[0] || 'overview');
   const [error,setError] = useState('');
   const load = useCallback(async () => {
     if (!id) return;
@@ -26,23 +31,33 @@ export default function TerritorySchool() {
     catch (cause) { setSchool(undefined); setError(errorText(cause)); }
   },[id]);
   useEffect(()=>{ void load(); },[load]);
+  useEffect(()=>{ setPanel(tabs.find(([key])=>key===openPanel)?.[0] || 'overview'); },[id,openPanel]);
   if (!school) return <Page title="School">
     {error ? <><Copy tone="error">{error}</Copy><Button title="Retry school" onPress={load} /></> : <Busy />}
   </Page>;
-  const manager = role !== 'TERRITORY_SUPER_ADMIN' && can('territory.manage');
-  const from = `/(app)/territory` as never;
-  return <Page title={school.school_name}>
-    <Copy>{[school.source_id,`Priority ${school.priority}`,school.mandal,school.district,school.current_rep].filter(Boolean).join(' · ')}</Copy>
-    <View style={territoryStyles.row}><Button title="Back to territory" variant="ghost" onPress={()=>router.navigate(from)} /></View>
+  const manager = today?.manager === true;
+  const saved = async () => { await Promise.all([load(),refresh()]); };
+  return <Page>
+    <MotionSection style={{gap:12}}>
+      <View style={territoryStyles.row}><Button title="Back to territory" variant="ghost" size="sm"
+        leftIcon={<ArrowLeft size={17} color={palette.action} />} onPress={()=>router.canGoBack() ? router.back() :
+          router.replace({pathname:'/(app)/territory',params:{tab:'schools'}} as never)} /></View>
+      <View style={[territoryStyles.section,{backgroundColor:palette.surface,borderColor:palette.line,padding:compact?16:22}]}>
+        <Text accessibilityRole="header" style={[territoryStyles.title,{color:palette.ink}]}>{school.school_name}</Text>
+        <Copy>{[`Priority ${school.priority}`,school.mandal,school.district,pinLabel[school.pin_state],school.source_id].filter(Boolean).join(' · ')}</Copy>
+      </View>
+    </MotionSection>
     <Choice<Panel> items={tabs} value={panel} onChange={setPanel} />
-    {panel==='overview' && <SchoolOverview school={school} manager={manager} onChange={load} />}
-    {panel==='visit' && user?.id && <TerritoryVisit user={user.id} school={school.account_id} principal={school.principal} onSaved={load} />}
-    {panel==='outreach' && <TerritoryOutreach school={school} sender={internalUser?.full_name || user?.user_metadata?.full_name || 'NexSyrus'} onSaved={load} />}
-    {panel==='map' && <SchoolLocation school={school} manager={manager} onChange={load} />}
+    <MotionSection transitionKey={panel} style={{gap:16}}>
+      {panel==='overview' && <SchoolOverview school={school} manager={manager} onChange={saved} wide={wide} />}
+      {panel==='visit' && user?.id && <TerritoryVisit user={user.id} school={school.account_id} principal={school.principal} onSaved={saved} />}
+      {panel==='outreach' && <TerritoryOutreach school={school} sender={internalUser?.full_name || user?.user_metadata?.full_name || 'NexSyrus'} onSaved={saved} />}
+      {panel==='map' && <SchoolLocation school={school} manager={manager} onChange={saved} />}
+    </MotionSection>
   </Page>;
 }
 
-function SchoolOverview({school,manager,onChange}:{school:School;manager:boolean;onChange:()=>Promise<void>}) {
+function SchoolOverview({school,manager,onChange,wide}:{school:School;manager:boolean;onChange:()=>Promise<void>;wide:boolean}) {
   const [contact,setContact] = useState({full_name:'',role_title:'Principal',phone:'',email:''});
   const [showForm,setShowForm] = useState(false);
   const [showDemo,setShowDemo] = useState(false);
@@ -61,6 +76,8 @@ function SchoolOverview({school,manager,onChange}:{school:School;manager:boolean
     finally{setBusy(false);}
   };
   return <>
+    <View style={{ flexDirection:wide?'row':'column',gap:16,alignItems:wide?'flex-start':'stretch' }}>
+    <View style={wide?{flex:1,minWidth:0}:undefined}>
     <Section title="School and decision-makers">
       <Copy>{[school.address_line_1,school.locality,school.postal_code].filter(Boolean).join(' · ') || 'Campus address needs research'}</Copy>
       {!!school.udise_code && <Copy>UDISE {school.udise_code}</Copy>}
@@ -78,6 +95,8 @@ function SchoolOverview({school,manager,onChange}:{school:School;manager:boolean
         variant="ghost" onPress={()=>Linking.openURL(source)} />)}
       {!!school.open_research && <Copy>{school.open_research}</Copy>}
     </Section>
+    </View>
+    <View style={wide?{flex:1,minWidth:0}:undefined}>
     <Section title="Follow-ups and activity">
       {!school.followups.length && !school.visits.length && !school.events.length && <Copy>Activity will appear after a visit or outreach update.</Copy>}
       {school.demos.map((demo)=><Copy key={demo.id} tone="strong">SchoolIMS demo · {formatTime(demo.starts_at)}{demo.agenda?` · ${demo.agenda}`:''}</Copy>)}
@@ -108,6 +127,8 @@ function SchoolOverview({school,manager,onChange}:{school:School;manager:boolean
         {event.details.notes ? ` · ${event.details.notes}` : ''}
       </Copy>)}
     </Section>
+    </View>
+    </View>
     {manager && <Section title="Management transfer">
       {targets.length===0 ? <Button title="Load receiving reps" variant="outline" onPress={()=>run(async()=>setTargets((await territoryApi.report()).reps))} /> :
         <>

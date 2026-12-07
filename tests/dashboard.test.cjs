@@ -381,13 +381,23 @@ test('unreported months remain visible gaps rather than connecting invented tren
 });
 test('home routing preserves accountant password flow and every specialist dashboard', () => {
   let role = 'FOUNDER',
-    mustChangePassword = false;
+    mustChangePassword = false,
+    territory;
   const mocks = {
     'expo-router': {
       Redirect: (props) => React.createElement('Redirect', props),
     },
     [path.join(frontend, 'src/hooks/useAuth.ts')]: {
       useAuth: () => ({ role, mustChangePassword }),
+    },
+    [path.join(frontend, 'src/contexts/TerritoryContext.tsx')]: {
+      useTerritory: () => ({ today: territory, loading: false }),
+    },
+    [path.join(frontend, 'src/screens/territory/SalesOverview.tsx')]: {
+      FounderSalesDashboard: () => React.createElement('RoleView', { name: 'FounderSales' }),
+    },
+    [path.join(frontend, 'src/screens/territory/territoryUi.tsx')]: {
+      Page: 'View', Busy: 'Loading',
     },
   };
   for (const [file, name] of [
@@ -423,6 +433,13 @@ test('home routing preserves accountant password flow and every specialist dashb
     assert.equal(screen.root.findByType('RoleView').props.name, name);
     act(() => screen.unmount());
   }
+  role = 'FOUNDER';
+  territory = { label: 'Avery', manager: false };
+  let founderSales;
+  act(() => { founderSales = create(React.createElement(Screen)); });
+  assert.equal(founderSales.root.findByType('RoleView').props.name, 'FounderSales');
+  act(() => founderSales.unmount());
+  territory = undefined;
   for (const r of ['CA', 'CA_LEAD'])
     for (const change of [true, false]) {
       role = r;

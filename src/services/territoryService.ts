@@ -32,6 +32,9 @@ export interface School extends SchoolRow {
 }
 export interface Today {
   date: string; manager: boolean; label?: string;
+  campus?: { schools: number; verified: number; candidates: number };
+  workload?: { overdue: number; appointments: number; first_contacts: number };
+  next_field_day?: { id: string; date: string; hub?: string; stops: number; released: boolean } | null;
   rows: (Pick<SchoolRow,'account_id'|'school_name'|'mandal'|'cluster'|'priority'> &
     { kind: 'OVERDUE'|'APPOINTMENT'|'FIRST_CONTACT'; id?: string; at?: string; detail?: string })[];
 }

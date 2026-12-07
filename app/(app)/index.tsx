@@ -8,10 +8,14 @@ import SalesExecutiveDashboard from '../../src/screens/dashboards/SalesExecutive
 import ImplementationDashboard from '../../src/screens/dashboards/ImplementationDashboard';
 import SupportDashboard from '../../src/screens/dashboards/SupportDashboard';
 import GenericRoleDashboard from '../../src/screens/dashboards/GenericRoleDashboard';
+import { useTerritory } from '../../src/contexts/TerritoryContext';
+import { FounderSalesDashboard } from '../../src/screens/territory/SalesOverview';
+import { Busy, Page } from '../../src/screens/territory/territoryUi';
 
 /** Routing owns role selection; data and presentation live in their feature modules. */
 export default function DashboardScreen() {
   const { role, mustChangePassword } = useAuth();
+  const { today, loading } = useTerritory();
   if (role === 'CA' || role === 'CA_LEAD')
     return (
       <Redirect
@@ -21,7 +25,11 @@ export default function DashboardScreen() {
       />
     );
   if (role === 'TERRITORY_SUPER_ADMIN') return <Redirect href={'/(app)/territory' as never} />;
-  if (isFounderOrSuperAdmin(role)) return <ExecutiveDashboard />;
+  if (isFounderOrSuperAdmin(role)) {
+    if (today?.label) return <FounderSalesDashboard />;
+    if (loading && !today) return <Page title="Dashboard"><Busy /></Page>;
+    return <ExecutiveDashboard />;
+  }
   if (role === 'SALES_MANAGER') return <SalesManagerDashboard />;
   if (role === 'SALES_EXECUTIVE') return <SalesExecutiveDashboard />;
   if (role === 'IMPLEMENTATION_MANAGER' || role === 'IMPLEMENTATION_EXECUTIVE')
