@@ -32,6 +32,7 @@ export interface School extends SchoolRow {
 }
 export interface Today {
   date: string; manager: boolean; label?: string;
+  target?: number; conversions?: Array<{rep:string; won:number}>; budget_approver?: boolean;
   campus?: { schools: number; verified: number; candidates: number };
   workload?: { overdue: number; appointments: number; first_contacts: number };
   next_field_day?: { id: string; date: string; hub?: string; stops: number; released: boolean } | null;
@@ -40,7 +41,7 @@ export interface Today {
 }
 export interface Day {
   id: string; date: string; source_label: string; status: string; territory_activity?: 'FIELD'|'OFFICE';
-  territory_hub?: string; territory_note?: string; planned_count?: number; released_at?: string; road_meters?: number | null;
+  territory_hub?: string; territory_note?: string; planned_count?: number; released_at?: string; road_meters?: number | null; planned_total_rupees?: string | null;
 }
 export interface Stop {
   id: string; school_account_id: string; school_name: string; status: string; pin_state: PinState;
@@ -48,7 +49,7 @@ export interface Stop {
 }
 export interface Leg { from: string; to: string; meters?: number; seconds?: number; reason?: string; provisional?: boolean }
 export interface Trip {
-  vehicle: Vehicle; released_at?: string; stale?: boolean; legs: Leg[]; road_meters?: number | null;
+  vehicle: Vehicle; signature?: string; released_at?: string; stale?: boolean; legs: Leg[]; road_meters?: number | null;
   planned_fuel_rupees?: string | null; planned_total_rupees?: string | null; other_cost: string;
   odometer_start?: string; odometer_end?: string; actual_spend?: string; receipt_id?: string;
   stop_odometers?: Record<string, number>; hold?: string[]; estimated_liters?: number; remaining_before_trip?: number;
@@ -141,7 +142,7 @@ export const territoryApi = {
   day: (id: string) => get<TripDetails>(`/days/${id}`),
   draft: (monday: string) => post<{field:number; office:number; stops:number}>('/days/draft',{monday}),
   appointment: (day: string, stop: string, at: string) => put(`/days/${day}/stops/${stop}/appointment`,{at}),
-  route: (id: string, payload: object) => post<Trip>(`/days/${id}/route`,payload),
+  route: (id: string, payload: object) => post<Trip & { review?: Settings & { stops: Stop[] } }>(`/days/${id}/route`,payload),
   dayStatus: (id: string, action: 'START'|'END') => put(`/days/${id}/status`,{action}),
   actual: (id: string, payload: object) => put<Trip>(`/days/${id}/actual`,payload),
   settings: (month: string) => get<Settings>('/settings',{month}),

@@ -3,6 +3,7 @@ import { Platform, View } from 'react-native';
 import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { useRouter } from 'expo-router';
+import { useTerritory } from '../../contexts/TerritoryContext';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import {
@@ -183,6 +184,7 @@ function SourceImport() {
 }
 
 function TerritorySettings() {
+  const { today } = useTerritory();
   const {busy,run,feedback}=useAction();
   const [month,setMonth]=useState(()=>indiaDate().slice(0,7));
   const [budget,setBudget]=useState<Budget>();
@@ -206,7 +208,7 @@ function TerritorySettings() {
       <Button title="Save Maddur base" loading={busy} disabled={!base.lat||!base.lng||!base.source}
         onPress={()=>run(async()=>{await territoryApi.base(base);return 'Maddur office base saved';})}/>
     </Section>
-    <Section title="Monthly operating budget">
+    {today?.budget_approver && <Section title="Monthly operating budget">
       <View style={territoryStyles.row}>
         <View style={territoryStyles.field}><Input label="Month (YYYY-MM)" value={month} onChangeText={setMonth}/></View>
         <Button title="Load month" variant="outline" disabled={busy} onPress={load}/>
@@ -222,7 +224,8 @@ function TerritorySettings() {
         })}/>
       </>}
       {feedback}
-    </Section>
+    </Section>}
+    {!today?.budget_approver && feedback}
   </>;
 }
 

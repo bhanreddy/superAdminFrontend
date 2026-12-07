@@ -19,6 +19,7 @@ export default function TerritoryTrip() {
   const {id}=useLocalSearchParams<{id:string}>();
   const router=useRouter();
   const {wide,palette}=useTerritoryLayout();
+  const {today}=useTerritory();
   const [data,setData]=useState<TripDetails>();
   const [trip,setTrip]=useState<Trip|null>(null);
   const [mode,setMode]=useState<Vehicle>('MOTORCYCLE');
@@ -35,7 +36,14 @@ export default function TerritoryTrip() {
   useEffect(()=>{void load();},[load]);
   const route=async(release:boolean)=>{
     setBusy(true);
-    try{setTrip(await territoryApi.route(id,{vehicle:mode,other_cost:other,release}));setError('');}
+    try{
+      const quote = release && trip ? {
+        expected_signature: trip.signature, expected_road_meters: trip.road_meters, expected_total: trip.planned_total_rupees,
+      } : {};
+      const { review, ...estimate }=await territoryApi.route(id,{vehicle:mode,other_cost:other,release,...quote});
+      if (review) setData((current) => current && { ...current, ...review });
+      setTrip(estimate);setError('');
+    }
     catch(cause){setError(errorText(cause));}
     finally{setBusy(false);}
   };
@@ -49,6 +57,7 @@ export default function TerritoryTrip() {
     {error?<><Copy tone="error">{error}</Copy><Button title="Retry field day" onPress={load}/></>:<Busy/>}
   </Page>;
   const finished=data.day.status==='COMPLETED';
+  const planned=data.day.status==='PLANNED';
   const coordinates = (stop:Stop|null) => stop
     ? (stop.pin_state!=='UNVERIFIED' && stop.lat!=null && stop.lng!=null ? `${stop.lat},${stop.lng}` : null)
     : (data.base ? `${data.base.lat},${data.base.lng}` : null);
@@ -73,13 +82,13 @@ export default function TerritoryTrip() {
     </View>
     <View style={wide?{flex:1.2,minWidth:0}:undefined}>
     <Section title="Maddur round trip">
-      <Choice items={vehicles} value={mode} onChange={(value)=>{if(!finished && !trip?.odometer_end)setMode(value);}}/>
-      <Input label="Additional trip costs (₹)" value={other} onChangeText={setOther} keyboardType="decimal-pad" editable={!finished}/>
+      {planned ? <Choice items={vehicles} value={mode} onChange={(value)=>{if(!busy && !trip?.odometer_end)setMode(value);}}/> :
+        <Copy>{vehicles.find(([value])=>value===mode)?.[1]}</Copy>}
+      <Input label="Additional trip costs (₹)" value={other} onChangeText={setOther} keyboardType="decimal-pad" editable={planned && !busy}/>
       <Copy>Petrol {rupees(data.budget.fuel_rate)}/L · {data.budget.fuel_rate_label}</Copy>
       {data.base?.approximate && <Copy tone="warning">This estimate starts and ends at the Maddur town pin. The office pin is pending verification.</Copy>}
       {!finished&&<View style={territoryStyles.row}>
-        <Button title="Calculate road legs" loading={busy} disabled={!data.stops.length} onPress={()=>route(false)}/>
-        <Button title="Confirm field day" variant="outline" disabled={busy || !data.stops.length} onPress={()=>route(true)}/>
+        {planned && <Button title="Calculate road legs" loading={busy} disabled={!data.stops.length} onPress={()=>route(false)}/>}
         {data.day.status==='PLANNED'&&data.day.date===indiaDate()&&<Button title="Start field day" variant="outline"
           disabled={busy || !routeMatches || !trip?.released_at} onPress={()=>advanceDay('START')}/>}
         {data.day.status==='ACTIVE'&&<Button title="Close field day" variant="outline" disabled={busy} onPress={()=>advanceDay('END')}/>}
@@ -99,14 +108,21 @@ export default function TerritoryTrip() {
         </View>;
       })}
       {routeMatches && trip && <>
+        <Copy>{data.stops.length} planned school {data.stops.length === 1 ? 'stop' : 'stops'} · {trip.released_at ? 'Budget approved' :
+          trip.planned_total_rupees != null ? 'Awaiting SuperAdmin approval' : 'Estimate incomplete'}</Copy>
         <View style={[territoryStyles.row,{padding:12,borderRadius:territoryStyles.section.borderRadius,backgroundColor:palette.inset}] }>
           <Route size={18} color={palette.action}/>
           <Copy tone="strong">{trip.road_meters==null?'Road estimate pending':`${(trip.road_meters/1000).toFixed(2)} km`}</Copy>
           <Fuel size={18} color={palette.action}/>
           <Copy tone="strong">{rupees(trip.planned_fuel_rupees)} planned fuel</Copy>
         </View>
-        <Copy>Planned total {rupees(trip.planned_total_rupees)}{trip.remaining_before_trip!=null?` · Monthly balance before trip ${rupees(trip.remaining_before_trip)}`:''}</Copy>
+        {trip.planned_total_rupees != null && <>
+          <Copy>{rupees(data.budget.per_km_allowance)} per km · {rupees(data.budget.per_stop_allowance)} per school · {rupees(data.budget.field_allowance)} per day</Copy>
+          <Copy tone="strong">Planned total {rupees(trip.planned_total_rupees)}{trip.remaining_before_trip!=null?` · Monthly balance before trip ${rupees(trip.remaining_before_trip)}`:''}</Copy>
+        </>}
         {trip.hold?.map((hold)=><Copy tone="warning" key={hold}>{hold}</Copy>)}
+        {planned && today?.budget_approver && !trip.released_at && trip.signature && trip.road_meters != null && trip.planned_total_rupees != null &&
+          <Button title={`Approve ${rupees(trip.planned_total_rupees)} budget`} disabled={busy || Boolean(trip.hold?.length)} onPress={()=>route(true)}/>}
       </>}
       {error&&<Copy tone="error">{error}</Copy>}
       <Copy>Road data © OpenStreetMap contributors</Copy>

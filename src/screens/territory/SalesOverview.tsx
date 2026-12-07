@@ -42,10 +42,11 @@ export function FounderSalesDashboard() {
   </Page>;
 }
 
-export function SalesOverview({ dashboard = false, onSchools, onDays }: {
+export function SalesOverview({ dashboard = false, onSchools, onDays, onReviewBudgets }: {
   dashboard?: boolean;
   onSchools: (priority?: 'A') => void;
   onDays: () => void;
+  onReviewBudgets?: () => void;
 }) {
   const { today, loading, error, refresh } = useTerritory();
   const { wide, compact, palette } = useTerritoryLayout();
@@ -56,6 +57,9 @@ export function SalesOverview({ dashboard = false, onSchools, onDays }: {
   const campus = today?.campus;
   const verifiedPercent = campus?.schools ? Math.round(100 * campus.verified / campus.schools) : 0;
   const nextDay = today?.next_field_day;
+  const target = today?.target;
+  const conversions = today?.conversions ?? [];
+  const ownProgress = conversions.find((row) => row.rep === today?.label);
   const openSchool = (row: Today['rows'][number]) => router.push({
     pathname: '/(app)/territory/school/[id]',
     params: { id: row.account_id, ...(row.kind === 'FIRST_CONTACT' && { panel: 'outreach' }) },
@@ -125,6 +129,24 @@ export function SalesOverview({ dashboard = false, onSchools, onDays }: {
       })}
     </MotionSection>
 
+    {target != null && conversions.length > 0 && <MotionSection index={2}>
+      <Section title="Monthly school conversion target">
+        {ownProgress && <Copy tone="strong">Your progress · {ownProgress.won} of {target} schools</Copy>}
+        <Copy>Team progress · {conversions.reduce((sum, row) => sum + row.won, 0)} of {target * conversions.length} schools</Copy>
+        <View style={[styles.grid, wide && styles.gridWide]}>
+          {conversions.map(({ rep, won }) => <View key={rep} style={styles.aside}>
+            <View style={styles.readinessHeading}><Copy tone="strong">{rep}{rep === today?.label ? ' · You' : ''}</Copy><Copy>{won} / {target}</Copy></View>
+            <View accessibilityRole="progressbar" accessibilityLabel={`${rep}: ${won} of ${target} schools converted`}
+              accessibilityValue={{ min: 0, max: target, now: Math.min(won, target) }}
+              style={[styles.bar, { backgroundColor: palette.line }]}>
+              <View style={[styles.bar, { width: `${Math.min(100, won / target * 100)}%`, backgroundColor: palette.actionFill }]} />
+            </View>
+          </View>)}
+        </View>
+        <Copy>Each school counts once when its CRM deal is marked Won.</Copy>
+      </Section>
+    </MotionSection>}
+
     <MotionSection index={2} style={[styles.grid, wide && styles.gridWide]}>
       <View style={styles.main}>
         <Section title="Today’s action queue">
@@ -167,6 +189,7 @@ export function SalesOverview({ dashboard = false, onSchools, onDays }: {
           </> : <>
             <Copy>{today?.manager ? 'Review the team’s planned visits and office days.' : 'Upcoming field visits will appear here.'}</Copy>
             <Button title="View field days" size="sm" variant="outline" onPress={onDays} />
+            {onReviewBudgets && <Button title="Review trip budgets" size="sm" onPress={onReviewBudgets} />}
           </>}
         </Section>
         {campus && <Section title="Campus readiness">

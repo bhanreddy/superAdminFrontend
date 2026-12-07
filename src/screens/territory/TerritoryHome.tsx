@@ -13,7 +13,7 @@ import { workspaceUi } from '../../constants/layout';
 import { useTerritory } from '../../contexts/TerritoryContext';
 import { type Day, type SchoolRow, errorText, pinLabel, territoryApi } from '../../services/territoryService';
 import {
-  Busy, Choice, Copy, Page, Section, formatDay, indiaDate, territoryStyles,
+  Busy, Choice, Copy, Page, Section, formatDay, indiaDate, rupees, territoryStyles,
   useTerritoryLayout, useTerritoryPageStyle,
 } from './territoryUi';
 import { SalesOverview, useRefreshOnReturn } from './SalesOverview';
@@ -38,14 +38,16 @@ const outcomeLabel = (value?: string) => value === 'DM_UNAVAILABLE'
 const schoolKey = (school: SchoolRow) => school.source_id;
 
 export default function TerritoryHome() {
-  const { tab: selected, priority } = useLocalSearchParams<{ tab?: Tab; priority?: string }>();
+  const { tab: selected, priority, review } = useLocalSearchParams<{ tab?: Tab; priority?: string; review?: string }>();
   const { today, refresh } = useTerritory();
   const router = useRouter();
   useRefreshOnReturn(refresh);
   const manager = today?.manager === true;
   const visibleTabs = tabs.filter(({ key }) => key === 'manage' ? manager : key !== 'mileage' || !manager);
   const tab = visibleTabs.some(({ key }) => key === selected) ? selected : 'today';
-  const selectTab = (next: Tab, filter = '') => router.setParams({ tab: next, priority: filter });
+  const budgetApprover = today?.budget_approver === true;
+  const reviewing = budgetApprover && review === '1';
+  const selectTab = (next: Tab, filter = '') => router.setParams({ tab: next, priority: filter, review: '' });
   const nav = <TerritoryTabs items={visibleTabs} value={tab ?? 'today'} onChange={selectTab} />;
   const title = manager ? 'SchoolIMS territories' : 'My Territory';
 
@@ -53,9 +55,11 @@ export default function TerritoryHome() {
 
   return <Page title={tab === 'today' ? undefined : title}>
     {nav}
-    {tab === 'today' && <SalesOverview onSchools={(filter) => selectTab('schools', filter)} onDays={() => selectTab('days')} />}
+    {tab === 'today' && <SalesOverview onSchools={(filter) => selectTab('schools', filter)} onDays={() => selectTab('days')}
+      onReviewBudgets={budgetApprover ? () => router.setParams({ tab: 'days', review: '1' }) : undefined} />}
     {tab !== 'today' && <MotionSection transitionKey={tab}>
-      {tab === 'days' && <FieldDays planner={!manager} />}
+      {tab === 'days' && <FieldDays planner={!manager} reviewing={reviewing}
+        toggleReview={budgetApprover ? () => router.setParams({ review: reviewing ? '' : '1' }) : undefined} />}
       {tab === 'mileage' && <TerritoryMileage />}
       {tab === 'manage' && manager && <TerritoryManagement />}
     </MotionSection>}
@@ -219,29 +223,42 @@ const SchoolResult = React.memo(function SchoolResult({ item, wide, onOpen }: {
   </View>;
 });
 
-function FieldDays({ planner }: { planner: boolean }) {
+function FieldDays({ planner, reviewing, toggleReview }: { planner: boolean; reviewing: boolean; toggleReview?: () => void }) {
   const router = useRouter();
   const { palette } = useTerritoryLayout();
   const [days, setDays] = useState<Day[]>([]);
   const [from, setFrom] = useState(indiaDate);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
-  const load = useCallback(async (date: string) => {
+  const [loadedFrom, setLoadedFrom] = useState(from);
+  const [reload, setReload] = useState(0);
+  useEffect(() => {
+    let current = true;
     setLoading(true);
-    try { setDays(await territoryApi.days({ from: date })); setError(''); }
-    catch (cause) { setError(errorText(cause)); }
-    finally { setLoading(false); }
-  }, []);
-  useEffect(() => { void load(indiaDate()); }, [load]);
-  return <Section title="Field and office days">
+    setDays([]);
+    setError('');
+    territoryApi.days({ from: loadedFrom, budget_review: reviewing ? '1' : undefined }).then((result) => {
+      if (current) setDays(result);
+    }).catch((cause) => {
+      if (current) setError(errorText(cause));
+    }).finally(() => {
+      if (current) setLoading(false);
+    });
+    return () => { current = false; };
+  }, [loadedFrom, reload, reviewing]);
+  useRefreshOnReturn(useCallback(async () => setReload((value) => value + 1), []));
+
+  return <Section title={reviewing ? 'Budget estimates awaiting review' : 'Field and office days'}>
     <View style={territoryStyles.row}>
       <View style={territoryStyles.field}><Input label="Four weeks from (YYYY-MM-DD)" value={from} onChangeText={setFrom} /></View>
-      <Button title="Load days" loading={loading} onPress={() => load(from)} />
+      <Button title="Load days" loading={loading} onPress={() => { setLoadedFrom(from); setReload((value) => value + 1); }} />
+      {toggleReview && <Button title={reviewing ? 'Show all days' : 'Review budgets'} variant="outline" onPress={toggleReview} />}
       {planner && <Button title="Plan school stops" variant="outline" onPress={() => router.push('/(app)/field/planner')} />}
     </View>
     {error && <Copy tone="error">{error}</Copy>}
     {loading && !days.length && <Busy />}
-    {!loading && !days.length && !error && <Copy>No field or office days in this date range.</Copy>}
+    {!loading && !days.length && !error && <Copy>{reviewing
+      ? 'No calculated budgets are waiting for review in this date range.' : 'No field or office days in this date range.'}</Copy>}
     {days.map((day) => {
       const office = day.territory_activity === 'OFFICE';
       const status = day.status === 'COMPLETED' ? 'Completed' : day.status === 'ACTIVE' ? 'In progress' : day.released_at ? 'Ready' : 'On hold';
@@ -252,7 +269,10 @@ function FieldDays({ planner }: { planner: boolean }) {
           <Copy>{office ? day.territory_note || 'Office follow-up' :
             `${day.source_label} · ${status} · ${day.planned_count ?? 0} ${day.planned_count === 1 ? 'stop' : 'stops'}`}</Copy>
         </View>
-        {!office && <Button title="Open route" size="sm" variant="outline" onPress={() => router.push({
+        {!office && day.road_meters != null && <Copy>
+          {(day.road_meters / 1000).toFixed(2)} km · {rupees(day.planned_total_rupees)}
+        </Copy>}
+        {!office && <Button title={reviewing ? 'Review estimate' : 'Open route'} size="sm" variant="outline" onPress={() => router.push({
           pathname: '/(app)/territory/day/[id]', params: { id: day.id },
         } as never)} />}
       </View>;
