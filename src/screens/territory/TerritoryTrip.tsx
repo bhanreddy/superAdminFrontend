@@ -35,6 +35,7 @@ export default function TerritoryTrip() {
   },[id]);
   useEffect(()=>{void load();},[load]);
   const route=async(release:boolean)=>{
+    if (!id) return;
     setBusy(true);
     try{
       const quote = release && trip ? {
@@ -48,11 +49,13 @@ export default function TerritoryTrip() {
     finally{setBusy(false);}
   };
   const advanceDay=async(action:'START'|'END')=>{
+    if (!id) return;
     setBusy(true);
     try { await territoryApi.dayStatus(id,action); await load(); }
     catch(cause){setError(errorText(cause));}
     finally{setBusy(false);}
   };
+  if(!id)return <Page title="Field day"><Copy tone="error">Open a field day from the schedule.</Copy></Page>;
   if(!data)return <Page title="Field day">
     {error?<><Copy tone="error">{error}</Copy><Button title="Retry field day" onPress={load}/></>:<Busy/>}
   </Page>;
