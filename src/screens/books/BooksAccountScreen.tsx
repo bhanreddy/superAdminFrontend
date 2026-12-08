@@ -1,15 +1,19 @@
 import React, { useState } from 'react';
-import { ScrollView, Text, TextInput, View } from 'react-native';
+import { Text, TextInput, View } from 'react-native';
+import { ShieldCheck } from 'lucide-react-native';
+import { FinanceHeader, FinanceScroll } from '../finance/FinanceUi';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../../hooks/useAuth';
 import { useTheme } from '../../contexts/ThemeContext';
 import { authService } from '../../services/authService';
 import { Action, Notice, Panel, ui } from './BooksUi';
 import { message } from '../../api/books';
+import { useFingerprint } from '../../contexts/FingerprintContext';
 import { FingerprintSettings } from '../../components/auth/FingerprintSecurity';
 export default function BooksAccountScreen() {
   const { user, role, mustChangePassword, signOut } = useAuth();
   const { colors } = useTheme();
+  const { supported: fingerprintSupported } = useFingerprint();
   const router = useRouter();
   const [password, setPassword] = useState(''), [confirm, setConfirm] = useState('');
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
@@ -25,19 +29,27 @@ export default function BooksAccountScreen() {
       router.replace('/(auth)/ca-login' as any);
     } catch (e) { setError(message(e)); } finally { setBusy(false); }
   }
-  if ((role !== 'CA' && role !== 'CA_LEAD')) return <View style={{ padding: 28 }}><Notice text="Manage accountant accounts from Books → CA access." /></View>;
-  return <ScrollView contentContainerStyle={{ padding: 28, gap: 20, maxWidth: 680, width: '100%' }}>
-    <Text style={[ui.title, { color: colors.textPrimary }]}>My CA account</Text>
-    <Text style={{ color: colors.textSecondary }}>{user?.email}</Text>
-    <FingerprintSettings />
+  if (role !== 'CA' && role !== 'CA_LEAD') return <FinanceScroll>
+    <FinanceHeader title="CA account" icon={ShieldCheck} />
+    <Notice text="Manage accountant accounts from Books → CA access." />
+  </FinanceScroll>;
+
+  return <FinanceScroll>
+    <FinanceHeader title="My CA account" description={user?.email} icon={ShieldCheck} />
     {mustChangePassword && <Notice text="Choose your own password before opening Books. After saving, sign in again with your new password." />}
     {!!error && <Notice error text={error} />}
-    <Panel>
-      {['New password', 'Confirm new password'].map((label, i) => <View key={label} style={{ gap: 8 }}>
-        <Text style={{ color: colors.textSecondary }}>{label}</Text>
-        <TextInput accessibilityLabel={label} value={i ? confirm : password} onChangeText={i ? setConfirm : setPassword} secureTextEntry autoComplete="new-password" style={[ui.input, { color: colors.textPrimary, borderColor: colors.border }]} />
-      </View>)}
-      <Action label="Save password and sign in again" disabled={busy} onPress={() => void save()} />
-    </Panel>
-  </ScrollView>;
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14 }}>
+      <Panel style={{ flexGrow: 1, flexShrink: 1, flexBasis: 285 }}>
+        <Text accessibilityRole="header" style={[ui.title, { color: colors.textPrimary }]}>Change password</Text>
+        {['New password', 'Confirm new password'].map((label, i) => <View key={label} style={{ gap: 8 }}>
+          <Text style={{ color: colors.textSecondary }}>{label}</Text>
+          <TextInput accessibilityLabel={label} value={i ? confirm : password} onChangeText={i ? setConfirm : setPassword} secureTextEntry autoComplete="new-password" style={[ui.input, { color: colors.textPrimary, borderColor: colors.border }]} />
+        </View>)}
+        <View style={{ alignSelf: 'flex-start' }}>
+          <Action label="Save password and sign in again" disabled={busy} onPress={() => void save()} />
+        </View>
+      </Panel>
+      {fingerprintSupported && <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 285, minWidth: 0 }}><FingerprintSettings /></View>}
+    </View>
+  </FinanceScroll>;
 }

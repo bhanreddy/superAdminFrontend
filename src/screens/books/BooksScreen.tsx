@@ -1,4 +1,4 @@
-import { workspaceUi } from '../../constants/layout';
+import { FinanceAction, FinanceHeader } from '../finance/FinanceUi';
 import { MotionPressable as Pressable } from '../../components/ui/MotionPressable';
 import { MotionSection } from '../../components/ui/MotionSection';
 import { Skeleton } from '../../components/ui/Skeleton';
@@ -203,10 +203,9 @@ export default function BooksScreen() {
   const sequence = useRef(0);
   const cache = useRef<any>(null);
   const isDoc = docKinds.includes(module),
-    title = String(
-      groups.flatMap((g) => g.items).find((a) => a[0] === module)?.[1] ||
-        'Books',
-    );
+    currentModule = groups.flatMap((group) => group.items).find(([key]) => key === module);
+  const title = module === 'home' ? 'Books dashboard' : String(currentModule?.[1] || 'Books');
+  const ModuleIcon = (currentModule?.[2] || BookOpen) as typeof BookOpen;
   const isBanking = module === 'banking';
   const paged = isDoc || isBanking;
   const load = useCallback(async () => {
@@ -777,61 +776,41 @@ export default function BooksScreen() {
   }
   const homeTone = getCardTone('honey', isDark);
   const main = (
-    <MotionSection transitionKey={`${module}:${loading}`} style={{ gap: 20, minWidth: 0, flexShrink: 0 }}>
-      <View style={[st.moduleHeader, { backgroundColor: colors.surface, borderColor: colors.border, padding: compact ? 16 : 22, borderWidth: 1, borderRadius: 24 }]}>
-        <View style={{ width: '100%', flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <BookOpen size={15} color={colors.primary} />
-          <Text style={{ color: colors.primary, fontSize: 11, fontWeight: '700', letterSpacing: 1.4 }}>BOOKS / ACCOUNTING</Text>
-        </View>
-        <View style={{ flex: 1, minWidth: 180, gap: 8 }}>
-          {wide ? <View style={ui.row}>
-            <Pressable accessibilityRole="button" accessibilityLabel={navCollapsed ? 'Show Books navigation' : 'Hide Books navigation'} onPress={() => setNavCollapsed(current => !current)} style={[st.navToggle, { borderColor: colors.border, backgroundColor: colors.surface }]}>
-              {navCollapsed ? <PanelLeftOpen size={17} color={colors.textSecondary} /> : <PanelLeftClose size={17} color={colors.textSecondary} />}
-            </Pressable>
-            <Text accessibilityRole="header" style={[st.moduleTitle, { color: colors.textPrimary }]}>{title}</Text>
-          </View> : <View style={{ maxWidth: 300 }}><Select compact label="Books section" value={module} options={visibleGroups.flatMap(group => group.items.map(item => ({ value: String(item[0]), label: String(item[1]) })))} onChange={navigate} /></View>}
-          <Text style={{ color: colors.textSecondary, fontSize: 13, lineHeight: 20 }}>{descriptions[module] || `Create, review, and manage ${api.labels[module as api.DocumentKind]?.toLowerCase()}.`}</Text>
-        </View>
-        <View style={{ maxWidth: '100%' }}>
-          <View style={[ui.row, { flexWrap: 'wrap' }]}>
-            {(isFounder || role === 'CA_LEAD') && <Action label={role === 'CA_LEAD' ? 'CA team' : 'CA access'} secondary onPress={() => router.push('/(app)/books/access' as any)} />}
-            {allowed('data', 'export') && !['home', 'settings', 'documents', 'connections', 'reports'].includes(module) && (
-              <Action
-                label={exporting ? 'Preparing CSV…' : 'Export CSV'}
-                secondary
-                disabled={loading || busy || exporting}
-                icon={<Download size={14} color={colors.textSecondary} />}
-                onPress={exportCsv}
-              />
-            )}
-            <Action
-              label="Refresh"
-              secondary
-              disabled={loading || busy}
-              icon={<RefreshCw size={14} color={colors.textSecondary} />}
-              onPress={() => {
-                cache.current = null;
-                void load();
-              }}
-            />
-            {canCreate && (
-              <Action
-                label={
-                  isDoc
-                    ? `New ${api.singular[module as api.DocumentKind].toLowerCase()}`
-                    : module === 'payments'
-                      ? 'Record payment'
-                      : module === 'banking'
-                        ? 'Add bank account'
-                        : `New ${{ customers: 'customer', vendors: 'vendor', items: 'item', accounts: 'account', projects: 'project', time: 'time entry', journals: 'journal' }[module]}`
-                }
-                disabled={busy}
-                icon={<Plus size={16} color="#fff" />}
-                onPress={newRecord}
-              />
-            )}
-          </View>
-        </View>
+    <MotionSection style={{ gap: 14, minWidth: 0, flexShrink: 0 }}>
+      <FinanceHeader
+        title={title}
+        description={descriptions[module] || `Create and review ${api.labels[module as api.DocumentKind]?.toLowerCase() || 'accounting records'}.`}
+        category="Books & accounting"
+        icon={ModuleIcon}
+        actions={<>
+          {(isFounder || role === 'CA_LEAD') && <FinanceAction onHero secondary label={role === 'CA_LEAD' ? 'CA team' : 'CA access'} onPress={() => router.push('/(app)/books/access' as any)} />}
+          {canCreate && <FinanceAction
+            onHero
+            label={isDoc
+              ? `New ${api.singular[module as api.DocumentKind].toLowerCase()}`
+              : module === 'payments'
+                ? 'Record payment'
+                : module === 'banking'
+                  ? 'Add bank account'
+                  : `New ${{ customers: 'customer', vendors: 'vendor', items: 'item', accounts: 'account', projects: 'project', time: 'time entry', journals: 'journal' }[module]}`}
+            disabled={busy}
+            icon={Plus}
+            onPress={newRecord}
+          />}
+        </>}
+      />
+      <View style={[st.toolbar, { borderColor: colors.border, backgroundColor: colors.surface }]}>
+        {wide
+          ? <FinanceAction secondary label={navCollapsed ? 'Show Books navigation' : 'Hide Books navigation'} icon={navCollapsed ? PanelLeftOpen : PanelLeftClose} onPress={() => setNavCollapsed((current) => !current)} />
+          : <View style={st.moduleSelect}><Select compact label="Books section" value={module} options={visibleGroups.flatMap((group) => group.items.map((item) => ({ value: String(item[0]), label: String(item[1]) })))} onChange={navigate} /></View>}
+        {allowed('data', 'export') && !['home', 'settings', 'documents', 'connections', 'reports'].includes(module) && <FinanceAction
+          label={exporting ? 'Preparing CSV…' : 'Export CSV'}
+          secondary
+          disabled={loading || busy || exporting}
+          icon={Download}
+          onPress={exportCsv}
+        />}
+        <FinanceAction secondary label="Refresh" disabled={loading || busy} icon={RefreshCw} onPress={() => { cache.current = null; void load(); }} />
       </View>
       {error && <Notice error text={error} />}
       {notice && <Notice text={notice} />}
@@ -860,7 +839,7 @@ export default function BooksScreen() {
         </Panel>
       )}
       {bootstrap && !loading && (
-        <>
+        <MotionSection transitionKey={module} style={{ gap: 14 }}>
           {['home', 'reports', 'accounts'].includes(module) && <BooksDateFilter value={dates} fiscalStart={financialStart(bootstrap.settings.fiscal_year_month)} today={api.today()} onChange={setDates} />}
           {module === 'home' && report && (
             <>
@@ -869,7 +848,7 @@ export default function BooksScreen() {
                 <View style={[ui.row, { justifyContent: 'space-between' }]}>
                   <View style={{ gap: 6, flex: 1 }}>
                     <Text style={[ui.title, { color: colors.textPrimary }]}>
-                      Your next move, in one place
+                      Quick actions
                     </Text>
                     <Text
                       style={{
@@ -878,7 +857,7 @@ export default function BooksScreen() {
                         fontSize: 13,
                       }}
                     >
-                      {bootstrap.settings.organization_name} · Create a transaction or explore your financial reports.
+                      {bootstrap.settings.organization_name}
                     </Text>
                   </View>
                   <View style={{ width: 56, height: 56, borderRadius: 18, backgroundColor: homeTone.cover, alignItems: 'center', justifyContent: 'center' }}><BookOpen color={homeTone.accent} size={26} /></View>
@@ -1179,7 +1158,7 @@ export default function BooksScreen() {
               <Notice text="Tax percentages are chosen per item or document. GST filing, e-invoice registration, live bank feeds, payment gateways, and email delivery need separate service integrations." />
             </Panel>
           )}
-        </>
+        </MotionSection>
       )}
     </MotionSection>
   );
@@ -1190,13 +1169,9 @@ export default function BooksScreen() {
           accessibilityLabel="Books navigation"
           showsVerticalScrollIndicator
           style={[st.nav, { borderColor: colors.border, backgroundColor: colors.surface }]}
-          contentContainerStyle={{ padding: 12, paddingBottom: 28, gap: 18 }}
+          contentContainerStyle={{ padding: 10, paddingBottom: 22, gap: 13 }}
         >
-          <View style={{ gap: 8, paddingHorizontal: 10, paddingVertical: 12 }}>
-            <View style={{ width: 44, height: 44, borderRadius: 14, backgroundColor: homeTone.cover, alignItems: 'center', justifyContent: 'center' }}><BookOpen size={22} color={homeTone.accent} /></View>
-            <Text style={{ color: colors.textPrimary, fontSize: 20, fontWeight: '700' }}>Books</Text>
-            <Text style={{ color: colors.textSecondary, fontSize: 12, lineHeight: 18 }}>Your finance workspace</Text>
-          </View>
+          <Text style={{ color: colors.textPrimary, fontSize: 14, fontWeight: '800', padding: 9 }}>Books modules</Text>
           {visibleGroups.map((g) => (
             <View
               key={g.label}
@@ -1224,15 +1199,15 @@ export default function BooksScreen() {
                   accessibilityRole="tab"
                   accessibilityState={{ selected: key === module }} aria-selected={key === module}
                   onPress={() => navigate(key)}
-                  style={[
+                  style={({ hovered }) => [
                     ui.row,
                     {
                       paddingHorizontal: 11,
-                      paddingVertical: 12,
-                      minHeight: 44,
-                      borderRadius: 14,
+                      paddingVertical: 7,
+                      minHeight: 36,
+                      borderRadius: 8,
                       backgroundColor:
-                        key === module ? colors.primaryMuted : 'transparent',
+                        key === module ? colors.primaryMuted : hovered ? colors.hover : 'transparent',
                       minWidth: 0,
                     },
                   ]}
@@ -1266,8 +1241,8 @@ export default function BooksScreen() {
           style={st.content}
           contentContainerStyle={{
             flexGrow: 1,
-            padding: compact ? 14 : 22,
-            paddingBottom: 40,
+            padding: compact ? 12 : 18,
+            paddingBottom: 22,
           }}
           keyboardShouldPersistTaps="handled"
         >
@@ -1411,7 +1386,6 @@ const st = StyleSheet.create({
   workspace: { flex: 1, minHeight: 0, minWidth: 0, flexDirection: 'row', overflow: 'hidden' },
   nav: { width: 208, maxWidth: 208, flexGrow: 0, flexShrink: 0, minHeight: 0, borderRightWidth: 1 },
   content: { flex: 1, minHeight: 0, minWidth: 0 },
-  moduleHeader: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 14 },
-  moduleTitle: { fontSize: workspaceUi.pageTitle.fontSize, fontWeight: workspaceUi.pageTitle.fontWeight, letterSpacing: -0.7, lineHeight: workspaceUi.pageTitle.lineHeight },
-  navToggle: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderRadius: 8 },
+  toolbar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, padding: 8, borderWidth: 1, borderRadius: 12 },
+  moduleSelect: { flexGrow: 1, flexShrink: 1, flexBasis: 145, minWidth: 0 },
 });

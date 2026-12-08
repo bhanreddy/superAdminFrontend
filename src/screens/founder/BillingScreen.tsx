@@ -18,8 +18,8 @@ import {
   Switch,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import Animated, { FadeInDown, FadeInUp } from 'react-native-reanimated';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
   FileText,
   Plus,
@@ -36,20 +36,20 @@ import {
   ReceiptText,
   Search,
   ChevronDown,
+  ChevronRight,
   CheckCircle2,
   WalletCards,
   Stethoscope,
 } from 'lucide-react-native';
-import { ScreenHeader } from '../../components/ui/ScreenHeader';
+import { MotionSection } from '../../components/ui/MotionSection';
+import { MotionPressable } from '../../components/ui/MotionPressable';
+import { FinanceAction, FinanceEmpty, FinanceHeader, FinanceMetrics, FinanceScroll, FinanceTabs } from '../finance/FinanceUi';
 import { Select as BooksSelect } from '../books/BooksUi';
 import { Input } from '../../components/ui/Input';
 import { useTheme } from '../../contexts/ThemeContext';
 import {
-  ConsoleAmbientBackground,
   GlassCard,
   PrimaryGradientButton,
-  SectionTitle,
-  bottomTabPad,
 } from './founderUi';
 import * as billing from '../../api/billing';
 import type {
@@ -148,27 +148,26 @@ function DetailMetric({ label, value }: { label: string; value: string }) {
   );
 }
 
-function HeroMetric({ icon: Icon, label, value, tone, compact }: { icon: any; label: string; value: string; tone: string; compact: boolean }) {
-  const { colors, isDark } = useTheme();
-  return (
-    <View style={[st.heroMetric, compact && st.heroMetricCompact, { backgroundColor: isDark ? 'rgba(255,255,255,0.055)' : 'rgba(255,255,255,0.72)', borderColor: isDark ? 'rgba(255,255,255,0.08)' : colors.infoDim }]}>
-      <View style={[st.metricIcon, { backgroundColor: `${tone}20` }]}><Icon size={17} color={tone} /></View>
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <Text style={[st.metricLabel, { color: colors.textSecondary }]}>{label}</Text>
-        <Text style={[st.metricValue, { color: colors.textPrimary }]} numberOfLines={1}>{value}</Text>
-      </View>
-    </View>
-  );
+const BILLING_TABS = [
+  { key: 'subscriptions', label: 'Subscriptions', icon: Building2 },
+  { key: 'documents', label: 'Documents', icon: ReceiptText },
+  { key: 'collections', label: 'Collections', icon: WalletCards },
+] as const;
+type BillingSection = (typeof BILLING_TABS)[number]['key'];
+
+function billingSection(tab?: string): BillingSection {
+  return BILLING_TABS.find((item) => item.key === tab)?.key ?? 'subscriptions';
 }
 
-/* ── Screen ───────────────────────────────────────────────────────────────── */
 export default function BillingScreen() {
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
   const router = useRouter();
   const { tab } = useLocalSearchParams<{ tab?: string }>();
   const { width } = useWindowDimensions();
-  const compact = width < 700;
+  const [contentWidth, setContentWidth] = useState(width);
+  const compact = contentWidth < 660;
 
+  const [configLoading, setConfigLoading] = useState(true);
   const [config, setConfig] = useState<BillingConfig | null>(null);
   const [docs, setDocs] = useState<BillingDocument[]>([]);
   const [clients, setClients] = useState<BillingClient[]>([]);
@@ -183,10 +182,16 @@ export default function BillingScreen() {
   const [showCreate, setShowCreate] = useState(false);
   const [showConfig, setShowConfig] = useState(false);
   const [detail, setDetail] = useState<BillingDocument | null>(null);
-  const [section, setSection] = useState<'subscriptions' | 'documents' | 'collections'>(tab === 'collections' ? 'collections' : 'subscriptions');
+  const [section, setSection] = useState<BillingSection>(() => billingSection(tab));
   const [clientSearch, setClientSearch] = useState('');
+  const changeSection = useCallback((next: BillingSection) => {
+    setSection(next);
+    if (billingSection(tab) !== next) router.setParams({ tab: next });
+  }, [router, tab]);
 
+  const documentRequest = useRef(0);
   const loadList = useCallback(async () => {
+    const request = ++documentRequest.current;
     setLoading(true);
     setListError(null);
     try {
@@ -194,17 +199,18 @@ export default function BillingScreen() {
       if (typeFilter !== 'all') filters.document_type = typeFilter;
       if (statusFilter !== 'all') filters.status = statusFilter;
       const res = await billing.listDocuments(filters);
-      setDocs(res.data);
+      if (request === documentRequest.current) setDocs(res.data);
     } catch (err) {
       const e = billing.toBillingError(err);
-      setListError(e.message);
+      if (request === documentRequest.current) setListError(e.message);
     } finally {
-      setLoading(false);
+      if (request === documentRequest.current) setLoading(false);
     }
   }, [typeFilter, statusFilter]);
 
   useEffect(() => {
-    loadList();
+    void loadList();
+    return () => { documentRequest.current += 1; };
   }, [loadList]);
 
   const loadClients = useCallback(async () => {
@@ -223,7 +229,7 @@ export default function BillingScreen() {
   useEffect(() => { loadClients(); }, [loadClients]);
 
   useEffect(() => {
-    if (tab === 'collections') setSection('collections');
+    setSection(billingSection(tab));
   }, [tab]);
 
   useEffect(() => {
@@ -234,7 +240,8 @@ export default function BillingScreen() {
         const e = billing.toBillingError(err);
         // Non-fatal — surfaced inside the create form when supplier identity is missing.
         console.warn('[billing] config load failed:', e.code, e.message);
-      });
+      })
+      .finally(() => setConfigLoading(false));
   }, []);
 
   const supplierReady = Boolean(config?.supplier_gstin && config?.supplier_state_code);
@@ -253,212 +260,160 @@ export default function BillingScreen() {
   const onIssued = useCallback(
     (doc: BillingDocument) => {
       setShowCreate(false);
-      setDocs((prev) => [doc, ...prev]);
+      changeSection('documents');
+      if (typeFilter !== 'all' || statusFilter !== 'all') {
+        setTypeFilter('all');
+        setStatusFilter('all');
+      } else {
+        setDocs((prev) => [doc, ...prev.filter((item) => item.id !== doc.id)]);
+      }
     },
-    [],
+    [changeSection, typeFilter, statusFilter],
   );
 
   const onCancelled = useCallback((doc: BillingDocument) => {
-    setDocs((prev) => prev.map((d) => (d.id === doc.id ? doc : d)));
+    setDocs((prev) => statusFilter === 'issued' ? prev.filter((d) => d.id !== doc.id) : prev.map((d) => (d.id === doc.id ? doc : d)));
     setDetail(doc);
-  }, []);
+  }, [statusFilter]);
 
   const onConfigSaved = useCallback((c: BillingConfig) => {
     setConfig(c);
     setShowConfig(false);
   }, []);
 
+  const filtersActive = typeFilter !== 'all' || statusFilter !== 'all';
+  const clientsUnavailable = !clients.length && (clientsLoading || Boolean(clientsWarning));
+  const panelStyle = { backgroundColor: colors.surface, borderColor: colors.border };
+  const createAction = <FinanceAction onHero label="New document" icon={Plus} onPress={() => setShowCreate(true)} />;
+
   return (
-    <ConsoleAmbientBackground>
-      <ScrollView
-        contentContainerStyle={{ paddingVertical: 20, paddingHorizontal: 0, paddingBottom: bottomTabPad }}
-        showsVerticalScrollIndicator={false}
-      >
-        <ScreenHeader
+    <View style={{ flex: 1, minHeight: 0 }}>
+      <FinanceScroll onLayout={(event) => setContentWidth(event.nativeEvent.layout.width)}>
+        <FinanceHeader
           title="Client Billing"
-          subtitle="NexSyrus SaaS invoices & receipts"
-          showBack
-          rightAction={
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <Pressable accessibilityLabel="Billing settings" accessibilityRole="button"
-                onPress={() => setShowConfig(true)}
-                hitSlop={6}
-                style={[
-                  st.iconBtn,
-                  { borderColor: colors.border, backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : colors.surface },
-                  Platform.OS === 'web' ? ({ cursor: 'pointer' } as any) : null,
-                ]}
-              >
-                <Settings2 size={18} color={colors.textSecondary} />
-              </Pressable>
-              {!compact && <PrimaryGradientButton label="New Document" onPress={() => setShowCreate(true)} />}
-            </View>
-          }
+          description={section === 'collections' ? 'Record incoming payments and review collection history.' : 'Manage subscription plans, issue invoices and track collections.'}
+          icon={WalletCards}
+          actions={<>
+            <FinanceAction onHero secondary label="Billing settings" icon={Settings2} onPress={() => setShowConfig(true)} />
+            {section !== 'collections' && createAction}
+          </>}
         />
 
-        <Animated.View entering={FadeInDown.duration(500)} style={st.heroShell}>
-          <LinearGradient
-            colors={[colors.card, colors.headerGradientStart]}
-            start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={st.heroGradient}
-          >
-            <View style={[st.heroOrb, { backgroundColor: isDark ? colors.infoDim : colors.infoDim }]} />
-            <View style={[st.heroTop, compact && { flexDirection: 'column', alignItems: 'stretch' }]}>
-              <View style={{ flex: 1 }}>
-                <View style={st.heroKickerRow}>
-                  <View style={st.heroIcon}><WalletCards size={18} color="#FFFFFF" /></View>
-                  <Text style={[st.heroKicker, { color: isDark ? brandColors.violetBright : brandColors.violet }]}>FINANCIAL COMMAND CENTER</Text>
+        {section !== 'collections' && <FinanceMetrics metrics={[
+          { label: 'Active clients', value: clientsUnavailable ? '—' : String(activeClients.length), icon: Building2 },
+          { label: 'Monthly recurring', value: clientsUnavailable ? '—' : money(monthlyRevenue), icon: IndianRupee },
+          { label: 'Plans configured', value: clientsUnavailable ? '—' : `${configuredClients.length} / ${clients.length}`, icon: CheckCircle2 },
+          { label: 'Issued value in view', value: loading || listError ? '—' : money(issuedRevenue), icon: ReceiptText, color: colors.info },
+        ]} />}
+
+        <FinanceTabs items={BILLING_TABS} value={section} onChange={changeSection} label="Billing sections" />
+
+        <MotionSection transitionKey={section} style={{ gap: 12 }}>
+          {section === 'subscriptions' && (
+            <View style={[st.ledger, panelStyle]}>
+              <View style={st.toolbar}>
+                <View style={st.toolbarTitle}>
+                  <Text accessibilityRole="header" style={[st.sectionHeading, { color: colors.textPrimary }]}>Client subscriptions</Text>
+                  <Text style={[st.sectionSub, { color: colors.textSecondary }]}>
+                    {clientSearch.trim() ? `${visibleClients.length} of ${clients.length} clients` : `${schoolCount} schools · ${medicalCount} medical shops`}
+                  </Text>
                 </View>
-                <Text style={[st.heroTitle, { color: colors.textPrimary }]}>Subscriptions, billing and collections—together.</Text>
-                <Text style={[st.heroSubtitle, { color: colors.textSecondary }]}>Manage every school’s monthly plan and send payment links without leaving Founder Console.</Text>
+                <View style={[st.searchShell, { borderColor: colors.border, backgroundColor: colors.inputBg }]}>
+                  <Search size={17} color={colors.textSecondary} />
+                  <TextInput
+                    accessibilityLabel="Search clients"
+                    value={clientSearch}
+                    onChangeText={setClientSearch}
+                    placeholder="Search clients or clusters"
+                    placeholderTextColor={colors.textTertiary}
+                    style={[st.searchInput, { color: colors.textPrimary }]}
+                  />
+                  {!!clientSearch && <MotionPressable accessibilityLabel="Clear search" accessibilityRole="button" onPress={() => setClientSearch('')} style={st.clearSearch}><X size={16} color={colors.textSecondary} /></MotionPressable>}
+                </View>
               </View>
-              <Pressable accessibilityRole="button" onPress={() => setShowCreate(true)} style={({ pressed }) => [st.heroAction, { opacity: pressed ? 0.86 : 1 }]}>
-                <Plus size={18} color="#FFFFFF" /><Text style={st.heroActionText}>New document</Text>
-              </Pressable>
+              {clientsWarning && (
+                <View style={[st.inlineNotice, { backgroundColor: colors.warningDim }]}>
+                  <Text style={{ color: colors.warning, flex: 1, fontSize: 13 }}>{clientsWarning}</Text>
+                  <FinanceAction label="Retry" secondary disabled={clientsLoading} onPress={loadClients} />
+                </View>
+              )}
+              {!compact && !clientsLoading && visibleClients.length > 0 && (
+                <View style={[st.ledgerHead, { backgroundColor: colors.background, borderColor: colors.border }]}>
+                  <Text style={[st.columnLabel, { flex: 1, color: colors.textSecondary }]}>Client</Text>
+                  <Text style={[st.columnLabel, st.amountColumn, { color: colors.textSecondary }]}>Monthly fee</Text>
+                  <Text style={[st.columnLabel, st.statusColumn, { color: colors.textSecondary }]}>Client status</Text>
+                  <View style={st.chevron} />
+                </View>
+              )}
+              {clientsLoading && !clients.length ? (
+                <ActivityIndicator accessibilityLabel="Loading clients" color={colors.primary} style={st.loading} />
+              ) : !visibleClients.length ? (
+                <FinanceEmpty
+                  icon={clientSearch.trim() ? Search : Building2}
+                  title={clientSearch.trim() ? 'No matching clients' : 'No clients found'}
+                  description={clientSearch.trim() ? 'Try a different name, school code or cluster.' : 'Schools and medical shops appear here when they’re available from your clusters.'}
+                  action={clientSearch.trim() ? <FinanceAction secondary label="Clear search" onPress={() => setClientSearch('')} /> : undefined}
+                />
+              ) : visibleClients.map((client) => (
+                <SubscriptionClientCard key={`${client.cluster_id}:${client.id}`} client={client} onChanged={loadClients} compact={compact} />
+              ))}
             </View>
-            <View style={[st.metricGrid, compact && st.metricGridCompact]}>
-              <HeroMetric icon={Building2} label="Active clients" value={String(activeClients.length)} tone={brandColors.violet} compact={compact} />
-              <HeroMetric icon={IndianRupee} label="Monthly recurring" value={money(monthlyRevenue)} tone={brandColors.blue} compact={compact} />
-              <HeroMetric icon={CheckCircle2} label="Plans configured" value={`${configuredClients.length}/${clients.length}`} tone={colors.info} compact={compact} />
-              <HeroMetric icon={ReceiptText} label="Issued value" value={money(issuedRevenue)} tone={colors.warning} compact={compact} />
-            </View>
-          </LinearGradient>
-        </Animated.View>
+          )}
 
-        {!supplierReady && (
-          <GlassCard style={{ marginBottom: 16, borderColor: 'rgba(251,146,60,0.4)' }}>
-            <Text style={{ color: '#FB923C', fontWeight: '800', marginBottom: 4 }}>Supplier identity not configured</Text>
-            <Text style={{ color: colors.textSecondary, fontSize: 13, marginBottom: 12 }}>
-              Set NexSyrus's GSTIN and state code in billing config before issuing documents.
-            </Text>
-            <Pressable accessibilityRole="button"
-              onPress={() => setShowConfig(true)}
-              style={[st.outlineBtn, { borderColor: '#FB923C' }, Platform.OS === 'web' ? ({ cursor: 'pointer' } as any) : null]}
-            >
-              <Settings2 size={16} color="#FB923C" />
-              <Text style={{ color: '#FB923C', fontWeight: '700' }}>Configure now</Text>
-            </Pressable>
-          </GlassCard>
-        )}
-
-        <View style={[st.sectionSwitch, { backgroundColor: isDark ? 'rgba(255,255,255,0.045)' : colors.infoDim, borderColor: colors.clayBorderColor }]}>
-          {(['subscriptions', 'documents', 'collections'] as const).map((key) => (
-            <Pressable accessibilityRole="button" key={key} onPress={() => setSection(key)} style={[st.sectionSwitchBtn, section === key && { backgroundColor: isDark ? colors.infoDim : '#FFFFFF' }]}>
-              {key === 'subscriptions' ? <Building2 size={16} color={section === key ? colors.primary : colors.textSecondary} /> : key === 'documents' ? <ReceiptText size={16} color={section === key ? colors.primary : colors.textSecondary} /> : <WalletCards size={16} color={section === key ? colors.primary : colors.textSecondary} />}
-              <Text style={{ color: section === key ? colors.textPrimary : colors.textSecondary, fontWeight: '800', fontSize: 13 }}>{key === 'subscriptions' ? 'Subscriptions' : key === 'documents' ? 'Documents' : 'Collections'}</Text>
-            </Pressable>
-          ))}
-        </View>
-
-        {section === 'subscriptions' && <>
-        <View style={st.sectionHeadingRow}>
-          <View><Text style={[st.sectionHeading, { color: colors.textPrimary }]}>Client subscriptions</Text><Text style={[st.sectionSub, { color: colors.textSecondary }]}>{schoolCount} schools · {medicalCount} medical shops</Text></View>
-          <Badge label={`${clients.length} clients`} color={brandColors.violet} bg={colors.infoDim} />
-        </View>
-        <View style={[st.searchShell, { borderColor: colors.clayBorderColor, backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : '#FFFFFF' }]}>
-          <Search size={17} color={colors.textSecondary} />
-          <TextInput value={clientSearch} onChangeText={setClientSearch} placeholder="Search school, medical shop or cluster" placeholderTextColor={colors.textTertiary ?? colors.textSecondary} style={[st.searchInput, { color: colors.textPrimary }]} />
-          {clientSearch.length > 0 && <Pressable accessibilityLabel="Clear search" accessibilityRole="button" onPress={() => setClientSearch('')}><X size={16} color={colors.textSecondary} /></Pressable>}
-        </View>
-        {clientsWarning && <Text style={{ color: '#FB923C', fontSize: 12, marginBottom: 10 }}>{clientsWarning}</Text>}
-        {clientsLoading ? (
-          <View style={{ paddingVertical: 24, alignItems: 'center' }}><ActivityIndicator color={colors.primary} /></View>
-        ) : clients.length === 0 ? (
-          <GlassCard style={{ marginBottom: 18 }}>
-            <Text style={{ color: colors.textSecondary, textAlign: 'center' }}>No school or medical clients were returned by the active clusters.</Text>
-          </GlassCard>
-        ) : (
-          <View style={{ gap: compact ? 12 : 14, marginBottom: 22 }}>
-            {visibleClients.map((client, index) => (
-              <Animated.View key={`${client.cluster_id}:${client.id}`} entering={FadeInUp.delay(Math.min(index, 8) * 45).duration(420)}>
-                <SubscriptionClientCard client={client} onChanged={loadClients} compact={compact} />
-              </Animated.View>
-            ))}
-          </View>
-        )}
-        </>}
-
-        {section === 'documents' && <>
-        {/* Filters */}
-        <View style={{ gap: 10, marginBottom: 16 }}>
-          <Segmented
-            value={typeFilter}
-            onChange={setTypeFilter}
-            options={[
-              { key: 'all', label: 'All Types' },
-              { key: 'tax_invoice', label: 'Tax Invoice' },
-              { key: 'receipt', label: 'Receipt' },
-            ]}
-          />
-          <Segmented
-            value={statusFilter}
-            onChange={setStatusFilter}
-            options={[
-              { key: 'all', label: 'All' },
-              { key: 'issued', label: 'Issued' },
-              { key: 'cancelled', label: 'Cancelled' },
-            ]}
-          />
-        </View>
-
-        <SectionTitle title="Documents" />
-
-        {loading ? (
-          <View style={{ paddingVertical: 40, alignItems: 'center' }}>
-            <ActivityIndicator color={colors.primary} />
-          </View>
-        ) : listError ? (
-          <GlassCard>
-            <Text style={{ color: brandColors.rose, fontWeight: '700', marginBottom: 8 }}>{listError}</Text>
-            <PrimaryGradientButton label="Retry" onPress={loadList} />
-          </GlassCard>
-        ) : docs.length === 0 ? (
-          <GlassCard>
-            <Text style={{ color: colors.textSecondary, textAlign: 'center', paddingVertical: 20 }}>
-              No billing documents yet.
-            </Text>
-          </GlassCard>
-        ) : (
-          <View style={{ gap: 10 }}>
-            {docs.map((d) => (
-              <Pressable accessibilityRole="button"
-                key={d.id}
-                onPress={() => setDetail(d)}
-                style={({ pressed }) => [
-                  st.docRow,
-                  {
-                    backgroundColor: isDark ? 'rgba(255,255,255,0.03)' : colors.surface,
-                    borderColor: colors.border,
-                    opacity: pressed ? 0.85 : 1,
-                  },
-                  Platform.OS === 'web' ? ({ cursor: 'pointer' } as any) : null,
-                ]}
-              >
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                    <Text style={[st.docNumber, { color: colors.textPrimary }]} numberOfLines={1}>
-                      {d.document_number}
-                    </Text>
-                    <Badge {...TYPE_META[d.document_type]} />
+          {section === 'documents' && <>
+            {!supplierReady && !configLoading && (
+              <View style={[st.inlineNotice, { backgroundColor: colors.warningDim }]}>
+                <Text style={{ color: colors.warning, flex: 1, fontSize: 13 }}>Add a supplier GSTIN and state code in Billing settings before issuing documents.</Text>
+                <FinanceAction secondary label="Configure supplier" onPress={() => setShowConfig(true)} />
+              </View>
+            )}
+            <View style={[st.ledger, panelStyle]}>
+              <View style={st.toolbar}>
+                <View style={st.toolbarTitle}>
+                  <Text accessibilityRole="header" style={[st.sectionHeading, { color: colors.textPrimary }]}>Billing documents</Text>
+                  <Text style={[st.sectionSub, { color: colors.textSecondary }]}>{loading ? 'Loading documents…' : listError ? 'Unable to load documents' : `${docs.length} ${docs.length === 1 ? 'document' : 'documents'} in view`}</Text>
+                </View>
+                <View style={st.documentFilters}>
+                  <View style={{ flex: 1, minWidth: 0 }}><BooksSelect compact label="Type" value={typeFilter} onChange={(value) => setTypeFilter(value as typeof typeFilter)}
+                    options={[{ value: 'all', label: 'All types' }, { value: 'tax_invoice', label: 'Tax invoice' }, { value: 'receipt', label: 'Receipt' }]} /></View>
+                  <View style={{ flex: 1, minWidth: 0 }}><BooksSelect compact label="Status" value={statusFilter} onChange={(value) => setStatusFilter(value as typeof statusFilter)}
+                    options={[{ value: 'all', label: 'All statuses' }, { value: 'draft', label: 'Draft' }, { value: 'issued', label: 'Issued' }, { value: 'cancelled', label: 'Cancelled' }]} /></View>
+                </View>
+              </View>
+              {loading ? (
+                <ActivityIndicator accessibilityLabel="Loading documents" color={colors.primary} style={st.loading} />
+              ) : listError ? (
+                <FinanceEmpty icon={FileText} title="Documents could not load" description={listError} action={<FinanceAction secondary label="Retry" onPress={loadList} />} />
+              ) : !docs.length ? (
+                <FinanceEmpty icon={ReceiptText} title={filtersActive ? 'No matching documents' : 'No billing documents yet'}
+                  description={filtersActive ? 'Change your filters to see more documents.' : 'Issue an invoice or a receipt to start your billing history.'}
+                  action={filtersActive
+                    ? <FinanceAction secondary label="Clear filters" onPress={() => { setTypeFilter('all'); setStatusFilter('all'); }} />
+                    : <FinanceAction label="New document" onPress={() => setShowCreate(true)} />} />
+              ) : docs.map((d) => (
+                <MotionPressable accessibilityRole="button" accessibilityLabel={`Open ${d.document_number}`} key={d.id} onPress={() => setDetail(d)}
+                  style={({ pressed, hovered }) => [st.docRow, { borderColor: colors.border, backgroundColor: pressed || hovered ? colors.hover : colors.surface }]}>
+                  {!compact && <View style={[st.schoolAvatar, { backgroundColor: colors.infoDim }]}><ReceiptText size={19} color={colors.info} /></View>}
+                  <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+                    <Text style={[st.docNumber, { color: colors.textPrimary }]} numberOfLines={1}>{d.document_number}</Text>
+                    <Text style={{ color: colors.textSecondary, fontSize: 13 }} numberOfLines={1}>{d.client_legal_name}</Text>
+                    <Text style={{ color: colors.textTertiary, fontSize: 11 }}>{d.issued_at ? new Date(d.issued_at).toLocaleDateString('en-IN') : '—'} · FY {d.financial_year}</Text>
                   </View>
-                  <Text style={{ color: colors.textSecondary, fontSize: 13 }} numberOfLines={1}>
-                    {d.client_legal_name}
-                  </Text>
-                  <Text style={{ color: colors.textTertiary ?? colors.textSecondary, fontSize: 11, marginTop: 2 }}>
-                    {d.issued_at ? new Date(d.issued_at).toLocaleDateString('en-IN') : '—'} · FY {d.financial_year}
-                  </Text>
-                </View>
-                <View style={{ alignItems: 'flex-end', gap: 6 }}>
-                  <Text style={[st.docAmount, { color: colors.textPrimary }]}>{money(d.total_amount)}</Text>
-                  <Badge {...STATUS_META[d.status]} />
-                </View>
-              </Pressable>
-            ))}
-          </View>
-        )}
-        </>}
+                  {!compact && <Badge {...TYPE_META[d.document_type]} />}
+                  <View style={{ alignItems: 'flex-end', gap: 5 }}>
+                    <Text style={[st.docAmount, { color: colors.textPrimary }]}>{money(d.total_amount)}</Text>
+                    <Badge label={STATUS_META[d.status].label} color={d.status === 'issued' ? colors.success : d.status === 'draft' ? colors.warning : colors.error}
+                      bg={d.status === 'issued' ? colors.successDim : d.status === 'draft' ? colors.warningDim : colors.errorDim} />
+                  </View>
+                  {!compact && <ChevronRight size={17} color={colors.textSecondary} />}
+                </MotionPressable>
+              ))}
+            </View>
+          </>}
 
-        {section === 'collections' && <CollectionsTab />}
-      </ScrollView>
+          {section === 'collections' && <CollectionsTab />}
+        </MotionSection>
+      </FinanceScroll>
 
       {showCreate && (
         <CreateDocumentModal
@@ -486,12 +441,12 @@ export default function BillingScreen() {
           onSaved={onConfigSaved}
         />
       )}
-    </ConsoleAmbientBackground>
+    </View>
   );
 }
 
 function SubscriptionClientCard({ client, onChanged, compact }: { client: BillingClient; onChanged: () => void; compact: boolean }) {
-  const { colors, isDark, clayShadows } = useTheme();
+  const { colors } = useTheme();
   const [fee, setFee] = useState(client.monthly_fee == null ? '' : String(client.monthly_fee));
   const [link, setLink] = useState(client.payment_link || '');
   const [planName, setPlanName] = useState(client.plan_name || 'NexSyrus School ERP');
@@ -555,21 +510,28 @@ function SubscriptionClientCard({ client, onChanged, compact }: { client: Billin
   };
 
   return (
-    <View style={[st.clientCard, { borderColor: colors.clayBorderColor, backgroundColor: isDark ? 'rgba(34,32,48,0.88)' : '#F8F6FC' }, Platform.OS === 'web' ? { boxShadow: clayShadows.clayElevated.web } as any : null]}>
-      <Pressable accessibilityRole="button" onPress={() => setExpanded((value) => !value)} style={({ pressed }) => [st.clientSummary, { opacity: pressed ? 0.82 : 1 }]}>
-        <View style={[st.schoolAvatar, { backgroundColor: client.kind === 'medical' ? colors.infoDim : client.is_active ? colors.infoDim : colors.infoDim }]}>
-          {client.kind === 'medical' ? <Stethoscope size={20} color={brandColors.blue} /> : <Text style={{ color: client.is_active ? brandColors.violet : colors.textSecondary, fontSize: 17, fontWeight: '900' }}>{client.name.slice(0, 2).toUpperCase()}</Text>}
+    <View style={{ borderTopWidth: 1, borderColor: colors.border }}>
+      <MotionPressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded }}
+        aria-expanded={expanded}
+        accessibilityLabel={`${client.name}, monthly fee ${money(client.monthly_fee)}, ${client.is_active ? 'active' : 'inactive'}`}
+        onPress={() => setExpanded((value) => !value)}
+        style={({ pressed, hovered }) => [st.clientSummary, { backgroundColor: expanded || pressed || hovered ? colors.hover : colors.surface }]}
+      >
+        <View style={[st.schoolAvatar, { backgroundColor: client.kind === 'medical' ? colors.infoDim : colors.primaryMuted }]}>
+          {client.kind === 'medical' ? <Stethoscope size={19} color={colors.info} /> : <Text style={{ color: colors.primary, fontSize: 15, fontWeight: '800' }}>{client.name.slice(0, 2).toUpperCase()}</Text>}
         </View>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={[st.schoolName, { color: colors.textPrimary }]} numberOfLines={1}>{client.name}</Text>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 3 }}><Text style={{ color: client.kind === 'medical' ? brandColors.blue : colors.textSecondary, fontSize: 11, fontWeight: '700' }}>{client.kind === 'medical' ? 'Medical shop' : 'School'}</Text><View style={[st.metaDot, { backgroundColor: colors.textSecondary }]} /><Text style={{ color: colors.textSecondary, fontSize: 11 }} numberOfLines={1}>{client.code || 'No code'} · {client.cluster_id}</Text></View>
+        <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+          <Text style={[st.schoolName, { color: colors.textPrimary }]} numberOfLines={compact ? 2 : 1}>{client.name}</Text>
+          <Text style={{ color: colors.textSecondary, fontSize: 12 }} numberOfLines={1}>{client.kind === 'medical' ? 'Medical shop' : 'School'} · {client.code || client.cluster_id}{client.code ? ` · ${client.cluster_id}` : ''}</Text>
+          {compact && <Text style={[st.feeValue, { color: colors.textPrimary }]}>{money(client.monthly_fee)}{client.monthly_fee != null && <Text style={{ color: colors.textSecondary, fontSize: 11, fontWeight: '500' }}> / month</Text>}</Text>}
         </View>
-        {!compact && <View style={{ alignItems: 'flex-end' }}><Text style={[st.feeValue, { color: colors.textPrimary }]}>{money(client.monthly_fee)}</Text><Text style={{ color: colors.textSecondary, fontSize: 10 }}>per month</Text></View>}
-        <Badge label={client.is_active ? 'Active' : 'Inactive'} color={client.is_active ? '#335F90' : brandColors.rose} bg={client.is_active ? colors.infoDim : colors.errorDim} />
-        <View style={[st.chevron, { backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : '#FFFFFF' }]}><ChevronDown size={16} color={colors.textSecondary} style={{ transform: [{ rotate: expanded ? '180deg' : '0deg' }] }} /></View>
-      </Pressable>
-      {compact && <View style={[st.mobileFeeStrip, { borderColor: colors.border }]}><Text style={{ color: colors.textSecondary, fontSize: 11 }}>Monthly plan</Text><Text style={[st.feeValue, { color: colors.textPrimary }]}>{money(client.monthly_fee)}</Text></View>}
-      {expanded && <Animated.View entering={FadeInDown.duration(260)} style={[st.clientEditor, { borderTopColor: colors.border }]}>
+        {!compact && <Text style={[st.amountColumn, st.feeValue, { color: colors.textPrimary }]}>{money(client.monthly_fee)}</Text>}
+        <View style={!compact && st.statusColumn}><Badge label={client.is_active ? 'Active' : 'Inactive'} color={client.is_active ? colors.success : colors.textSecondary} bg={client.is_active ? colors.successDim : colors.background} /></View>
+        <View style={[st.chevron, { backgroundColor: expanded ? colors.primaryMuted : colors.background }]}><ChevronDown size={16} color={expanded ? colors.primary : colors.textSecondary} style={{ transform: [{ rotate: expanded ? '180deg' : '0deg' }] }} /></View>
+      </MotionPressable>
+      {expanded && <MotionSection transitionKey="expanded" style={[st.clientEditor, { borderTopColor: colors.border, backgroundColor: colors.inputBg }]}>
         <Text style={[st.editorHint, { color: colors.textSecondary }]}>{client.kind === 'school' ? 'Configure the school portal, amount due and a courteous reminder. PhonePe checkout is created securely when the admin pays.' : 'Update this medical shop subscription and keep its secure payment link on file.'}</Text>
         <View style={[st.clientFields, compact && { flexDirection: 'column' }]}>
           <Input containerStyle={compact ? { width: '100%' } : { flex: 1.2, minWidth: 220 }} label="Plan name" value={planName} onChangeText={setPlanName} placeholder="NexSyrus School ERP" />
@@ -597,7 +559,7 @@ function SubscriptionClientCard({ client, onChanged, compact }: { client: Billin
             <Send size={15} color="#FFF" /><Text style={{ color: '#FFF', fontWeight: '800' }}>{busy === 'send' ? 'Sending…' : 'Send payment link'}</Text>
           </Pressable>}
         </View>
-      </Animated.View>}
+      </MotionSection>}
     </View>
   );
 }
@@ -612,7 +574,7 @@ function ConfigModal({
   onClose: () => void;
   onSaved: (c: BillingConfig) => void;
 }) {
-  const { colors } = useTheme();
+  const { colors, reducedMotion } = useTheme();
 
   const [legalName, setLegalName] = useState(config?.supplier_legal_name ?? '');
   const [gstin, setGstin] = useState(config?.supplier_gstin ?? '');
@@ -661,7 +623,7 @@ function ConfigModal({
   };
 
   return (
-    <Modal visible animationType="slide" transparent onRequestClose={onClose}>
+    <Modal visible animationType={reducedMotion ? 'none' : 'fade'} transparent onRequestClose={onClose}>
       <View style={st.modalRoot}>
         <Pressable accessibilityRole="button" style={st.modalBackdrop} onPress={onClose} />
         <KeyboardAvoidingView
@@ -740,7 +702,7 @@ function CreateDocumentModal({
   onClose: () => void;
   onIssued: (doc: BillingDocument) => void;
 }) {
-  const { colors, isDark } = useTheme();
+  const { colors, isDark, reducedMotion } = useTheme();
 
   const [docType, setDocType] = useState<DocumentType>('receipt');
   const [legalName, setLegalName] = useState('');
@@ -888,7 +850,7 @@ function CreateDocumentModal({
   };
 
   return (
-    <Modal visible animationType="slide" transparent onRequestClose={onClose}>
+    <Modal visible animationType={reducedMotion ? 'none' : 'fade'} transparent onRequestClose={onClose}>
       <View style={st.modalRoot}>
         <Pressable accessibilityRole="button" style={st.modalBackdrop} onPress={onClose} />
         <KeyboardAvoidingView
@@ -1160,7 +1122,7 @@ function DocumentDetailModal({
   onClose: () => void;
   onCancelled: (doc: BillingDocument) => void;
 }) {
-  const { colors, isDark } = useTheme();
+  const { colors, isDark, reducedMotion } = useTheme();
   const [doc, setDoc] = useState<BillingDocument>(document);
   const [cancelling, setCancelling] = useState(false);
   const [actionErr, setActionErr] = useState<string | null>(null);
@@ -1240,7 +1202,7 @@ function DocumentDetailModal({
   };
 
   return (
-    <Modal visible animationType="slide" transparent onRequestClose={onClose}>
+    <Modal visible animationType={reducedMotion ? 'none' : 'fade'} transparent onRequestClose={onClose}>
       <View style={st.modalRoot}>
         <Pressable accessibilityRole="button" style={st.modalBackdrop} onPress={onClose} />
         <View style={[st.modalSheet, { backgroundColor: colors.background, borderColor: colors.border }]}>
@@ -1258,7 +1220,7 @@ function DocumentDetailModal({
           </View>
 
           <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: 32 }} showsVerticalScrollIndicator={false}>
-            <View style={[st.billHero, { borderColor: colors.border, backgroundColor: isDark ? colors.infoDim : '#F7F5FF' }]}>
+            <View style={[st.billHero, { borderColor: colors.border, backgroundColor: colors.primaryMuted }]}>
               <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 14 }}>
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <View style={[st.billIcon, { backgroundColor: typeMeta.bg }]}>
@@ -1361,39 +1323,26 @@ function DocumentDetailModal({
 }
 
 const st = StyleSheet.create({
-  heroShell: { borderRadius: 28, overflow: 'hidden', marginBottom: 18, borderWidth: 1, borderColor: 'rgba(124,111,255,0.18)' },
-  heroGradient: { padding: 20, minHeight: 250, overflow: 'hidden' },
-  heroOrb: { position: 'absolute', width: 220, height: 220, borderRadius: 110, right: -60, top: -90 },
-  heroTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 18 },
-  heroKickerRow: { flexDirection: 'row', alignItems: 'center', gap: 9, marginBottom: 12 },
-  heroIcon: { width: 34, height: 34, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: brandColors.amber, shadowColor: brandColors.ink, shadowOpacity: 0.35, shadowRadius: 12, shadowOffset: { width: 0, height: 5 } },
-  heroKicker: { fontSize: 10, fontWeight: '900', letterSpacing: 1.1 },
-  heroTitle: { fontSize: workspaceUi.pageTitle.fontSize, lineHeight: workspaceUi.pageTitle.lineHeight, fontWeight: workspaceUi.pageTitle.fontWeight, letterSpacing: -0.7, maxWidth: 580 },
-  heroSubtitle: { fontSize: 13, lineHeight: 19, marginTop: 7, maxWidth: 570 },
-  heroAction: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: brandColors.red, borderRadius: 15, paddingHorizontal: 16, paddingVertical: 13, overflow: 'hidden' },
-  heroActionText: { color: '#FFFFFF', fontSize: 13, fontWeight: '900' },
-  metricGrid: { flexDirection: 'row', gap: 10, marginTop: 24 },
-  metricGridCompact: { flexWrap: 'wrap', marginTop: 20 },
-  heroMetric: { flex: 1, minWidth: 130, flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 12 },
-  heroMetricCompact: { flexBasis: '46%', minWidth: 135 },
-  metricIcon: { width: 34, height: 34, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
-  metricLabel: { fontSize: 9, fontWeight: '800', letterSpacing: 0.3, textTransform: 'uppercase' },
-  metricValue: { fontSize: 15, fontWeight: '900', letterSpacing: -0.25, marginTop: 2 },
-  sectionSwitch: { flexDirection: 'row', padding: 4, borderWidth: 1, borderRadius: 16, marginBottom: 22, gap: 4 },
-  sectionSwitchBtn: { flex: 1, minHeight: 44, borderRadius: workspaceUi.controlRadius, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  sectionHeadingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
-  sectionHeading: { fontSize: 19, fontWeight: '900', letterSpacing: -0.45 },
-  sectionSub: { fontSize: 12, marginTop: 3 },
-  searchShell: { height: 48, borderRadius: 15, borderWidth: 1, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, gap: 10, marginBottom: 14 },
-  searchInput: { flex: 1, height: '100%', fontSize: 14, outlineStyle: 'none' } as any,
-  clientCard: { borderWidth: 1, borderRadius: workspaceUi.cardRadius, overflow: 'hidden' },
-  clientSummary: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 },
-  schoolAvatar: { width: 46, height: 46, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
-  schoolName: { fontSize: 15, fontWeight: '900', letterSpacing: -0.2 },
-  metaDot: { width: 3, height: 3, borderRadius: 2, opacity: 0.5 },
-  feeValue: { fontSize: 15, fontWeight: '900', letterSpacing: -0.2 },
-  chevron: { width: 30, height: 30, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  mobileFeeStrip: { marginHorizontal: 14, paddingVertical: 10, borderTopWidth: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  ledger: { borderWidth: 1, borderRadius: 16, overflow: 'hidden' },
+  toolbar: { paddingHorizontal: 15, paddingVertical: 13, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 },
+  toolbarTitle: { flexGrow: 1, flexShrink: 1, flexBasis: 205, minWidth: 0 },
+  sectionHeading: { fontSize: 18, fontWeight: '800', letterSpacing: -0.35 },
+  sectionSub: { fontSize: 12, marginTop: 4 },
+  documentFilters: { flexGrow: 1, flexShrink: 1, flexBasis: 320, maxWidth: 430, flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
+  searchShell: { flexGrow: 1, flexShrink: 1, flexBasis: 280, maxWidth: 440, minHeight: 44, borderRadius: 10, borderWidth: 1, flexDirection: 'row', alignItems: 'center', paddingLeft: 12, paddingRight: 4, gap: 8 },
+  searchInput: { flex: 1, minWidth: 0, minHeight: 42, fontSize: 14 },
+  clearSearch: { minHeight: 34, minWidth: 36, justifyContent: 'center', alignItems: 'center' },
+  ledgerHead: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 15, borderTopWidth: 1, minHeight: 37 },
+  columnLabel: { fontSize: 11, letterSpacing: 0.4, fontWeight: '700', textTransform: 'uppercase' },
+  amountColumn: { width: 142, textAlign: 'right' },
+  statusColumn: { width: 106, alignItems: 'center', textAlign: 'center' },
+  clientSummary: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 62, paddingHorizontal: 15, paddingVertical: 8 },
+  schoolAvatar: { width: 37, height: 37, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  schoolName: { fontSize: 14, fontWeight: '700', letterSpacing: -0.15 },
+  feeValue: { fontSize: 14, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  chevron: { width: 27, height: 27, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
+  inlineNotice: { paddingHorizontal: 14, paddingVertical: 8, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 9, borderRadius: 10 },
+  loading: { minHeight: 110 },
   clientEditor: { borderTopWidth: 1, padding: 14 },
   editorHint: { fontSize: 11, lineHeight: 16, marginBottom: 8 },
   clientFields: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
@@ -1416,7 +1365,7 @@ const st = StyleSheet.create({
   detailMetric: { flex: 1, borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10, minWidth: 0 },
   detailMetricLabel: { fontSize: 9, fontWeight: '800', letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 4 },
   detailMetricValue: { fontSize: 12, fontWeight: '800' },
-  docRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 16, borderWidth: 1 },
+  docRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderTopWidth: 1 },
   docNumber: { fontSize: 14, fontWeight: '800', letterSpacing: -0.2 },
   docAmount: { fontSize: 15, fontWeight: '900', letterSpacing: -0.3 },
   billHero: { borderWidth: 1, borderRadius: 22, padding: 16, overflow: 'hidden' },
@@ -1501,13 +1450,5 @@ const st = StyleSheet.create({
     paddingVertical: 13,
     borderRadius: workspaceUi.controlRadius,
     borderWidth: 1.5,
-  },
-  iconBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: workspaceUi.controlRadius,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
 });

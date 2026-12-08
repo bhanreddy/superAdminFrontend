@@ -1,15 +1,12 @@
 import { workspaceUi } from '../../constants/layout';
-import { brandColors, experienceColors } from '../../constants/experienceColors';
+import { brandColors } from '../../constants/experienceColors';
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   View,
   Text,
-  ScrollView,
-  Pressable,
   ActivityIndicator,
   Image,
   StyleSheet,
-  useWindowDimensions,
 } from "react-native";
 import { useRouter } from "expo-router";
 import * as DocumentPicker from "expo-document-picker";
@@ -25,14 +22,15 @@ import {
   CheckCircle2,
   Search,
 } from "lucide-react-native";
-import { ScreenHeader } from "../../components/ui/ScreenHeader";
+import { FinanceAction, FinanceEmpty, FinanceHeader, FinanceMetrics, FinanceScroll, FinanceTabs } from '../finance/FinanceUi';
+import { MotionPressable } from '../../components/ui/MotionPressable';
+import { MotionSection } from '../../components/ui/MotionSection';
 import { useTheme } from "../../contexts/ThemeContext";
 import { useFounderAuth } from "../../hooks/useFounderAuth";
 import { useExpenses } from "../../hooks/useExpenses";
 import * as founderDb from "../../services/founderSupabase";
 import { founderApi } from "../../services/apiService";
 import type { ExpenseCategory, ExpenseRow } from "../../types/founder";
-import { ConsoleAmbientBackground, bottomTabPad } from "./founderUi";
 import {
   Action,
   Dialog,
@@ -51,11 +49,6 @@ import {
   indiaToday,
 } from "./expenseModel";
 
-const statusColors = {
-  PENDING: brandColors.amber,
-  APPROVED: brandColors.blue,
-  REJECTED: brandColors.rose,
-};
 const statusLabels = {
   PENDING: "Pending",
   APPROVED: "Approved",
@@ -70,7 +63,7 @@ const errorMessage = (e: any) =>
 
 function Status({ row }: { row: ExpenseRow }) {
   const { colors } = useTheme();
-  const color = statusColors[row.status];
+  const color = row.status === 'APPROVED' ? colors.success : row.status === 'PENDING' ? colors.warning : colors.error;
   return (
     <View style={{ gap: 6, alignItems: "flex-start" }}>
       <View style={[s.badge, { backgroundColor: color + "16" }]}>
@@ -94,9 +87,8 @@ export default function ExpensesScreen({
   approvalsOnly?: boolean;
 }) {
   const router = useRouter();
-  const { colors, isDark } = useTheme();
-  const { width } = useWindowDimensions();
-  const compact = width < 900;
+  const { colors } = useTheme();
+  const [compact, setCompact] = useState(true);
   const { founder, canApproveReject, isApprover, hasFounderAccess } =
     useFounderAuth();
   const { expenses, loading, error, refresh } = useExpenses();
@@ -258,28 +250,28 @@ export default function ExpensesScreen({
       value: money(summary.approved),
       hint: "Recognized in your books",
       icon: Wallet,
-      color: "#7C6FE8",
+      color: colors.success,
     },
     {
       label: "Awaiting approval",
       value: money(summary.pending),
       hint: "Pending review",
       icon: Clock3,
-      color: "#C48A21",
+      color: colors.warning,
     },
     {
       label: "To reimburse",
       value: money(summary.unpaid),
       hint: "Approved, awaiting payment",
       icon: ArrowUpRight,
-      color: brandColors.blue,
+      color: colors.info,
     },
     {
       label: "Missing receipts",
       value: String(summary.receipts),
       hint: "Active entries without a receipt",
       icon: Paperclip,
-      color: "#4E92CA",
+      color: colors.textSecondary,
     },
   ];
   const tabs = [
@@ -328,131 +320,34 @@ export default function ExpensesScreen({
   );
 
   return (
-    <ConsoleAmbientBackground>
-      <ScreenHeader
-        title={approvalsOnly ? "Expense approvals" : "Expenses"}
-        subtitle="Finance & accounting"
-      />
-      <ScrollView
-        contentContainerStyle={{
-          paddingTop: 8,
-          paddingBottom: bottomTabPad + 24,
-          gap: 20,
-        }}
-        keyboardShouldPersistTaps="handled"
-      >
-        <View
-          style={[
-            s.heading,
-            compact && { flexDirection: "column", alignItems: "stretch" },
-          ]}
-        >
-          <View style={{ flex: 1, gap: 7 }}>
-            <Text style={[s.eyebrow, { color: colors.primary }]}>
-              EXPENSE WORKSPACE
+    <View style={{ flex: 1, minHeight: 0 }}>
+      <FinanceScroll onLayout={(event) => setCompact(event.nativeEvent.layout.width < 800)}>
+        <FinanceHeader
+          title={approvalsOnly ? 'Expense approvals' : 'Expenses'}
+          description={approvalsOnly ? 'Review receipts and approve expenses for posting to Books.' : 'Track spending, review receipts and settle reimbursements.'}
+          icon={Receipt}
+          actions={<>
+            {canOpenBooks && <FinanceAction onHero secondary label="Open Books" icon={BookOpen} onPress={openBooks} />}
+            {canCreate && <FinanceAction onHero label="New expense" icon={Plus} onPress={openCreate} />}
+          </>}
+        />
+        <FinanceMetrics metrics={metrics.map((metric) => ({
+          ...metric,
+          value: loading && !expenses.length ? '—' : metric.value,
+        }))} />
+        <View style={[s.connection, { backgroundColor: colors.primaryMuted, borderColor: colors.border }]}>
+          <CheckCircle2 size={18} color={colors.primary} />
+          <View style={{ flex: 1, minWidth: 150, gap: 3 }}>
+            <Text style={{ color: colors.textPrimary, fontSize: 13, fontWeight: '700' }}>
+              {error ? 'Books connection could not be verified' : 'Nexsyrus Books'}
             </Text>
-            <Text style={[s.title, { color: colors.textPrimary }]}>
-              {approvalsOnly
-                ? "Keep approvals moving."
-                : "Every expense, accounted for."}
-            </Text>
-            <Text
-              style={{
-                color: colors.textSecondary,
-                fontSize: 13,
-                lineHeight: 21,
-              }}
-            >
-              Track spending, review receipts and settle reimbursements with
-              Books.
+            <Text style={{ color: colors.textSecondary, fontSize: 12, lineHeight: 17 }}>
+              {error ? 'Refresh to check your expenses.' : missingLinks
+                ? `${missingLinks} approved ${missingLinks === 1 ? 'expense needs' : 'expenses need'} importing.`
+                : 'Approvals post payables. Recorded payments clear the balance.'}
             </Text>
           </View>
-          <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
-            {canOpenBooks && (
-              <Action
-                label="Open Books"
-                secondary
-                icon={<BookOpen size={15} color={colors.primary} />}
-                onPress={openBooks}
-              />
-            )}
-            {canCreate && (
-              <Action
-                label="New expense"
-                icon={<Plus size={16} color="#FFF" />}
-                onPress={openCreate}
-              />
-            )}
-          </View>
-        </View>
-        <View style={s.metrics}>
-          {metrics.map(({ label, value, hint, icon: Icon, color }) => (
-            <View
-              key={label}
-              style={[s.metric, panel, compact && { flexBasis: "46%" }]}
-            >
-              <View style={s.metricHead}>
-                <Text style={[s.metricLabel, { color: colors.textSecondary }]}>
-                  {label}
-                </Text>
-                <View style={[s.metricIcon, { backgroundColor: color + "16" }]}>
-                  <Icon size={16} color={color} />
-                </View>
-              </View>
-              <Text style={[s.metricValue, { color: colors.textPrimary }]}>
-                {loading && !expenses.length ? "—" : value}
-              </Text>
-              <Text
-                style={{
-                  color: colors.textSecondary,
-                  fontSize: 11,
-                  lineHeight: 17,
-                }}
-              >
-                {hint}
-              </Text>
-            </View>
-          ))}
-        </View>
-        <View
-          style={[
-            s.connection,
-            {
-              backgroundColor: isDark ? experienceColors.dark.surface : brandColors.paperDeep,
-              borderColor: isDark ? '#192B46' : brandColors.blueSoft,
-            },
-          ]}
-        >
-          <CheckCircle2 size={19} color={brandColors.blue} />
-          <View style={{ flex: 1, gap: 3, minWidth: compact ? 200 : 0 }}>
-            <Text
-              style={{
-                color: colors.textPrimary,
-                fontSize: 13,
-                fontWeight: "700",
-              }}
-            >
-              {error
-                ? "Books connection could not be verified"
-                : "Connected to Nexsyrus Books"}
-            </Text>
-            <Text
-              style={{
-                color: colors.textSecondary,
-                fontSize: 12,
-                lineHeight: 19,
-              }}
-            >
-              {error
-                ? "Refresh to check the connection and your expenses."
-                : missingLinks
-                ? `${missingLinks} approved expense(s) still need importing. Review them in Finance connections.`
-                : "Approvals post expense payables. Recorded payments clear the balance."}
-            </Text>
-          </View>
-          {canOpenBooks && (
-            <Action label="View connections" secondary onPress={openBooks} />
-          )}
+          {canOpenBooks && <FinanceAction secondary label="View connections" onPress={openBooks} />}
         </View>
         {!!error && <Notice error text={error} />}
         {!!actionError && !createOpen && !reject && !payment && (
@@ -460,50 +355,16 @@ export default function ExpensesScreen({
         )}
         {!!notice && <Notice text={notice} />}
         <View style={[s.listPanel, panel]}>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ gap: 8, padding: 16 }}
-          >
-            {tabs.map(([key, label]) => (
-              <Pressable
-                key={key}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: status === key }} aria-selected={status === key}
-                onPress={() => setStatus(key)}
-                style={[
-                  s.tab,
-                  {
-                    backgroundColor:
-                      status === key ? colors.primary + "15" : "transparent",
-                    borderColor:
-                      status === key ? colors.primary + "35" : "transparent",
-                  },
-                ]}
-              >
-                <Text
-                  style={{
-                    color:
-                      status === key ? colors.primary : colors.textSecondary,
-                    fontSize: 12,
-                    fontWeight: "700",
-                  }}
-                >
-                  {label}
-                </Text>
-                <Text style={{ color: colors.textSecondary, fontSize: 11 }}>
-                  {key === "ALL"
-                    ? scoped.length
-                    : scoped.filter((r) =>
-                        key === "UNPAID"
-                          ? r.status === "APPROVED" && !r.paid_at
-                          : r.status === key
-                      ).length}
-                </Text>
-              </Pressable>
-            ))}
-          </ScrollView>
-          <View style={{ paddingHorizontal: 18, gap: 14 }}>
+          <View style={{ gap: 12, padding: 13 }}>
+            <FinanceTabs
+              label="Expense status"
+              value={status}
+              onChange={setStatus}
+              items={tabs.map(([key, label]) => ({
+                key, label,
+                count: key === 'ALL' ? scoped.length : scoped.filter((row) => key === 'UNPAID' ? row.status === 'APPROVED' && !row.paid_at : row.status === key).length,
+              }))}
+            />
             <FormRow>
               <Field
                 label="Search expenses"
@@ -554,6 +415,7 @@ export default function ExpensesScreen({
               />
             </View>
           </View>
+          <MotionSection transitionKey={status}>
           {!compact && (
             <View
               style={[
@@ -593,61 +455,21 @@ export default function ExpensesScreen({
               </Text>
             </View>
           ) : !rows.length ? (
-            <View style={s.empty}>
-              <View
-                style={[
-                  s.emptyIcon,
-                  { backgroundColor: colors.primary + "12" },
-                ]}
-              >
-                <Search size={28} color={colors.primary} />
-              </View>
-              <Text
-                style={{
-                  color: colors.textPrimary,
-                  fontSize: 18,
-                  fontWeight: "700",
-                }}
-              >
-                {expenses.length
-                  ? "No matching expenses"
-                  : error
-                  ? "Expenses could not be loaded"
-                  : "Your expenses start here"}
-              </Text>
-              <Text
-                style={{
-                  color: colors.textSecondary,
-                  textAlign: "center",
-                  lineHeight: 21,
-                  maxWidth: 360,
-                }}
-              >
-                {expenses.length
-                  ? "Try another search or clear your filters."
-                  : error
-                  ? "Refresh to try again."
-                  : "Add an expense and receipt. Once approved, it appears in your books."}
-              </Text>
-              {expenses.length ? (
-                <Action
-                  label="Clear filters"
-                  secondary
-                  onPress={() => {
-                    setSearch("");
-                    setStatus("ALL");
-                    setCategory("ALL");
-                    setPeriod("all");
-                    setAccounting("all");
-                  }}
-                />
-              ) : canCreate && !error ? (
-                <Action label="Add an expense" onPress={openCreate} />
-              ) : null}
-            </View>
+            <FinanceEmpty
+              icon={Search}
+              title={error ? 'Expenses could not be loaded' : expenses.length ? 'No matching expenses' : 'No expenses yet'}
+              description={error ? 'Refresh to try again.' : expenses.length ? 'Try another search or clear your filters.' : 'Add an expense and receipt to send it for approval.'}
+              action={expenses.length ? <Action label="Clear filters" secondary onPress={() => {
+                setSearch('');
+                setStatus(approvalsOnly ? 'PENDING' : 'ALL');
+                setCategory('ALL');
+                setPeriod('all');
+                setAccounting('all');
+              }} /> : canCreate && !error ? <Action label="Add an expense" onPress={openCreate} /> : undefined}
+            />
           ) : (
             rows.map((row) => (
-              <Pressable
+              <MotionPressable
                 key={row.id}
                 accessibilityRole="button"
                 accessibilityLabel={`View expense ${row.title}`}
@@ -655,12 +477,12 @@ export default function ExpensesScreen({
                   setActionError("");
                   setDetail(row);
                 }}
-                style={({ pressed }) => [
+                style={({ pressed, hovered }) => [
                   s.expenseRow,
                   {
                     borderColor: colors.border,
-                    backgroundColor: pressed
-                      ? colors.primary + "08"
+                    backgroundColor: pressed || hovered
+                      ? colors.hover
                       : "transparent",
                   },
                   compact && { flexDirection: "column", gap: 14 },
@@ -759,9 +581,10 @@ export default function ExpensesScreen({
                       : "After approval"}
                   </Text>
                 </View>
-              </Pressable>
+              </MotionPressable>
             ))
           )}
+          </MotionSection>
         </View>
         <Text
           style={{ color: colors.textSecondary, fontSize: 11, lineHeight: 18 }}
@@ -770,7 +593,7 @@ export default function ExpensesScreen({
           follow category and period filters. Record payroll in Payroll to avoid
           adding the same salary twice.
         </Text>
-      </ScrollView>
+      </FinanceScroll>
       {detail && (
         <Dialog
           title={detail.title}
@@ -1022,7 +845,7 @@ export default function ExpensesScreen({
           />
         </Dialog>
       )}
-    </ConsoleAmbientBackground>
+    </View>
   );
 }
 const s = StyleSheet.create({
@@ -1032,54 +855,20 @@ const s = StyleSheet.create({
     justifyContent: "space-between",
     gap: 16,
   },
-  eyebrow: { fontSize: 10, fontWeight: "800", letterSpacing: 1.5 },
-  title: {
-    fontSize: 27,
-    lineHeight: 35,
-    fontWeight: "800",
-    letterSpacing: -0.8,
-  },
-  metrics: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
-  metric: {
-    flex: 1,
-    minWidth: 140,
-    borderRadius: 17,
-    borderWidth: 1,
-    padding: 18,
-    gap: 8,
-  },
-  metricHead: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    gap: 8,
-  },
-  metricLabel: { fontSize: 11, fontWeight: "600", flex: 1 },
-  metricIcon: { padding: 7, borderRadius: 9 },
-  metricValue: { fontSize: 23, fontWeight: "800", letterSpacing: -0.7 },
   connection: {
     borderWidth: 1,
     borderRadius: 14,
-    padding: 16,
+    padding: 11,
     flexDirection: "row",
     alignItems: "center",
     flexWrap: "wrap",
     gap: 12,
   },
   listPanel: { borderWidth: 1, borderRadius: workspaceUi.cardRadius, overflow: "hidden" },
-  tab: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 9,
-    paddingHorizontal: 13,
-    paddingVertical: 10,
-    borderWidth: 1,
-    borderRadius: workspaceUi.chipRadius,
-  },
   tableHead: {
     flexDirection: "row",
     paddingHorizontal: 20,
-    paddingVertical: 13,
+    paddingVertical: 9,
     borderTopWidth: 1,
     gap: 12,
   },
@@ -1087,7 +876,8 @@ const s = StyleSheet.create({
     flexDirection: "row",
     alignItems: "stretch",
     gap: 12,
-    padding: 20,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
     borderTopWidth: 1,
   },
   rowIcon: {
@@ -1107,12 +897,5 @@ const s = StyleSheet.create({
   },
   dot: { width: 5, height: 5, borderRadius: 3 },
   empty: { padding: 42, alignItems: "center", gap: 15 },
-  emptyIcon: {
-    width: 66,
-    height: 66,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-  },
   detailAmount: { fontSize: 32, fontWeight: "800", letterSpacing: -1 },
 });

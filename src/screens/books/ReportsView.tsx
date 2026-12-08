@@ -4,36 +4,22 @@ import { View, Text } from 'react-native';
 import { ArrowDownLeft, ArrowUpRight, Landmark, TrendingUp } from 'lucide-react-native';
 import { MotionPressable as Pressable } from '../../components/ui/MotionPressable';
 import { MotionSection } from '../../components/ui/MotionSection';
-import { MetricValue } from '../../components/ui/MetricValue';
+import { FinanceMetrics } from '../finance/FinanceUi';
 import { borderRadius } from '../../constants/theme';
-import { brandColors, getCardTone, type CardTone } from '../../constants/experienceColors';
+import { brandColors } from '../../constants/experienceColors';
 import { useTheme } from '../../contexts/ThemeContext';
 import { Report, Account, money, message } from '../../api/books';
 import { Panel, Table, Notice, Action, ui } from './BooksUi';
 import { reportRows, saveCsv } from './export';
 export function Kpis({ report: r }: { report: apiDashboardReport }) {
-  const { isDark } = useTheme();
+  const { colors } = useTheme();
   const date = (value: string) => new Date(`${value}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
-  return (
-    <View style={ui.wrap}>
-      {[
-        { label: 'TOTAL RECEIVABLES', value: r.receivables, note: 'Current unpaid invoices', tone: 'blue', Icon: ArrowDownLeft },
-        { label: 'TOTAL PAYABLES', value: r.payables, note: 'Current unpaid bills', tone: 'rose', Icon: ArrowUpRight },
-        { label: 'CASH & BANK', value: r.cash, note: `As of ${date(r.to)}`, tone: 'honey', Icon: Landmark },
-        { label: 'NET PROFIT', value: r.profit, note: `${date(r.from)} — ${date(r.to)}`, tone: 'lavender', Icon: TrendingUp },
-      ].map(k => {
-        const tone = getCardTone('honey', isDark);
-        return <Panel key={k.label} tone="honey" style={{ flex: 1, minWidth: 185, padding: 16, gap: 14 }}>
-          <View style={[ui.row, { justifyContent: 'space-between' }]}>
-            <Text style={{ color: tone.accent, fontSize: 10, fontWeight: '700', letterSpacing: 0.8, flex: 1 }}>{k.label}</Text>
-            <View style={{ width: 38, height: 38, borderRadius: 13, backgroundColor: tone.cover, alignItems: 'center', justifyContent: 'center' }}><k.Icon size={19} color={tone.accent} /></View>
-          </View>
-          <MetricValue value={money(k.value)} style={{ color: tone.ink, fontVariant: ['tabular-nums'] }} />
-          <Text style={{ color: tone.muted, fontSize: 12, lineHeight: 18 }}>{k.note}</Text>
-        </Panel>;
-      })}
-    </View>
-  );
+  return <FinanceMetrics metrics={[
+    { label: 'TOTAL RECEIVABLES', value: money(r.receivables), hint: 'Unpaid invoices', icon: ArrowDownLeft },
+    { label: 'TOTAL PAYABLES', value: money(r.payables), hint: 'Unpaid bills', icon: ArrowUpRight, color: colors.warning },
+    { label: 'CASH & BANK', value: money(r.cash), hint: `As of ${date(r.to)}`, icon: Landmark, color: colors.info },
+    { label: 'NET PROFIT', value: money(r.profit), hint: `${date(r.from)} – ${date(r.to)}`, icon: TrendingUp },
+  ]} />;
 }
 export function CashChart({ report: r }: { report: apiDashboardReport }) {
   const { colors, isDark } = useTheme();

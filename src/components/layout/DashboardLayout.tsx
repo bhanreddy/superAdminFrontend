@@ -32,6 +32,7 @@ const DashboardShell = React.memo(function DashboardShell({
     isDark,
     zIndex,
     reducedMotion,
+    workspaceModule,
   } = useTheme();
   const { width: screenWidth } = useWindowDimensions();
   const pathname = usePathname();
@@ -40,9 +41,8 @@ const DashboardShell = React.memo(function DashboardShell({
   const isExecutive =
     (pathname === '/' || pathname === '/console') &&
     isFounderOrSuperAdmin(role);
-  const ownLayout = isConnect || isExecutive || /^\/territory(?:\/|$)/.test(pathname || '');
+  const ownLayout = workspaceModule === 'finance' || isConnect || isExecutive || /^\/territory(?:\/|$)/.test(pathname || '');
   const isMobile = screenWidth < layoutTokens.mobileBreakpoint;
-  const isCompactMobile = screenWidth < 480;
 
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -156,7 +156,7 @@ const DashboardShell = React.memo(function DashboardShell({
             },
           ]}
         >
-          {children}
+          <WorkspaceThemeProvider path={pathname || '/'} module={workspaceModule} content>{children}</WorkspaceThemeProvider>
         </View>
       </View>
     </View>

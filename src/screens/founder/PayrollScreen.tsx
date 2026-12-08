@@ -1,6 +1,6 @@
 import { Button } from '../../components/ui/Button';
 import { workspaceUi } from '../../constants/layout';
-import { brandColors, experienceColors } from '../../constants/experienceColors';
+import { brandColors } from '../../constants/experienceColors';
 import React, {
   useCallback,
   useEffect,
@@ -28,12 +28,9 @@ import {
   View,
 } from 'react-native';
 import { Animated } from '../../utils/accessibleAnimation';
-import { LinearGradient } from "expo-linear-gradient";
 import * as DocumentPicker from "expo-document-picker";
 import {
-  BadgeCheck,
   Banknote,
-  Bot,
   BriefcaseBusiness,
   CalendarDays,
   Check,
@@ -58,7 +55,8 @@ import {
   X,
 } from "lucide-react-native";
 import { useTheme } from "../../contexts/ThemeContext";
-import { ConsoleAmbientBackground, bottomTabPad } from "./founderUi";
+import { FinanceAction, FinanceHeader, FinanceMetrics, FinanceScroll, FinanceTabs } from '../finance/FinanceUi';
+import { MotionSection } from '../../components/ui/MotionSection';
 import * as payrollApi from "../../api/payroll";
 import type {
   Employee,
@@ -245,58 +243,6 @@ function PrimaryButton({
       size={compact ? 'sm' : 'md'}
       leftIcon={<Icon size={compact ? 15 : 17} color="#FFFFFF" />}
     />
-  );
-}
-
-function MetricCard({
-  label,
-  value,
-  note,
-  color,
-  icon: Icon,
-  compact,
-}: {
-  label: string;
-  value: string;
-  note: string;
-  color: string;
-  icon: any;
-  compact: boolean;
-}) {
-  const { colors, isDark } = useTheme();
-  return (
-    <View
-      style={[
-        styles.metricCard,
-        compact && styles.metricCardCompact,
-        {
-          backgroundColor: isDark
-            ? "rgba(23,22,37,0.86)"
-            : "rgba(255,255,255,0.9)",
-          borderColor: `${color}28`,
-        },
-        Platform.OS === "web" &&
-          ({ boxShadow: `0 12px 36px ${color}12` } as any),
-      ]}
-    >
-      <View style={[styles.metricIcon, { backgroundColor: `${color}18` }]}>
-        <Icon size={18} color={color} />
-      </View>
-      <Text style={[styles.metricLabel, { color: colors.textSecondary }]}>
-        {label}
-      </Text>
-      <Text
-        style={[
-          styles.metricValue,
-          compact && { fontSize: 20 },
-          { color: colors.textPrimary },
-        ]}
-        numberOfLines={1}
-      >
-        {value}
-      </Text>
-      <Text style={[styles.metricNote, { color }]}>{note}</Text>
-    </View>
   );
 }
 
@@ -508,7 +454,7 @@ export default function PayrollScreen() {
       label: "Monthly gross",
       value: inr(summary?.monthly_gross ?? 0),
       note: "Committed salary",
-      color: PURPLE,
+      color: colors.info,
       icon: WalletCards,
     },
     {
@@ -522,120 +468,30 @@ export default function PayrollScreen() {
       label: "HR documents",
       value: String(summary?.document_count ?? 0),
       note: "Auto archived",
-      color: AMBER,
+      color: colors.warning,
       icon: FileText,
     },
   ];
 
   return (
-    <ConsoleAmbientBackground>
-      <ScrollView
-        style={styles.screen}
-        contentContainerStyle={[
-          styles.content,
-          { paddingBottom: bottomTabPad },
-          width > 1100 && styles.contentWide,
-        ]}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => {
-              setRefreshing(true);
-              load(true);
-            }}
-            tintColor={PURPLE}
-          />
-        }
+    <View style={{ flex: 1, minHeight: 0 }}>
+      <FinanceScroll
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(true); }} tintColor={colors.primary} />}
       >
-        <LinearGradient
-          colors={
-            isDark
-              ? ["#211A3D", "#10182E", "#11131F"]
-              : ["#F1EBFF", "#E9F8FF", "#FFFFFF"]
-          }
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={[
-            styles.hero,
-            {
-              borderColor: isDark
-                ? colors.infoDim
-                : colors.infoDim,
-            },
-          ]}
-        >
-          <View style={styles.heroOrbA} />
-          <View style={styles.heroOrbB} />
-          <View
-            style={[
-              styles.heroTop,
-              compact && { flexDirection: "column", alignItems: "stretch" },
-            ]}
-          >
-            <View style={{ flex: 1 }}>
-              <View style={styles.kicker}>
-                <View style={styles.kickerIcon}>
-                  <Bot size={15} color="#fff" />
-                </View>
-                <Text style={styles.kickerText}>
-                  PEOPLE OPERATIONS · AUTOPILOT ON
-                </Text>
-              </View>
-              <Text
-                style={[
-                  styles.heroTitle,
-                  compact && { fontSize: 29, lineHeight: 34 },
-                  { color: colors.textPrimary },
-                ]}
-              >
-                Your team, paid right. Every month.
-              </Text>
-              <Text style={[styles.heroSub, { color: colors.textSecondary }]}>
-                Salary calculations, payslips and employee
-                certificates—generated from one trusted employee record.
-              </Text>
-            </View>
-            <PrimaryButton
-              label="Add employee"
-              icon={UserPlus}
-              onPress={() => {
-                setEditingEmployee(null);
-                setEmployeeModal(true);
-              }}
-            />
-          </View>
-          <View
-            style={[
-              styles.autopilotStrip,
-              {
-                backgroundColor: isDark
-                  ? colors.infoDim
-                  : "rgba(255,255,255,.72)",
-                borderColor: colors.infoDim,
-              },
-            ]}
-          >
-            <View style={styles.liveDot}>
-              <View style={styles.liveDotInner} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.autoTitle, { color: colors.textPrimary }]}>
-                Payroll autopilot is monitoring {monthLabel(year, month)}
-              </Text>
-              <Text style={[styles.autoSub, { color: colors.textSecondary }]}>
-                Eligible employees are prorated by joining and exit dates. PF,
-                ESI and fixed deductions are calculated automatically.
-              </Text>
-            </View>
-            <Sparkles size={18} color={GREEN} />
-          </View>
-        </LinearGradient>
-
-        <View style={[styles.metrics, compact && styles.metricsCompact]}>
-          {metrics.map((metric) => (
-            <MetricCard key={metric.label} {...metric} compact={compact} />
-          ))}
-        </View>
+        <FinanceHeader
+          title="Payroll"
+          description="Manage employees, salary runs, payslips and certificates."
+          icon={WalletCards}
+          actions={<FinanceAction onHero label="Add employee" icon={UserPlus} onPress={() => {
+            setEditingEmployee(null);
+            setEmployeeModal(true);
+          }} />}
+        />
+        <FinanceMetrics metrics={metrics.map(({ note, ...metric }) => ({
+          ...metric,
+          hint: note,
+          value: loading && !summary ? '—' : metric.value,
+        }))} />
 
         <View
           style={[
@@ -643,48 +499,17 @@ export default function PayrollScreen() {
             compact && { flexDirection: "column", alignItems: "stretch" },
           ]}
         >
-          <View
-            style={[
-              styles.tabs,
-              {
-                backgroundColor: isDark
-                  ? "rgba(255,255,255,.04)"
-                  : colors.infoDim,
-                borderColor: colors.border,
-              },
-            ]}
-          >
-            {(["PEOPLE", "PAYROLL", "DOCUMENTS"] as Tab[]).map((item) => (
-              <Pressable accessibilityRole="button"
-                key={item}
-                onPress={() => setTab(item)}
-                style={[
-                  styles.tab,
-                  tab === item && {
-                    backgroundColor: isDark ? "#2D2550" : "#fff",
-                  },
-                  Platform.OS === "web" && ({ cursor: "pointer" } as any),
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.tabText,
-                    { color: tab === item ? PURPLE : colors.textSecondary },
-                  ]}
-                >
-                  {item === "PEOPLE"
-                    ? "People"
-                    : item === "PAYROLL"
-                      ? "Payroll"
-                      : "Documents"}
-                </Text>
-                {item === "PAYROLL" && runs.length > 0 && (
-                  <View style={styles.tabCount}>
-                    <Text style={styles.tabCountText}>{runs.length}</Text>
-                  </View>
-                )}
-              </Pressable>
-            ))}
+          <View style={{ flexGrow: 1, minWidth: 0 }}>
+            <FinanceTabs
+              label="Payroll sections"
+              value={tab}
+              onChange={setTab}
+              items={[
+                { key: 'PEOPLE', label: 'People', icon: Users },
+                { key: 'PAYROLL', label: 'Payroll', icon: WalletCards, count: runs.length || undefined },
+                { key: 'DOCUMENTS', label: 'Documents', icon: FileText },
+              ]}
+            />
           </View>
           {tab === "PEOPLE" && (
             <View
@@ -700,6 +525,7 @@ export default function PayrollScreen() {
               <TextInput
                 value={query}
                 onChangeText={setQuery}
+                accessibilityLabel="Search team"
                 placeholder="Search team"
                 placeholderTextColor={colors.textSecondary}
                 style={[
@@ -744,6 +570,7 @@ export default function PayrollScreen() {
           )}
         </View>
 
+        <MotionSection transitionKey={tab} style={{ gap: 14 }}>
         {error ? (
           <View
             style={[
@@ -815,7 +642,7 @@ export default function PayrollScreen() {
               <EmptyState
                 icon={Banknote}
                 title={`No payroll for ${monthLabel(year, month)}`}
-                message="Run payroll once. The engine will calculate every eligible salary and generate individual payslips."
+                message="Run payroll to calculate eligible salaries, prorate for joining or exit dates, apply deductions and generate payslips."
                 action={
                   <PrimaryButton
                     label="Run payroll now"
@@ -868,7 +695,8 @@ export default function PayrollScreen() {
             )}
           </View>
         )}
-      </ScrollView>
+        </MotionSection>
+      </FinanceScroll>
       <EmployeeModal
         visible={employeeModal}
         employee={editingEmployee}
@@ -890,7 +718,7 @@ export default function PayrollScreen() {
           await openDocument(doc);
         }}
       />
-    </ConsoleAmbientBackground>
+    </View>
   );
 }
 
@@ -1194,7 +1022,7 @@ function EmployeeModal({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const { colors, isDark } = useTheme();
+  const { colors, isDark, reducedMotion } = useTheme();
   const { width } = useWindowDimensions();
   const [form, setForm] = useState<EmployeeInput>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
@@ -1258,7 +1086,7 @@ function EmployeeModal({
     <Modal
       visible={visible}
       transparent
-      animationType="fade"
+      animationType={reducedMotion ? 'none' : 'fade'}
       onRequestClose={onClose}
     >
       <KeyboardAvoidingView
@@ -1731,7 +1559,7 @@ function DocumentModal({
   onClose: () => void;
   onGenerated: (doc: HrDocument) => void;
 }) {
-  const { colors, isDark } = useTheme();
+  const { colors, isDark, reducedMotion } = useTheme();
   const [busy, setBusy] = useState<string | null>(null);
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
@@ -1773,7 +1601,7 @@ function DocumentModal({
     <Modal
       visible={Boolean(employee)}
       transparent
-      animationType="fade"
+      animationType={reducedMotion ? 'none' : 'fade'}
       onRequestClose={onClose}
     >
       <View style={styles.modalBackdrop}>
@@ -1884,156 +1712,12 @@ function DocumentModal({
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  content: { padding: 18, gap: 18 },
-  contentWide: {
-    width: "100%",
-    maxWidth: 1240,
-    alignSelf: "center",
-    paddingHorizontal: 28,
-  },
-  hero: { borderWidth: 1, borderRadius: workspaceUi.cardRadius, padding: workspaceUi.cardPadding, overflow: "hidden" },
-  heroOrbA: {
-    position: "absolute",
-    width: 250,
-    height: 250,
-    borderRadius: 125,
-    backgroundColor: "rgba(139,92,246,.13)",
-    top: -145,
-    right: -45,
-  },
-  heroOrbB: {
-    position: "absolute",
-    width: 160,
-    height: 160,
-    borderRadius: 80,
-    backgroundColor: "rgba(34,211,238,.09)",
-    bottom: -100,
-    left: "45%",
-  },
-  heroTop: { flexDirection: "row", alignItems: "flex-start", gap: 24 },
-  kicker: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 9,
-    marginBottom: 15,
-  },
-  kickerIcon: {
-    width: 30,
-    height: 30,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: PURPLE,
-  },
-  kickerText: {
-    color: PURPLE,
-    fontSize: 10,
-    fontWeight: "900",
-    letterSpacing: 1.1,
-  },
-  heroTitle: {
-    fontSize: workspaceUi.pageTitle.fontSize,
-    lineHeight: workspaceUi.pageTitle.lineHeight,
-    fontWeight: workspaceUi.pageTitle.fontWeight,
-    letterSpacing: -1.25,
-    maxWidth: 710,
-  },
-  heroSub: { fontSize: 14, lineHeight: 21, marginTop: 10, maxWidth: 680 },
-  primaryButton: {
-    height: 48,
-    paddingHorizontal: 18,
-    borderRadius: workspaceUi.controlRadius,
-    overflow: "hidden",
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-  },
-  primaryButtonCompact: { height: 40, borderRadius: 12, paddingHorizontal: 14 },
-  primaryButtonText: { color: "#fff", fontSize: 14, fontWeight: "800" },
-  autopilotStrip: {
-    marginTop: 24,
-    borderWidth: 1,
-    borderRadius: 17,
-    padding: 14,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-  },
-  liveDot: {
-    width: 25,
-    height: 25,
-    borderRadius: 13,
-    backgroundColor: `${GREEN}1C`,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  liveDotInner: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: GREEN,
-  },
-  autoTitle: { fontSize: 12, fontWeight: "800" },
-  autoSub: { fontSize: 10, lineHeight: 15, marginTop: 2 },
-  metrics: { flexDirection: "row", gap: 12 },
-  metricsCompact: { flexWrap: "wrap" },
-  metricCard: {
-    flex: 1,
-    minWidth: 170,
-    padding: workspaceUi.cardPadding,
-    borderRadius: workspaceUi.cardRadius,
-    borderWidth: 1,
-  },
-  metricCardCompact: { minWidth: "46%" as any },
-  metricIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: 13,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 14,
-  },
-  metricLabel: {
-    fontSize: 10,
-    fontWeight: "700",
-    textTransform: "uppercase",
-    letterSpacing: 0.6,
-  },
-  metricValue: {
-    fontSize: 24,
-    fontWeight: "800",
-    letterSpacing: -0.6,
-    marginTop: 5,
-  },
-  metricNote: { fontSize: 10, fontWeight: "700", marginTop: 5 },
   toolbar: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     gap: 14,
   },
-  tabs: { flexDirection: "row", padding: 4, borderWidth: 1, borderRadius: 15 },
-  tab: {
-    minHeight: 37,
-    paddingHorizontal: 17,
-    borderRadius: workspaceUi.chipRadius,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 7,
-  },
-  tabText: { fontSize: 12, fontWeight: "800" },
-  tabCount: {
-    backgroundColor: PURPLE,
-    minWidth: 18,
-    height: 18,
-    borderRadius: 9,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  tabCountText: { color: "#fff", fontSize: 9, fontWeight: "900" },
   search: {
     height: 43,
     minWidth: 240,

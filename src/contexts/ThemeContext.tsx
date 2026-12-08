@@ -7,6 +7,7 @@ import React, {
   useEffect,
 } from 'react';
 import { Appearance, Platform } from 'react-native';
+import { financeColors } from '../constants/financeColors';
 import { syncLiquidGloss } from '../components/ui/liquidGloss';
 import { useAccessibilityPreferences } from '../hooks/useAccessibilityPreferences';
 import {
@@ -183,15 +184,19 @@ export function useTheme() {
 export function WorkspaceThemeProvider({
   path,
   module,
+  content = false,
   children,
 }: {
   path: string;
   module?: WorkspaceModule;
+  content?: boolean;
   children: React.ReactNode;
 }) {
   const base = useTheme();
   const workspaceModule = module || getWorkspaceModule(path);
   const value = useMemo(() => {
+    if (content && workspaceModule !== 'finance') return base;
+    const finance = content ? financeColors[base.isDark ? 'dark' : 'light'] : null;
     const palette = workspaceModules[workspaceModule];
     const tint = base.isDark ? palette.night : palette.tint;
     return {
@@ -199,20 +204,21 @@ export function WorkspaceThemeProvider({
       workspaceModule,
       colors: {
         ...base.colors,
-        headerGradientStart: tint,
-        headerGradientEnd: base.colors.card,
+        ...finance,
+        headerGradientStart: finance ? (base.isDark ? '#163A38' : '#E4F3ED') : tint,
+        headerGradientEnd: finance?.card || base.colors.card,
       },
     };
-  }, [base, workspaceModule]);
+  }, [base, content, workspaceModule]);
   useEffect(() => {
-    if (Platform.OS !== 'web') return;
+    if (content || Platform.OS !== 'web') return;
     try {
       document.documentElement.style.setProperty(
         '--nex-focus',
         value.colors.primary,
       );
     } catch {}
-  }, [value.colors.primary]);
+  }, [content, value.colors.primary]);
   return (
     <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
   );

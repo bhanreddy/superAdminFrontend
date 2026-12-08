@@ -45,6 +45,7 @@ export function syncLiquidGloss(isDark: boolean) {
       transition: background-size 460ms cubic-bezier(.22,1,.36,1), border-color 190ms ease, box-shadow 190ms ease !important;
     }
     ${scope} [data-field-frame] { background-clip: padding-box; }
+    ${scope} [data-finance-tab] { --liquid-sweep-color: transparent; }
     ${scope} :is([data-liquid-surface], [data-liquid-fill]) {
       background-image: linear-gradient(var(--liquid-color), var(--liquid-color)),
         linear-gradient(158deg, var(--liquid-shine), transparent 48%);

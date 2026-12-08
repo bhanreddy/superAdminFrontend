@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ScrollView, View, Text, Platform } from 'react-native';
+import { ActivityIndicator, View, Text, Platform, StyleSheet } from 'react-native';
+import { Building2, ShieldCheck, UserPlus, UserRound, Users } from 'lucide-react-native';
+import { FinanceAction, FinanceEmpty, FinanceHeader, FinanceMetrics, FinanceScroll } from '../finance/FinanceUi';
 import * as Clipboard from 'expo-clipboard';
 import { useTheme } from '../../contexts/ThemeContext';
 import { RouteGuard } from '../../components/auth/RouteGuard';
 import { useAuth } from '../../hooks/useAuth';
 import * as api from '../../api/books';
-import { Action, Panel, Field, Select, Toggle, Notice, Dialog, Table, Badge, ui } from './BooksUi';
+import { Action, Panel, Field, Select, Toggle, Notice, Dialog, Badge } from './BooksUi';
 type Module = { key: string; label: string; actions: { key: string; label: string; permission: string }[] };
 type CompanyAccess = { company_id: string; permissions: string[] };
 type Company = { id: string; name: string };
@@ -18,9 +20,13 @@ function AccessManager() {
   const [form, setForm] = useState<Partial<Account> | null>(null), [busy, setBusy] = useState(false), [error, setError] = useState('');
   const [credential, setCredential] = useState<{ email: string; password: string } | null>(null), [reset, setReset] = useState<Account | null>(null);
   const [notice, setNotice] = useState('');
+  const [loading, setLoading] = useState(true);
   const load = useCallback(async () => {
+    setLoading(true);
+    setError('');
     try { const [c, a, o] = await Promise.all([api.get<Module[]>('/access/catalog'), api.get<Account[]>('/access/users'), api.get<any>('/access/options')]); setCatalog(c); setAccounts(a); setOptions({ companies: o.companies || [], leads: o.leads || [] }); }
     catch (e) { setError(api.message(e)); }
+    finally { setLoading(false); }
   }, []);
   useEffect(() => { void load(); }, [load]);
   function toggle(companyId: string, module: Module, p: string, value: boolean) {
@@ -47,21 +53,62 @@ function AccessManager() {
     try { const r = await api.post(`/access/users/${reset.id}/reset-password`); setCredential({ email: reset.email, password: r.temporary_password }); setReset(null); await load(); }
     catch (e) { setError(api.message(e)); } finally { setBusy(false); }
   }
-  return <ScrollView contentContainerStyle={{ padding: 28, gap: 20 }}>
-    <View style={[ui.row, { flexWrap: 'wrap', justifyContent: 'space-between' }]}>
-      <View style={{ gap: 8, flexGrow: 1, flexShrink: 1, flexBasis: 280, minWidth: 0 }}><Text style={[ui.title, { color: colors.textPrimary }]}>{role === 'CA_LEAD' ? 'CA team' : 'CA access'}</Text><Text style={{ color: colors.textSecondary }}>Choose which Books records and actions each accountant can access.</Text></View>
-      <Action label="Create CA account" onPress={() => { setError(''); setForm({ full_name: '', email: '', role: 'CA', manager_id: isFounder ? options.leads[0]?.id || null : null, status: 'ACTIVE', permissions: [], company_access: [] }); }} />
-    </View>
+  return <FinanceScroll>
+    <FinanceHeader
+      title={role === 'CA_LEAD' ? 'CA team' : 'CA access'}
+      description="Manage accountant accounts and permissions for each company."
+      icon={ShieldCheck}
+      actions={<FinanceAction onHero icon={UserPlus} label="Create CA account" onPress={() => {
+        setError('');
+        setForm({ full_name: '', email: '', role: 'CA', manager_id: isFounder ? options.leads[0]?.id || null : null, status: 'ACTIVE', permissions: [], company_access: [] });
+      }} />}
+    />
+    <FinanceMetrics metrics={[
+      { label: 'CA accounts', value: loading ? '—' : String(accounts.length), icon: Users },
+      { label: 'Active accounts', value: loading ? '—' : String(accounts.filter((account) => account.status === 'ACTIVE').length), icon: ShieldCheck },
+      { label: 'Companies', value: loading ? '—' : String(options.companies.length), icon: Building2, color: colors.info },
+    ]} />
     {!!error && <Notice error text={error} />}{!!notice && <Notice text={notice} />}
     <Notice text="The lead CA oversees accounting for Nexsyrus and Nexmaxx and manages the CA team. Each team member receives separate company permissions. Suspension and password reset revoke active sessions. Only the SuperAdmin can appoint or change a lead CA." />
-    <Panel><Text selectable style={{ color: colors.textPrimary }}>CA login: {Platform.OS === 'web' ? `${window.location.origin}/ca-login` : '/ca-login'}</Text></Panel>
-    <Table rows={accounts} columns={[
-      { key: 'full_name', label: 'Name', width: 180 }, { key: 'email', label: 'Email', width: 270 },
-      { key: 'status', label: 'Status', render: r => <Badge value={r.status.toLowerCase()} /> },
-      { key: 'role', label: 'Role', render: r => <Text style={{ color: colors.textPrimary }}>{r.role === 'CA_LEAD' ? 'Lead CA' : 'CA team member'}</Text> },
-      { key: 'company_access', label: 'Companies', width: 220, render: r => <Text style={{ color: colors.textPrimary }}>{r.role === 'CA_LEAD' ? 'Nexsyrus & Nexmaxx · Full accounting' : r.company_access?.map((a: CompanyAccess) => options.companies.find(c => c.id === a.company_id)?.name).filter(Boolean).join(', ') || 'No company access'}</Text> },
-      { key: 'action', label: 'Actions', width: 290, render: r => <View style={[ui.row, { flexWrap: 'wrap' }]}><Action label="Manage access" secondary onPress={() => { setError(''); setForm({ ...r, company_access: (r.company_access || []).map((c: CompanyAccess) => ({ ...c, permissions: [...c.permissions] })) }); }} /><Action label="Reset password" secondary onPress={() => setReset(r)} /></View> },
-    ]} empty="No CA accounts yet." />
+    <Panel style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', padding: 12 }}>
+      <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 180, gap: 4 }}>
+        <Text style={{ color: colors.textPrimary, fontWeight: '700' }}>Accountant sign-in</Text>
+        <Text selectable style={{ color: colors.textSecondary }}>{Platform.OS === 'web' ? `${window.location.origin}/ca-login` : '/ca-login'}</Text>
+      </View>
+      {Platform.OS === 'web' && <FinanceAction secondary label="Copy sign-in link" onPress={() => { void Clipboard.setStringAsync(`${window.location.origin}/ca-login`).then(() => setNotice('Sign-in link copied.')).catch(() => setError('Could not copy the sign-in link.')); }} />}
+    </Panel>
+    <View style={[styles.directory, { borderColor: colors.border, backgroundColor: colors.surface }]}>
+      <Text accessibilityRole="header" style={[styles.directoryTitle, { color: colors.textPrimary }]}>Account directory</Text>
+      {loading ? <ActivityIndicator accessibilityLabel="Loading CA accounts" color={colors.primary} style={{ padding: 16 }} />
+        : !accounts.length ? <FinanceEmpty icon={Users} title={error ? 'Accounts could not load' : 'No CA accounts yet'}
+            action={error ? <FinanceAction secondary label="Retry" onPress={load} /> : undefined} />
+        : accounts.map((account) => {
+          const lead = account.role === 'CA_LEAD';
+          const companyNames = lead ? 'Nexsyrus & Nexmaxx · Full accounting'
+            : account.company_access?.map((entry) => options.companies.find((company) => company.id === entry.company_id)?.name).filter(Boolean).join(', ') || 'No company access';
+          return <View key={account.id} style={[styles.account, { borderColor: colors.border }]}>
+            <View style={styles.identity}>
+              <View style={[styles.accountIcon, { backgroundColor: colors.primaryMuted }]}><UserRound size={18} color={colors.primary} /></View>
+              <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+                <Text style={{ color: colors.textPrimary, fontWeight: '700' }}>{account.full_name}</Text>
+                <Text selectable style={{ color: colors.textSecondary, fontSize: 12 }}>{account.email}</Text>
+              </View>
+            </View>
+            <View style={styles.assignment}>
+              <Text style={{ color: colors.textPrimary, fontSize: 13, fontWeight: '700' }}>{lead ? 'Lead CA' : 'CA team member'}</Text>
+              <Text style={{ color: colors.textSecondary, fontSize: 12 }}>{companyNames}</Text>
+            </View>
+            <Badge value={account.status.toLowerCase()} />
+            <View style={styles.accountActions}>
+              <FinanceAction secondary label="Manage access" onPress={() => {
+                setError('');
+                setForm({ ...account, company_access: (account.company_access || []).map((entry) => ({ ...entry, permissions: [...entry.permissions] })) });
+              }} />
+              <FinanceAction secondary label="Reset password" onPress={() => setReset(account)} />
+            </View>
+          </View>;
+        })}
+    </View>
     {form && <Dialog title={form.id ? `Access for ${form.email}` : 'Create CA account'} onClose={() => setForm(null)} busy={busy} footer={<><Action label="Cancel" secondary disabled={busy} onPress={() => setForm(null)} /><Action label="Save CA access" disabled={busy} onPress={() => void save()} /></>}>
       {!!error && <Notice error text={error} />}
       <Field label="Full name" value={form.full_name} onChange={v => setForm({ ...form, full_name: v })} />
@@ -84,6 +131,17 @@ function AccessManager() {
       <Text selectable style={{ color: colors.textPrimary }}>{credential.email}</Text><Text selectable style={{ color: colors.textPrimary, fontSize: 19 }}>{credential.password}</Text>
       <Action label="Copy temporary password" secondary onPress={() => { void Clipboard.setStringAsync(credential.password); }} />
     </Dialog>}
-  </ScrollView>;
+  </FinanceScroll>;
 }
 export default function BooksAccessScreen() { const { isFounder, role } = useAuth(); return <RouteGuard allowedRoles={['CA_LEAD']}>{(isFounder || role === 'CA_LEAD') && <AccessManager />}</RouteGuard>; }
+
+
+const styles = StyleSheet.create({
+  directory: { borderWidth: 1, borderRadius: 15 },
+  directoryTitle: { padding: 14, fontSize: 17, fontWeight: '800' },
+  account: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12, padding: 14, borderTopWidth: 1 },
+  identity: { flexGrow: 1, flexShrink: 1, flexBasis: 205, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  accountIcon: { width: 36, height: 36, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
+  assignment: { flexGrow: 1, flexShrink: 1, flexBasis: 170, minWidth: 0, gap: 3 },
+  accountActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
+});

@@ -10,7 +10,6 @@ import React, { createContext, useContext, useState } from 'react';
 import {
   View,
   Text,
-  TextInput,
   ScrollView,
   Modal,
   StyleSheet,
@@ -475,8 +474,8 @@ export function Table({
   const total = columns.reduce((s, c) => s + (c.width || 150), 0);
   return (
     <Panel style={{ padding: 0, overflow: 'hidden' }}>
-      <ScrollView horizontal>
-        <View style={{ minWidth: total, flex: 1 }}>
+      <ScrollView horizontal contentContainerStyle={{ flexGrow: 1 }}>
+        <View style={{ minWidth: total + 36, flex: 1 }}>
           <View
             style={[
               ui.row,
@@ -492,7 +491,7 @@ export function Table({
                 key={c.key}
                 style={[
                   ui.tableHead,
-                  { width: c.width || 150, color: colors.textSecondary },
+                  { flexBasis: c.width || 150, flexGrow: c.width || 150, color: colors.textSecondary },
                 ]}
               >
                 {c.label}
@@ -504,15 +503,15 @@ export function Table({
               {...liquidRowProps}
               key={row.id || row.code || i}
               accessibilityRole={onRow ? 'button' : undefined}
-              onPress={() => onRow?.(row)}
-              style={({ pressed }: any) => [
+              onPress={onRow ? () => onRow(row) : undefined}
+              style={({ pressed, hovered }) => [
                 ui.row,
                 {
                   gap: 0,
                   paddingHorizontal: 18,
                   borderTopWidth: 1,
                   borderColor: colors.border,
-                  backgroundColor: pressed ? colors.hover : 'transparent',
+                  backgroundColor: onRow && (pressed || hovered) ? colors.hover : 'transparent',
                 },
               ]}
             >
@@ -520,8 +519,9 @@ export function Table({
                 <View
                   key={c.key}
                   style={{
-                    width: c.width || 150,
-                    paddingVertical: 15,
+                    flexBasis: c.width || 150,
+                    flexGrow: c.width || 150,
+                    paddingVertical: 11,
                     paddingRight: 16,
                   }}
                 >
@@ -678,7 +678,7 @@ export const ui = StyleSheet.create({
   tableHead: {
     fontSize: 11,
     fontWeight: '700',
-    paddingVertical: 14,
+    paddingVertical: 10,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },

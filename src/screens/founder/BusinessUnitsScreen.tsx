@@ -1,5 +1,5 @@
 import { workspaceUi } from '../../constants/layout';
-import { brandColors, experienceColors } from '../../constants/experienceColors';
+import { brandColors } from '../../constants/experienceColors';
 import React, { useCallback, useMemo, useState } from 'react';
 import {
   View,
@@ -16,22 +16,16 @@ import {
   Linking,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
-import { Search } from 'lucide-react-native';
-import { ScreenHeader } from '../../components/ui/ScreenHeader';
+import { Plus, Search, X, Building, Phone } from 'lucide-react-native';
+import { FinanceAction, FinanceEmpty, FinanceHeader, FinanceScroll } from '../finance/FinanceUi';
+import { MotionSection } from '../../components/ui/MotionSection';
 import { Input } from '../../components/ui/Input';
 import { useTheme } from '../../contexts/ThemeContext';
 import * as founderDb from '../../services/founderSupabase';
 import type { BusinessUnitRow } from '../../types/founder';
-import { styles as ds, INPUT_PLACEHOLDER_COLOR } from '../../theme/styles';
-import {
-  ConsoleAmbientBackground,
-  GlassCard,
-  PrimaryGradientButton,
-  bottomTabPad,
-} from './founderUi';
+import { styles as ds } from '../../theme/styles';
 import { LinearGradient } from 'expo-linear-gradient';
 
-import { X, Building, Phone } from 'lucide-react-native';
 import { pressableWebStyles } from '../../utils/webPressable';
 import { safePressHandler } from '../../utils/safePressHandler';
 
@@ -82,9 +76,10 @@ async function dialPhone(raw: string) {
 }
 
 export default function BusinessUnitsScreen() {
-  const { colors, isDark } = useTheme();
+  const { colors, isDark, reducedMotion } = useTheme();
   const [units, setUnits] = useState<BusinessUnitRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [q, setQ] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [editRow, setEditRow] = useState<BusinessUnitRow | null>(null);
@@ -97,11 +92,12 @@ export default function BusinessUnitsScreen() {
 
   const load = useCallback(async () => {
     setLoading(true);
+    setLoadError('');
     try {
       const list = await founderDb.listBusinessUnits(true);
       setUnits(list);
     } catch (e: any) {
-      Alert.alert('Error', e?.message || 'Failed to load units');
+      setLoadError(e?.message || 'Failed to load units');
     } finally {
       setLoading(false);
     }
@@ -219,98 +215,64 @@ export default function BusinessUnitsScreen() {
   };
 
   return (
-    <ConsoleAmbientBackground>
-      <ScreenHeader title="Business units" subtitle="Directory" />
-      <View style={styles.pad}>
-        <View
-          style={[
-            styles.searchWrap,
-            ds.searchBarWrapper,
-            {
-              backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : '#FFFFFF',
-              borderColor: isDark ? colors.border : '#CBD5E1',
-            },
-          ]}
-        >
-          <Search size={18} color={colors.textSecondary} />
-          <TextInput
-            placeholder="Search name, code, or phone"
-            placeholderTextColor={INPUT_PLACEHOLDER_COLOR}
-            value={q}
-            onChangeText={setQ}
-            style={[ds.inputInChrome, styles.searchIn, { color: colors.textPrimary }]}
-          />
-        </View>
+    <View style={{ flex: 1, minHeight: 0 }}>
+      <FinanceScroll>
+        <FinanceHeader
+          title="Business units"
+          description="Manage the units, contacts and plans used to record collections."
+          icon={Building}
+          actions={<FinanceAction onHero label="Create unit" icon={Plus} onPress={openCreate} />}
+        />
+        <MotionSection index={1} style={[styles.directory, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <View style={styles.directoryToolbar}>
+            <View style={{ flexGrow: 1, gap: 4 }}>
+              <Text accessibilityRole="header" style={{ color: colors.textPrimary, fontSize: 18, fontWeight: '800' }}>Unit directory</Text>
+              <Text style={{ color: colors.textSecondary, fontSize: 12 }}>{loading ? 'Loading units…' : `${filtered.length} ${filtered.length === 1 ? 'unit' : 'units'}`}</Text>
+            </View>
+            <View style={[styles.searchWrap, { backgroundColor: colors.inputBg, borderColor: colors.border }]}>
+              <Search size={16} color={colors.textSecondary} />
+              <TextInput
+                accessibilityLabel="Search business units"
+                placeholder="Search name, code or phone"
+                placeholderTextColor={colors.textTertiary}
+                value={q}
+                onChangeText={setQ}
+                style={[ds.inputInChrome, styles.searchIn, { color: colors.textPrimary }]}
+              />
+            </View>
+          </View>
+          {loading ? (
+            <ActivityIndicator accessibilityLabel="Loading business units" color={colors.primary} style={{ padding: 24 }} />
+          ) : loadError ? (
+            <FinanceEmpty icon={Building} title="Units could not load" description={loadError} action={<FinanceAction secondary label="Retry" onPress={load} />} />
+          ) : !filtered.length ? (
+            <FinanceEmpty icon={q ? Search : Building} title={q ? 'No matching units' : 'No business units yet'}
+              action={q ? <FinanceAction secondary label="Clear search" onPress={() => setQ('')} /> : undefined} />
+          ) : filtered.map((u) => (
+            <View key={u.id} style={[styles.directoryRow, { borderColor: colors.border }]}>
+              <View style={[styles.unitIcon, { backgroundColor: colors.primaryMuted }]}><Building size={19} color={colors.primary} /></View>
+              <View style={{ flexGrow: 1, flexBasis: 170, minWidth: 0, gap: 4 }}>
+                <Text style={[styles.nm, { color: colors.textPrimary }]}>{u.name}</Text>
+                <Text style={{ color: colors.textSecondary, fontSize: 12 }}>{u.code || 'No code'}{u.phone?.trim() ? ` · ${u.phone.trim()}` : ''}</Text>
+              </View>
+              <View style={{ minWidth: 90, gap: 3 }}>
+                <Text style={{ color: colors.textPrimary, fontWeight: '800', fontVariant: ['tabular-nums'] }}>
+                  {parseSubscriptionPrice(u.subscription_price) != null ? founderDb.formatInr(parseSubscriptionPrice(u.subscription_price)!, 0) : '—'}
+                </Text>
+                <Text style={{ color: colors.textSecondary, fontSize: 12 }}>{subscriptionLabel(u.subscription_plan)}</Text>
+              </View>
+              <Text style={{ color: u.is_active ? colors.success : colors.textSecondary, fontSize: 12, fontWeight: '700' }}>{u.is_active ? 'Active' : 'Inactive'}</Text>
+              <View style={styles.unitActions}>
+                {!!u.phone?.trim() && <FinanceAction secondary label="Call" icon={Phone} onPress={() => dialPhone(u.phone!)} />}
+                <FinanceAction secondary label="Edit" onPress={() => openEdit(u)} />
+                <FinanceAction secondary label={u.is_active ? 'Deactivate' : 'Activate'} onPress={() => toggleActive(u)} />
+              </View>
+            </View>
+          ))}
+        </MotionSection>
+      </FinanceScroll>
 
-        <View style={{ marginVertical: 12 }}>
-          <PrimaryGradientButton label="＋ Create unit" onPress={openCreate} />
-        </View>
-
-        {loading ? (
-          <ActivityIndicator color={brandColors.violet} style={{ marginTop: 24 }} />
-        ) : (
-          <ScrollView
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={{ paddingBottom: bottomTabPad }}
-          >
-            {filtered.map((u) => (
-              <GlassCard key={u.id} style={{ marginBottom: 12 }}>
-                <View style={styles.row}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.nm, { color: colors.textPrimary }]}>{u.name}</Text>
-                    <Text style={[styles.cd, { color: colors.textSecondary }]}>
-                      {u.code || 'No code'} · {u.is_active ? 'Active' : 'Inactive'}
-                    </Text>
-                    <Text style={[styles.metaLine, { color: colors.textSecondary }]}>
-                      {parseSubscriptionPrice(u.subscription_price) != null
-                        ? founderDb.formatInr(parseSubscriptionPrice(u.subscription_price)!, 0)
-                        : '—'}{' '}
-                      · {subscriptionLabel(u.subscription_plan)}
-                    </Text>
-                    {u.phone?.trim() ? (
-                      <Text style={[styles.phoneLine, { color: colors.textSecondary }]}>{u.phone.trim()}</Text>
-                    ) : null}
-                  </View>
-                </View>
-                <View style={styles.btns}>
-                  {u.phone?.trim() ? (
-                    <Pressable accessibilityRole="button"
-                      onPress={() => dialPhone(u.phone!)}
-                      style={({ pressed }) => [styles.textBtn, ...pressableWebStyles(pressed, { pressedOpacity: 0.85 })]}
-                    >
-                      <View style={styles.callRow}>
-                        <Phone size={14} color="#335F90" />
-                        <Text style={{ color: '#335F90', fontWeight: '800' }}>Call</Text>
-                      </View>
-                    </Pressable>
-                  ) : null}
-                  <Pressable accessibilityRole="button"
-                    onPress={() => openEdit(u)}
-                    style={({ pressed }) => [styles.textBtn, ...pressableWebStyles(pressed, { pressedOpacity: 0.85 })]}
-                  >
-                    <Text style={{ color: '#38C8F4', fontWeight: '800' }}>Edit</Text>
-                  </Pressable>
-                  <Pressable accessibilityRole="button"
-                    onPress={() => toggleActive(u)}
-                    style={({ pressed }) => [styles.textBtn, ...pressableWebStyles(pressed, { pressedOpacity: 0.85 })]}
-                  >
-                    <Text style={{ color: u.is_active ? colors.error : '#335F90', fontWeight: '800' }}>
-                      {u.is_active ? 'Deactivate' : 'Activate'}
-                    </Text>
-                  </Pressable>
-                </View>
-              </GlassCard>
-            ))}
-            {filtered.length === 0 ? (
-              <Text style={{ color: colors.textSecondary, textAlign: 'center', marginTop: 24 }}>
-                No units match search.
-              </Text>
-            ) : null}
-          </ScrollView>
-        )}
-      </View>
-
-      <Modal visible={modalOpen} animationType="slide" transparent>
+      <Modal visible={modalOpen} animationType={reducedMotion ? 'none' : 'fade'} transparent onRequestClose={() => { if (!saving) setModalOpen(false); }}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           style={styles.modalBackdrop}
@@ -442,28 +404,32 @@ export default function BusinessUnitsScreen() {
           </View>
         </KeyboardAvoidingView>
       </Modal>
-    </ConsoleAmbientBackground>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  pad: { flex: 1, paddingHorizontal: 0, paddingTop: 8 },
+  directory: { borderWidth: 1, borderRadius: 16, overflow: 'hidden' },
+  directoryToolbar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', padding: 14, gap: 10 },
+  directoryRow: { borderTopWidth: 1, padding: 14, gap: 10, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' },
+  unitIcon: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  unitActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+
   searchWrap: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 280,
+    maxWidth: 440,
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: 16,
+    borderRadius: 10,
     borderWidth: 1,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    gap: 10,
+    paddingHorizontal: 12,
+    gap: 8,
   },
   searchIn: { flex: 1, fontSize: 16, paddingVertical: 4 },
-  row: { flexDirection: 'row' },
   nm: { fontSize: 17, fontWeight: '800' },
-  cd: { fontSize: 12, marginTop: 4, fontWeight: '600' },
-  metaLine: { fontSize: 11, marginTop: 6, fontWeight: '600', opacity: 0.95 },
-  phoneLine: { fontSize: 12, marginTop: 5, fontWeight: '600' },
-  callRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   fieldLabel: {
     fontSize: 12,
     fontWeight: '700',
@@ -493,8 +459,6 @@ const styles = StyleSheet.create({
   planChipOn: {
     borderWidth: 1.5,
   },
-  btns: { flexDirection: 'row', justifyContent: 'flex-end', gap: 20, marginTop: 12 },
-  textBtn: { paddingVertical: 6 },
   modalBackdrop: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.7)',
