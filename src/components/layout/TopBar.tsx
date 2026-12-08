@@ -173,7 +173,7 @@ export const TopBar = React.memo(function TopBar({
             style={[styles.separator, { backgroundColor: colors.divider }]}
           />
         )}
-        <WorkspaceProfile key={user?.id} name={name} email={user?.email || currentAdmin?.email}
+        <WorkspaceProfile key={`${selectedCluster?.cluster_id}:${user?.id}`} name={name} email={user?.email || currentAdmin?.email}
           accountId={user?.id || ''} role={roleLabel} employeeId={employeeId}
           workspace={selectedCluster?.label || 'SuperAdmin'} compact={width < 900} />
         <MotionPressable

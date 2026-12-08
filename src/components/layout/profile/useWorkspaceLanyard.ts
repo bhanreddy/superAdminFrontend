@@ -1,269 +1,239 @@
 import { useEffect, useRef } from 'react';
 
-type Point = { x: number; y: number; previousX: number; previousY: number };
-const SEGMENTS = 12;
 const TAP_DISTANCE = 6;
-const MAX_PULL_DISTANCE = 180;
+const MAX_DROP = 42;
+const SWING_DEGREES_PER_PIXEL = .085;
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 
 export function useWorkspaceLanyard(brand: string, reducedMotion: boolean) {
   const stageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const railRef = useRef<HTMLDivElement>(null);
   const lanyardRef = useRef<HTMLDivElement>(null);
+  const tiltRef = useRef<HTMLDivElement>(null);
   const gripRef = useRef<HTMLButtonElement>(null);
   const wasDragged = useRef(false);
 
   useEffect(() => {
     const stage = stageRef.current;
     const canvas = canvasRef.current;
-    const rail = railRef.current;
     const lanyard = lanyardRef.current;
+    const badge = tiltRef.current;
     const grip = gripRef.current;
     const ink = canvas?.getContext('2d');
-    if (reducedMotion || !stage || !canvas || !rail || !lanyard || !grip || !ink) return;
+    if (reducedMotion || !stage || !canvas || !lanyard || !badge || !grip || !ink) return;
 
-    const still = window.matchMedia('(prefers-reduced-motion: reduce), (max-height: 460px)');
+    const still = window.matchMedia('(prefers-reduced-motion: reduce), (max-height: 480px)');
     const letters = Array.from(brand);
-    let frame = 0;
-    let lastFrame = 0;
-    let remainder = 0;
-    let lastActivity = 0;
+    const position = { x: 0, y: 0, vx: 0, vy: 0 };
+    const target = { x: 0, y: 0, tiltX: 0, tiltY: 0 };
+    let tiltX = 0;
+    let tiltY = 0;
     let width = 0;
     let height = 0;
-    let spacing = 0;
-    let stretchedSpacing = 0;
-    let anchor = { x: 0, y: 7 };
-    let points: Point[] = [];
-    let drag: { id: number; startX: number; startY: number; offsetX: number; offsetY: number; dx: number; dy: number; lastMove: number } | null = null;
+    let anchorY = 0;
+    let maxSwing = 0;
+    let frame = 0;
+    let lastTime = 0;
+    let hoverBounds: DOMRect | null = null;
+    let drag: { id: number; startX: number; startY: number; x: number; y: number } | null = null;
 
-    const resize = () => {
-      const strapLength = clamp(window.innerHeight * .17, 76, 136);
-      stage.style.setProperty('--lanyard-space', `${strapLength + 28}px`);
-      ({ width, height } = stage.getBoundingClientRect());
-      const scale = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.round(width * scale);
-      canvas.height = Math.round(height * scale);
-      ink.setTransform(scale, 0, 0, scale, 0, 0);
-      anchor = { x: width / 2, y: 5 };
-      spacing = strapLength / SEGMENTS;
-      stretchedSpacing = spacing;
-      rail.style.left = `${anchor.x}px`;
-      points = Array.from({ length: SEGMENTS + 1 }, (_, i) => {
-        const x = anchor.x - i * 1.4;
-        const y = anchor.y + i * spacing * .22;
-        return { x, y, previousX: x, previousY: y };
-      });
-      if (drag && grip.hasPointerCapture(drag.id)) grip.releasePointerCapture(drag.id);
-      drag = null;
-      lanyard.dataset.dragging = 'false';
-      lastFrame = 0;
-      remainder = 0;
-      lastActivity = performance.now();
-    };
-
-    const simulate = () => {
-      const held = drag && wasDragged.current;
-      const tip = points[SEGMENTS];
-      if (held) {
-        stretchedSpacing = Math.max(spacing, Math.hypot(tip.x - anchor.x, tip.y - anchor.y) / SEGMENTS);
-      } else {
-        stretchedSpacing += (spacing - stretchedSpacing) * .24;
-      }
-      const end = held ? SEGMENTS - 1 : SEGMENTS;
-      for (let i = 1; i <= end; i++) {
-        const point = points[i];
-        const { x, y } = point;
-        point.x += (x - point.previousX) * .977;
-        point.y += (y - point.previousY) * .977 + .55;
-        point.previousX = x;
-        point.previousY = y;
-      }
-
-      for (let pass = 0; pass < 7; pass++) {
-        for (let i = 0; i < SEGMENTS; i++) {
-          const start = points[i];
-          const finish = points[i + 1];
-          const dx = finish.x - start.x;
-          const dy = finish.y - start.y;
-          const length = Math.hypot(dx, dy) || .001;
-          const correction = (length - stretchedSpacing) / length;
-          const pinnedStart = i === 0;
-          const pinnedEnd = held && i === SEGMENTS - 1;
-          if (!pinnedStart) {
-            const share = pinnedEnd ? 1 : .5;
-            start.x += dx * correction * share;
-            start.y += dy * correction * share;
-          }
-          if (!pinnedEnd) {
-            const share = pinnedStart ? 1 : .5;
-            finish.x -= dx * correction * share;
-            finish.y -= dy * correction * share;
-          }
-        }
-      }
-    };
-
-    const draw = () => {
-      const end = points[SEGMENTS];
-      const joint = points[SEGMENTS - 1];
+    const drawRibbons = () => {
+      const center = width / 2;
+      const endX = center + position.x;
+      const endY = anchorY + position.y;
       ink.clearRect(0, 0, width, height);
       for (const side of [-1, 1]) {
-        const offset = side * 35;
+        const startX = center + side * 35;
+        const controlX = (startX + endX) / 2 + side * 9 - position.x * .18;
+        const controlY = endY * .51;
         ink.beginPath();
-        ink.moveTo(anchor.x + offset, anchor.y);
-        for (let i = 1; i < SEGMENTS; i++) {
-          const point = points[i];
-          const next = points[i + 1];
-          const x = point.x + offset * (1 - i / SEGMENTS);
-          const midpoint = (point.x + next.x) / 2 + offset * (1 - (i + .5) / SEGMENTS);
-          ink.quadraticCurveTo(x, point.y, midpoint, (point.y + next.y) / 2);
-        }
-        ink.lineTo(end.x, end.y);
-        ink.lineJoin = 'round';
-        ink.lineCap = 'round';
-        ink.strokeStyle = '#454954';
-        ink.lineWidth = 20;
+        ink.moveTo(startX, 0);
+        ink.quadraticCurveTo(controlX, controlY, endX, endY);
+        ink.strokeStyle = '#53506c';
+        ink.lineWidth = 19;
         ink.stroke();
-        ink.strokeStyle = '#23252e';
+        ink.strokeStyle = '#232037';
         ink.lineWidth = 17;
         ink.stroke();
 
-        ink.fillStyle = '#e5e7ef';
-        ink.font = `700 ${clamp(spacing, 7, 10)}px system-ui, sans-serif`;
-        ink.textAlign = 'center';
-        ink.textBaseline = 'middle';
+        ink.fillStyle = '#e8e0ff';
         letters.forEach((letter, index) => {
-          const position = SEGMENTS * (.17 + .63 * index / Math.max(1, letters.length - 1));
-          const segment = Math.floor(position);
-          const start = points[segment];
-          const finish = points[segment + 1];
-          const fraction = position - segment;
-          const dx = finish.x - start.x - offset / SEGMENTS;
-          const dy = finish.y - start.y;
+          const t = .18 + .62 * index / (letters.length - 1);
+          const u = 1 - t;
+          const x = u * u * startX + 2 * u * t * controlX + t * t * endX;
+          const y = 2 * u * t * controlY + t * t * endY;
+          const dx = u * (controlX - startX) + t * (endX - controlX);
+          const dy = u * controlY + t * (endY - controlY);
           ink.save();
-          ink.translate(start.x + offset * (1 - segment / SEGMENTS) + dx * fraction, start.y + dy * fraction);
+          ink.translate(x, y);
           ink.rotate(Math.atan2(dy, dx) - Math.PI / 2);
           ink.fillText(letter, 0, 0);
           ink.restore();
         });
       }
 
-      const angle = clamp(Math.atan2(end.y - joint.y, end.x - joint.x) - Math.PI / 2, -.45, .45);
-      lanyard.style.setProperty('--lanyard-position', `translate3d(${end.x}px, ${end.y}px, 0) translateX(-50%) rotate(${angle}rad)`);
+      const rotation = -position.x * SWING_DEGREES_PER_PIXEL;
+      lanyard.style.transform = `translate3d(${position.x}px, ${position.y}px, 0) rotate(${rotation}deg)`;
     };
 
     const tick = (time: number) => {
-      const step = 1000 / 60;
-      remainder += lastFrame ? Math.min(time - lastFrame, step * 3) : step;
-      lastFrame = time;
-      while (remainder >= step) {
-        simulate();
-        remainder -= step;
+      const elapsed = lastTime ? Math.min((time - lastTime) / 1000, 1 / 30) : 1 / 60;
+      lastTime = time;
+      const oldX = position.x;
+      const oldY = position.y;
+      const stiffness = drag && wasDragged.current ? 440 : 210;
+      const damping = drag && wasDragged.current ? 32 : 20;
+      // Small integration steps keep the spring stable on different refresh rates.
+      const steps = Math.max(1, Math.ceil(elapsed * 120));
+      const step = elapsed / steps;
+      for (let i = 0; i < steps; i++) {
+        position.vx += ((target.x - position.x) * stiffness - position.vx * damping) * step;
+        position.vy += ((target.y - position.y) * stiffness - position.vy * damping) * step;
+        position.x += position.vx * step;
+        position.y += position.vy * step;
       }
-      draw();
-      frame = drag || time - lastActivity < 2600 ? requestAnimationFrame(tick) : 0;
-      if (!frame) lastFrame = 0;
+
+      const swinging = Math.hypot(position.x - target.x, position.y - target.y) > .08 ||
+        Math.hypot(position.vx, position.vy) > .8;
+      if (!swinging) {
+        position.x = target.x;
+        position.y = target.y;
+        position.vx = position.vy = 0;
+      }
+      if (position.x !== oldX || position.y !== oldY) drawRibbons();
+
+      const tiltAmount = 1 - Math.exp(-elapsed * 22);
+      const tilting = Math.hypot(target.tiltX - tiltX, target.tiltY - tiltY) > .05;
+      const nextX = tilting ? tiltX + (target.tiltX - tiltX) * tiltAmount : target.tiltX;
+      const nextY = tilting ? tiltY + (target.tiltY - tiltY) * tiltAmount : target.tiltY;
+      if (nextX !== tiltX || nextY !== tiltY) {
+        tiltX = nextX;
+        tiltY = nextY;
+        badge.style.transform = tiltX || tiltY ? `rotateX(${tiltX}deg) rotateY(${tiltY}deg)` : '';
+      }
+
+      frame = swinging || tilting ? requestAnimationFrame(tick) : 0;
+      if (!frame) lastTime = 0;
     };
 
-    const wake = () => {
-      lastActivity = performance.now();
-      if (!frame) frame = requestAnimationFrame(tick);
+    const wake = () => { if (!frame) frame = requestAnimationFrame(tick); };
+
+    const resize = () => {
+      width = canvas.clientWidth;
+      height = canvas.clientHeight;
+      const scale = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(width * scale);
+      canvas.height = Math.round(height * scale);
+      ink.setTransform(scale, 0, 0, scale, 0, 0);
+      ink.font = '700 8px system-ui, sans-serif';
+      ink.textAlign = 'center';
+      ink.textBaseline = 'middle';
+      anchorY = lanyard.offsetTop + 7;
+      const drawerWidth = stage.parentElement?.clientWidth ?? width;
+      const edge = (drawerWidth - lanyard.offsetWidth) / 2 - 10;
+      const cardTravel = 1 + badge.offsetHeight * SWING_DEGREES_PER_PIXEL * Math.PI / 180;
+      maxSwing = clamp(edge / cardTravel, 0, 58);
+      target.x = clamp(target.x, -maxSwing, maxSwing);
+      hoverBounds = null;
+      drawRibbons();
     };
 
     const resetTilt = () => {
-      lanyard.style.removeProperty('--badge-tilt-x');
-      lanyard.style.removeProperty('--badge-tilt-y');
+      hoverBounds = null;
+      target.tiltX = target.tiltY = 0;
     };
+    const onLeave = () => {
+      resetTilt();
+      if (!still.matches) wake();
+    };
+
     const onDown = (event: PointerEvent) => {
       if (!event.isPrimary || event.button !== 0) return;
       wasDragged.current = false;
       if (still.matches) return;
-      const end = points[SEGMENTS];
-      drag = {
-        id: event.pointerId, startX: event.clientX, startY: event.clientY,
-        offsetX: event.clientX - end.x, offsetY: event.clientY - end.y,
-        dx: 0, dy: 0, lastMove: 0,
-      };
+      drag = { id: event.pointerId, startX: event.clientX, startY: event.clientY, x: position.x, y: position.y };
       grip.setPointerCapture(event.pointerId);
-      wake();
     };
+
     const onMove = (event: PointerEvent) => {
       if (still.matches) return;
       if (!drag) {
         if (event.pointerType === 'touch') return;
-        const bounds = grip.getBoundingClientRect();
-        const x = clamp((event.clientX - bounds.left) / bounds.width, 0, 1);
-        const y = clamp((event.clientY - bounds.top) / bounds.height, 0, 1);
-        lanyard.style.setProperty('--badge-tilt-x', `${(0.5 - y) * 16}deg`);
-        lanyard.style.setProperty('--badge-tilt-y', `${(x - 0.5) * 16}deg`);
+        hoverBounds ??= grip.getBoundingClientRect();
+        const x = clamp((event.clientX - hoverBounds.left) / hoverBounds.width, 0, 1);
+        const y = clamp((event.clientY - hoverBounds.top) / hoverBounds.height, 0, 1);
+        target.tiltX = (.5 - y) * 12;
+        target.tiltY = (x - .5) * 14;
+        wake();
         return;
       }
       if (event.pointerId !== drag.id) return;
-      if (!wasDragged.current && Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) < TAP_DISTANCE) return;
+      const dx = event.clientX - drag.startX;
+      const dy = event.clientY - drag.startY;
+      if (!wasDragged.current && Math.hypot(dx, dy) < TAP_DISTANCE) return;
+      if (!wasDragged.current) lanyard.dataset.dragging = 'true';
       wasDragged.current = true;
-      lanyard.dataset.dragging = 'true';
       resetTilt();
-      const end = points[SEGMENTS];
-      const halfWidth = lanyard.offsetWidth / 2;
-      const edge = halfWidth * .72;
-      const x = clamp(event.clientX - drag.offsetX, edge, width - edge);
-      const drawerBottom = stage.parentElement?.getBoundingClientRect().bottom ?? stage.getBoundingClientRect().bottom;
-      const visibleHeight = drawerBottom - stage.getBoundingClientRect().top;
-      const availablePull = Math.max(height, visibleHeight) - lanyard.offsetHeight - 16;
-      const lowest = Math.min(anchor.y + SEGMENTS * spacing + MAX_PULL_DISTANCE, availablePull);
-      const y = clamp(event.clientY - drag.offsetY, anchor.y + 12, Math.max(lowest, anchor.y + 12));
-      drag.dx = clamp(x - end.x, -24, 24);
-      drag.dy = clamp(y - end.y, -24, 24);
-      drag.lastMove = event.timeStamp;
-      end.x = x;
-      end.y = y;
-      end.previousX = x;
-      end.previousY = y;
-    };
-    const onRelease = (event: PointerEvent) => {
-      if (!drag || event.pointerId !== drag.id) return;
-      if (wasDragged.current && event.type === 'pointerup' && event.timeStamp - drag.lastMove < 90) {
-        const end = points[SEGMENTS];
-        end.previousX = end.x - drag.dx;
-        end.previousY = end.y - drag.dy;
-      }
-      drag = null;
-      lanyard.dataset.dragging = 'false';
+      target.x = clamp(drag.x + dx, -maxSwing, maxSwing);
+      target.y = clamp(drag.y + dy, -20, MAX_DROP);
       wake();
     };
+
+    const onRelease = (event: PointerEvent) => {
+      if (!drag || event.pointerId !== drag.id) return;
+      drag = null;
+      delete lanyard.dataset.dragging;
+      target.x = target.y = 0;
+      resetTilt();
+      wake();
+    };
+
     const syncMotion = () => {
       cancelAnimationFrame(frame);
-      frame = 0;
+      frame = lastTime = 0;
+      if (drag && grip.hasPointerCapture(drag.id)) grip.releasePointerCapture(drag.id);
+      drag = null;
       resetTilt();
+      tiltX = tiltY = target.x = target.y = position.vx = position.vy = 0;
+      badge.style.removeProperty('transform');
+      lanyard.style.removeProperty('transform');
+      delete lanyard.dataset.dragging;
       stage.dataset.moving = String(!still.matches);
       if (still.matches) return;
+      position.x = -12;
+      position.y = -14;
       resize();
-      draw();
-      frame = requestAnimationFrame(tick);
+      wake();
     };
-    const onResize = () => { if (!still.matches) { resize(); wake(); } };
 
+    const observer = new ResizeObserver(() => { if (!still.matches) { resize(); wake(); } });
+    observer.observe(canvas);
+    observer.observe(badge);
     grip.addEventListener('pointerdown', onDown);
     grip.addEventListener('pointermove', onMove);
-    grip.addEventListener('pointerleave', resetTilt);
+    grip.addEventListener('pointerleave', onLeave);
     grip.addEventListener('pointerup', onRelease);
+    grip.addEventListener('pointercancel', onRelease);
     grip.addEventListener('lostpointercapture', onRelease);
-    window.addEventListener('resize', onResize);
     still.addEventListener('change', syncMotion);
     syncMotion();
+
     return () => {
       cancelAnimationFrame(frame);
+      observer.disconnect();
       delete stage.dataset.moving;
+      delete lanyard.dataset.dragging;
+      badge.style.removeProperty('transform');
+      lanyard.style.removeProperty('transform');
       grip.removeEventListener('pointerdown', onDown);
       grip.removeEventListener('pointermove', onMove);
-      grip.removeEventListener('pointerleave', resetTilt);
+      grip.removeEventListener('pointerleave', onLeave);
       grip.removeEventListener('pointerup', onRelease);
+      grip.removeEventListener('pointercancel', onRelease);
       grip.removeEventListener('lostpointercapture', onRelease);
-      window.removeEventListener('resize', onResize);
       still.removeEventListener('change', syncMotion);
     };
   }, [brand, reducedMotion]);
 
-  return { stageRef, canvasRef, railRef, lanyardRef, gripRef, wasDragged };
+  return { stageRef, canvasRef, lanyardRef, tiltRef, gripRef, wasDragged };
 }
