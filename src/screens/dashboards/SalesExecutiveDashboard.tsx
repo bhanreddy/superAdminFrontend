@@ -9,6 +9,7 @@ import { superAdminApi } from '../../services/apiService';
 import { INTAKE_STATUS, schoolIntakeApi, type IntakeStatus, type SchoolIntake } from '../../services/schoolIntakeService';
 import { borderRadius, theme } from '../../constants/theme';
 import type { CardTone } from '../../constants/experienceColors';
+import { SchoolImsPricingCalculator } from '../sales/SchoolImsPricingCalculator';
 import {
   SalesBadge, SalesEmpty, SalesHeading, SalesHero, SalesIcon, SalesMetrics, SalesPanel, SalesTabs, salesStyles, salesSurfaceProps, useSalesLayout,
 } from '../sales/salesUi';
@@ -95,6 +96,7 @@ export default function SalesExecutiveDashboard() {
       <SalesHero title="My assigned schools" context={['Sales executive', employeeId].filter(Boolean).join(' · ')}
         icon={School} subtitle="Submit school dossiers and follow them through review and implementation."
         action={{ label: 'Onboard a school', onPress: onboard }} />
+      <SchoolImsPricingCalculator />
       <SalesMetrics items={[
         { label: 'Assigned schools', value: loading || schoolError ? '—' : schools.length, icon: School, tone: 'blue' },
         { label: 'Awaiting data', value: loading || schoolError ? '—' : schools.filter(awaitingData).length, icon: Clock3, tone: 'honey' },

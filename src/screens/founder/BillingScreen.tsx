@@ -63,6 +63,7 @@ import type {
   BillingClient,
 } from '../../api/billing';
 import { CollectionsTab } from './CollectionsScreen';
+import NexCoinsSandboxRefunds from './NexCoinsSandboxRefunds';
 
 /* ── Helpers ──────────────────────────────────────────────────────────────── */
 const money = (n: number | string | null | undefined) => {
@@ -306,6 +307,8 @@ export default function BillingScreen() {
           { label: 'Issued value in view', value: loading || listError ? '—' : money(issuedRevenue), icon: ReceiptText, color: colors.info },
         ]} />}
 
+        {Platform.OS === 'web' && process.env.EXPO_PUBLIC_NEX_COINS_FINANCE_SANDBOX_PREVIEW === 'true' && <NexCoinsSandboxRefunds />}
+
         <FinanceTabs items={BILLING_TABS} value={section} onChange={changeSection} label="Billing sections" />
 
         <MotionSection transitionKey={section} style={{ gap: 12 }}>
@@ -472,7 +475,7 @@ function SubscriptionClientCard({ client, onChanged, compact }: { client: Billin
   }, [client]);
 
   const editedSettings = () => ({
-    plan_name: planName.trim() || 'NexSyrus School ERP',
+    plan_name: planName.trim() || (client.kind === 'medical' ? 'Medical POS' : 'NexSyrus School ERP'),
     billing_cycle: cycle,
     subscription_status: status,
     next_due_date: dueDate.trim() || null,
@@ -532,9 +535,9 @@ function SubscriptionClientCard({ client, onChanged, compact }: { client: Billin
         <View style={[st.chevron, { backgroundColor: expanded ? colors.primaryMuted : colors.background }]}><ChevronDown size={16} color={expanded ? colors.primary : colors.textSecondary} style={{ transform: [{ rotate: expanded ? '180deg' : '0deg' }] }} /></View>
       </MotionPressable>
       {expanded && <MotionSection transitionKey="expanded" style={[st.clientEditor, { borderTopColor: colors.border, backgroundColor: colors.inputBg }]}>
-        <Text style={[st.editorHint, { color: colors.textSecondary }]}>{client.kind === 'school' ? 'Configure the school portal, amount due and a courteous reminder. PhonePe checkout is created securely when the admin pays.' : 'Update this medical shop subscription and keep its secure payment link on file.'}</Text>
+        <Text style={[st.editorHint, { color: colors.textSecondary }]}>{client.kind === 'school' ? 'Configure the school portal, amount due and a courteous reminder. PhonePe checkout is created securely when the admin pays.' : 'The shop owner sees this monthly fee in Medical POS before paying with PhonePe.'}</Text>
         <View style={[st.clientFields, compact && { flexDirection: 'column' }]}>
-          <Input containerStyle={compact ? { width: '100%' } : { flex: 1.2, minWidth: 220 }} label="Plan name" value={planName} onChangeText={setPlanName} placeholder="NexSyrus School ERP" />
+          <Input containerStyle={compact ? { width: '100%' } : { flex: 1.2, minWidth: 220 }} label="Plan name" value={planName} onChangeText={setPlanName} placeholder={client.kind === 'medical' ? 'Medical POS' : 'NexSyrus School ERP'} />
           <Input containerStyle={compact ? { width: '100%' } : { flex: 0.8, minWidth: 150 }} label="Amount due (₹)" keyboardType="decimal-pad" value={amountDue} onChangeText={setAmountDue} placeholder="0" />
           <Input containerStyle={compact ? { width: '100%' } : { flex: 0.8, minWidth: 160 }} label="Next due date" value={dueDate} onChangeText={setDueDate} placeholder="YYYY-MM-DD" />
         </View>

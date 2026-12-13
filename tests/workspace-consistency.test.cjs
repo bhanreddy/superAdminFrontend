@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const React = require('react');
 const { create, act } = require('react-test-renderer');
-const { loader, uiLoader, frontend, textOf } = require('./helpers.cjs');
+const { loader, uiLoader, frontend, textOf, pressable } = require('./helpers.cjs');
 const native = {
   View: 'View', Text: 'Text', TextInput: 'TextInput', Image: 'Image',
   Pressable: 'Pressable', ScrollView: 'ScrollView', FlatList: 'FlatList',
@@ -98,6 +98,7 @@ for (const isDark of [false, true]) {
       const permissions = getRolePermissions(role);
       const ui = uiLoader({
         'react-native': salesAction ? { ...native, FlatList: ({ ListHeaderComponent }) => ListHeaderComponent } : native,
+        'react-native-gesture-handler': {},
         'expo-router': { usePathname: () => '/', useRouter: () => ({ push: () => {} }), useFocusEffect: callback => React.useEffect(callback, [callback]) },
         [path.join(frontend, 'src/screens/founder/founderUi.tsx')]: null,
         [path.join(frontend, 'src/contexts/ThemeContext.tsx')]: {
@@ -129,6 +130,7 @@ for (const isDark of [false, true]) {
         if (salesAction) {
           assert.ok(flatten(titleNode.props.style).fontSize < 32, role);
           assert.equal(header.props.action.label, salesAction, role);
+          assert.ok(pressable(screen.root, 'Open SchoolIMS pricing calculator'), role);
         } else {
           assert.equal(flatten(titleNode.props.style).fontSize, workspaceUi.phoneTitle.fontSize, role);
         }

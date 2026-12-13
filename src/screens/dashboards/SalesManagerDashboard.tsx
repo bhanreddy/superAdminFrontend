@@ -7,6 +7,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { superAdminApi } from '../../services/apiService';
 import { superAdminClient } from '../../api/superAdminClient';
 import { borderRadius, theme } from '../../constants/theme';
+import { SchoolImsPricingCalculator } from '../sales/SchoolImsPricingCalculator';
 import {
   SalesBadge, SalesEmpty, SalesHeading, SalesHero, SalesIcon, SalesMetrics, SalesPanel, SalesTabs, salesStyles, salesSurfaceProps, useSalesLayout,
 } from '../sales/salesUi';
@@ -88,6 +89,7 @@ export default function SalesManagerDashboard() {
       <SalesHero title="Sales pipeline" context={['Sales manager', employeeId].filter(Boolean).join(' · ')} icon={Users}
         subtitle="Track school readiness, executive coverage, and requirements from the field."
         action={{ label: 'Manage team', onPress: () => router.push('/(app)/users') }} />
+      <SchoolImsPricingCalculator />
       <SalesMetrics items={[
         { label: 'Pipeline schools', value: loading || errors.schools ? '—' : schools.length, icon: School, tone: 'blue' },
         { label: 'Sales executives', value: loading || errors.team ? '—' : executives.length, icon: Users, tone: 'lavender' },

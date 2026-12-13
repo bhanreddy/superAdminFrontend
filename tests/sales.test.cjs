@@ -3,8 +3,46 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const React = require('react');
 const { create, act } = require('react-test-renderer');
-const { uiLoader, frontend, pressable, textOf } = require('./helpers.cjs');
+const { loader, uiLoader, frontend, pressable, textOf } = require('./helpers.cjs');
 const screenPath = (name) => path.join(frontend, `src/screens/sales/${name}.tsx`);
+
+test('SchoolIMS pricing uses the new tier at each enrollment boundary for all three plans', () => {
+  const { estimateSchoolImsPricing, plans } = loader()(path.join(frontend, 'src/screens/sales/schoolImsPricing.ts'));
+  const boundaryRates = [
+    [1, [19, 25, 29]], [299, [19, 25, 29]], [300, [15, 21, 24]],
+    [699, [15, 21, 24]], [700, [14, 19, 22]], [899, [14, 19, 22]],
+    [900, [13, 18, 21]], [1199, [13, 18, 21]], [1200, [12, 16, 19]],
+    [1499, [12, 16, 19]], [1500, [9, 12, 15]], [3500, [9, 12, 15]],
+  ];
+  for (const [students, rates] of boundaryRates) {
+    plans.forEach((plan, index) => {
+      const { rate, monthly, annual } = estimateSchoolImsPricing(students.toLocaleString('en-IN'), plan);
+      assert.equal(rate, rates[index], `${students} students on ${plan}`);
+      assert.equal(monthly, students * rates[index]);
+      assert.equal(annual, monthly * 12);
+    });
+  }
+  for (const input of ['', '0', '-300', '300.5', 'school', '9007199254740991']) {
+    assert.equal(estimateSchoolImsPricing(input, 'Standard'), null);
+  }
+});
+
+test('SchoolIMS quotation prints the selected rate and escapes the recipient and editable contact details', () => {
+  const load = loader();
+  const { estimateSchoolImsPricing } = load(path.join(frontend, 'src/screens/sales/schoolImsPricing.ts'));
+  const { quotationFilename, quotationMarkup } = load(path.join(frontend, 'src/screens/sales/schoolImsQuotation.ts'));
+  const school = 'విద్యా Academy & Junior College';
+  const html = quotationMarkup({
+    school, repName: '<school rep>', email: 'rep@example.test', phone: '+91 90000 12345',
+    plan: 'Premium', estimate: estimateSchoolImsPricing('1500', 'Premium'), issuedOn: new Date('2026-12-11T20:00:00Z'),
+  });
+  for (const text of ['విద్యా Academy &amp; Junior College', '&lt;school rep&gt;', 'rep@example.test', '+91 90000 12345',
+    '12 December 2026', 'Premium', '1,500', '₹15', '₹22,500', '₹2,70,000']) {
+    assert.ok(html.includes(text), text);
+  }
+  assert.ok(!html.includes('<school rep>'));
+  assert.equal(quotationFilename('../' + school), 'SchoolIMS-విద్యా-Academy-Junior-College-Quotation.pdf');
+});
 
 test('sales playbook searches source content and filters incumbent chapters', async () => {
   const Screen = uiLoader()(screenPath('SalesPlaybookScreen')).default;

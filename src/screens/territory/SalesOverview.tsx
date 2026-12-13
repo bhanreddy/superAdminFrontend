@@ -14,6 +14,7 @@ import { animation, borderRadius, theme } from '../../constants/theme';
 import { useTerritory } from '../../contexts/TerritoryContext';
 import { useTheme } from '../../contexts/ThemeContext';
 import type { Today } from '../../services/territoryService';
+import { SchoolImsPricingCalculator } from '../sales/SchoolImsPricingCalculator';
 import {
   SalesBadge, SalesEmpty, SalesHero, SalesIcon, SalesMetrics, SalesPanel, SalesTabs, salesStyles, useSalesLayout, salesFilledProps,
 } from '../sales/salesUi';
@@ -136,6 +137,7 @@ export function SalesOverview({ dashboard = false, onSchools, onDays, onReviewBu
       </SalesHero>
     )}
     {navigation}
+    <SchoolImsPricingCalculator />
 
     {error ? <SalesPanel title="Couldn’t refresh sales" tone="rose">
       <Copy tone="error">{error}</Copy>

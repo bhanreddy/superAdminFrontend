@@ -11,6 +11,7 @@ import { useSalesCommand } from '../../hooks/useSalesCommand';
 import { crmService } from '../../services/crmService';
 import { normalizeSalesFilters } from '../../services/salesCommandQuery';
 import type { SalesMetric, SalesOpportunityPage, SalesPeriod } from '../../types/crm';
+import { SchoolImsPricingCalculator } from '../sales/SchoolImsPricingCalculator';
 import {
   SalesBadge, SalesEmpty, SalesHero, SalesIcon, SalesMetrics, SalesPanel, SalesTabs, salesStyles, useSalesLayout,
 } from '../sales/salesUi';
@@ -137,6 +138,7 @@ export default function SalesCommandScreen() {
     <SalesHero title="Sales Command" icon={BarChart3} context={summary?.scope_label}
       subtitle="Prioritize follow-ups, review the pipeline, and track school conversions."
       action={{ label: 'Open enquiries', onPress: () => router.push('/(app)/console/enquiries') }} />
+    <SchoolImsPricingCalculator />
     {command.error ? <SalesPanel title="Sales Command needs a refresh" tone="rose">
       <Copy tone="error">{command.error}</Copy><Button title="Retry" size="sm" variant="outline" onPress={command.refresh} />
     </SalesPanel> : null}
