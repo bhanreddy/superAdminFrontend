@@ -45,6 +45,12 @@ export function syncLiquidGloss(isDark: boolean) {
       transition: background-size 460ms cubic-bezier(.22,1,.36,1), border-color 190ms ease, box-shadow 190ms ease !important;
     }
     ${scope} [data-field-frame] { background-clip: padding-box; }
+    /* The dashboard already signals hover and focus on the control itself. */
+    #executive-dashboard ${targets} {
+      --liquid-sweep-color: transparent;
+      transition: opacity 90ms ease !important;
+    }
+    #executive-dashboard [data-liquid-fill] { --liquid-color: transparent; }
     ${scope} [data-finance-tab] { --liquid-sweep-color: transparent; }
     ${scope} :is([data-liquid-surface], [data-liquid-fill]) {
       background-image: linear-gradient(var(--liquid-color), var(--liquid-color)),

@@ -3,6 +3,7 @@ export type CrmTaskStatus = 'OPEN' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
 export type CrmPriority = 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
 
 export interface CrmOverview {
+  openPipeline?: Array<{status:string;currency?:string;count:number;value:number|string|null}>;
   pipeline: Array<{ status: string; count: number; value: number | string }>;
   accounts: Array<{ lifecycle_stage: CrmLifecycle; count: number }>;
   tasks: { open: number; overdue: number; due_today: number };

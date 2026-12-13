@@ -1,13 +1,14 @@
 import { MotionPressable } from '../../components/ui/MotionPressable';
 import React, { useMemo } from 'react';
-import { brandColors } from '../../constants/experienceColors';
+import { MetricValue } from '../../components/ui/MetricValue';
 import { borderRadius } from '../../constants/theme';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
 import { Picker } from '@react-native-picker/picker';
-import { ArrowUpRight } from 'lucide-react-native';
+
 import {
   ds,
+  DashboardLink,
   EmptyNote,
   Panel,
   ResourceStatus,
@@ -43,44 +44,22 @@ export function FinancialPulse({
   const financial = resource.data;
   return (
     <Panel tone="honey" style={{ flex: wide ? 1.7 : undefined }}>
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: 14,
-          justifyContent: 'space-between',
-        }}
-      >
-        <Text style={[ds.eyebrow, { color: p.muted, marginBottom: 0 }]}>
-          FINANCIAL OVERVIEW
-        </Text>
-        <View style={[st.pill, { borderColor: p.line }]}>
-          <View
-            style={{
-              width: 6,
-              height: 6,
-              borderRadius: 3,
-              backgroundColor: p.action,
-            }}
+      <SectionHeading
+        title="Financial summary"
+        action={
+          <DashboardLink
+            accessibilityLabel="Open financial reports"
+            label={phone ? 'Reports' : 'View reports'}
+            onPress={() => onNavigate('/(app)/books?module=reports')}
           />
-          <Text
-            style={{
-              color: p.muted,
-              fontSize: 10,
-              fontWeight: '600',
-            }}
-          >
-            POSTED LEDGER
-          </Text>
-        </View>
-      </View>
+        }
+      />
       <View
         style={{
           flexDirection: 'row',
           flexWrap: 'wrap',
           gap: 5,
-          marginTop: 20,
+          marginTop: 0,
           marginBottom: 14,
         }}
       >
@@ -93,7 +72,10 @@ export function FinancialPulse({
             onPress={() => onPeriodChange(option.value)}
             style={{
               minHeight: 44,
-              paddingHorizontal: 11,
+              paddingHorizontal: phone ? 4 : 14,
+              flexBasis: phone ? '45%' : undefined,
+              flexGrow: phone ? 1 : 0,
+              alignItems: 'center',
               borderRadius: borderRadius.sm,
               justifyContent: 'center',
               backgroundColor:
@@ -102,7 +84,7 @@ export function FinancialPulse({
           >
             <Text
               style={{
-                fontSize: 11,
+                fontSize: 12,
                 fontWeight: '600',
                 color: period === option.value ? p.action : p.muted,
               }}
@@ -117,33 +99,18 @@ export function FinancialPulse({
           Posted revenue ·{' '}
           {PERIODS.find((o) => o.value === period)?.label.toLowerCase()}
         </Text>
-        <Text
-          accessibilityLabel={`Posted revenue ${money(financial?.revenue)}`}
-          style={{
-            color: p.ink,
-            fontSize: phone ? 36 : 44,
-            fontWeight: '600',
-            letterSpacing: -2,
-            marginVertical: 12,
-          }}
-          adjustsFontSizeToFit
-          numberOfLines={1}
-        >
-          {money(financial?.revenue)}
+        <MetricValue
+          value={money(financial?.revenue)}
+          maxFontSize={phone ? 32 : 38}
+          style={{ color: p.ink, letterSpacing: -1.25, marginVertical: 6 }}
+        />
+        <Text style={{ color: p.muted, fontSize: 12, lineHeight: 18 }}>
+          Billing receipts are shown separately.
         </Text>
-        <Text
-          style={{
-            color: p.muted,
-            fontSize: 12,
-            lineHeight: 19,
-          }}
-        >
-          A view of your posted ledger. Billing receipts are shown separately.
-        </Text>
-        <View style={[st.heroMetrics, { borderColor: p.line }]}>
+        <View style={[st.financialMetrics, { borderColor: p.line }]}>
           {[
             ['Expenses', money(financial?.expenses)],
-            ['Net result', money(financial?.net_profit)],
+            ['Net profit', money(financial?.net_profit)],
             [
               'Profit margin',
               financial?.profit_margin == null
@@ -156,37 +123,15 @@ export function FinancialPulse({
               style={{ flex: 1, minWidth: phone ? 105 : 120, gap: 9 }}
             >
               <Text style={{ color: p.muted, fontSize: 11 }}>{label}</Text>
-              <Text
-                style={{
-                  color: p.ink,
-                  fontSize: 21,
-                  fontWeight: '600',
-                  letterSpacing: -0.5,
-                }}
-              >
-                {value}
-              </Text>
+              <MetricValue
+                value={value}
+                maxFontSize={21}
+                style={{ color: p.ink, fontWeight: '600' }}
+              />
             </View>
           ))}
         </View>
       </ResourceStatus>
-      <MotionPressable
-        accessibilityRole="button"
-        accessibilityLabel="Open financial reports"
-        onPress={() => onNavigate('/(app)/books?module=reports')}
-        style={[st.heroLink, { backgroundColor: p.actionFill }]}
-      >
-        <Text
-          style={{
-            color: brandColors.white,
-            fontSize: 12,
-            fontWeight: '700',
-          }}
-        >
-          Explore your books
-        </Text>
-        <ArrowUpRight size={16} color={brandColors.white} />
-      </MotionPressable>
     </Panel>
   );
 }
@@ -203,10 +148,7 @@ export function SpendComposition({
   const spendTotal = spend.reduce((n, r) => n + r.amount, 0);
   return (
     <Panel tone="honey" style={{ flex: 1 }}>
-      <SectionHeading
-        eyebrow="SPENDING IN FOCUS"
-        title="Where this month goes"
-      />
+      <SectionHeading title="Spending this month" />
       <ResourceStatus label="spending categories" resource={resource}>
         {spend.length ? (
           <View style={{ gap: 17 }}>
@@ -275,10 +217,7 @@ export function BillingContext({
   const financial = financialResource.data;
   return (
     <Panel tone="honey" style={{ flex: 1 }}>
-      <SectionHeading
-        eyebrow="FINANCE WITH CONTEXT"
-        title="Receipts & business units"
-      />
+      <SectionHeading title="Billing receipts" />
       <ResourceStatus resource={financialResource} label="billing receipts">
         <Text style={{ color: p.muted, fontSize: 12 }}>
           Client billing collected ·{' '}
@@ -297,8 +236,8 @@ export function BillingContext({
         </Text>
       </ResourceStatus>
       <Text style={[ds.body, { color: p.muted, marginBottom: 12 }]}>
-        Inspect unit collections without changing the platform-wide Books totals
-        above.
+        Select a business unit to see its collections. The totals above cover
+        all units.
       </Text>
       <ResourceStatus resource={units} label="business units">
         <View
@@ -330,7 +269,9 @@ export function BillingContext({
       {unit !== 'ALL' && financial ? (
         <Text style={{ color: p.action, fontSize: 13, marginTop: 12 }}>
           Selected unit collections:{' '}
-          {money(financial.business_unit_collections)}
+          {financial.business_unit_collections == null
+            ? '—'
+            : money(financial.business_unit_collections)}
         </Text>
       ) : null}
     </Panel>

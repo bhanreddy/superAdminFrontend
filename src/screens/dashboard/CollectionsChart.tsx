@@ -52,8 +52,7 @@ export function CollectionsChart({
   return (
     <>
       <SectionHeading
-        eyebrow="THE LONG VIEW"
-        title="Collections & spend"
+        title="Collections and expenses"
         action={
           <View style={{ flexDirection: 'row', gap: 4 }}>
             {[3, 6].map((n) => (
@@ -216,7 +215,7 @@ export function CollectionsChart({
             }}
           >
             <Text style={[ds.body, { color: p.muted, flex: 1, minWidth: 150 }]}>
-              Monthly operations · separate from Books revenue.
+              Monthly totals for approved entries
             </Text>
             <MotionPressable
               accessibilityRole="button"
@@ -260,8 +259,8 @@ export function CollectionsChart({
         </>
       ) : (
         <EmptyNote
-          title="The story starts with your first entry."
-          detail="Approved collection and expense history will appear here. Missing history is never replaced with example figures."
+          title="No collection or expense history yet."
+          detail="The chart will appear when collections or expenses are approved."
         />
       )}
     </>

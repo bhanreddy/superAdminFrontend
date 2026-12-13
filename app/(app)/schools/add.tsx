@@ -26,7 +26,7 @@ const getApiErrorMessage = (err: any, fallback: string) => (
 
 export default function AddSchoolScreen() {
   const { role } = useAuth();
-  if (role === 'SALES_EXECUTIVE') return <SchoolIntakeComposerScreen />;
+  if (role === 'SALES_EXECUTIVE' || role === 'SALES_MANAGER') return <SchoolIntakeComposerScreen />;
   return <DirectSchoolCreateScreen />;
 }
 

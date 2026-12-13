@@ -13,6 +13,8 @@ interface CardProps extends ViewProps {
   variant?: 'default' | 'outlined' | 'elevated' | 'interactive';
   onPress?: () => void;
   noPadding?: boolean;
+  /** Omit the stripe when the content already identifies the category. */
+  accentEdge?: boolean;
   tone?: CardTone;
   material?: CardMaterial;
 }
@@ -22,6 +24,7 @@ export const Card = React.memo(function Card({
   variant = 'default',
   onPress,
   noPadding = false,
+  accentEdge = true,
   tone,
   material = 'neutral',
   ...props
@@ -43,7 +46,7 @@ export const Card = React.memo(function Card({
         colors={[liquidGlossColors[isDark ? 'dark' : 'light'].shine, 'transparent']}
         start={{ x: 0.05, y: 0 }} end={{ x: 0.46, y: 0.74 }}
         style={[StyleSheet.absoluteFill, styles.glossLayer]} />}
-      {paint && material === 'neutral' && <View pointerEvents="none"
+      {accentEdge && paint && material === 'neutral' && <View pointerEvents="none"
         style={[styles.accentEdge, { backgroundColor: paint.accent }]} />}
       {children}
     </>

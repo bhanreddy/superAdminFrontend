@@ -251,7 +251,8 @@ export default function SchoolIntakeComposerScreen() {
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: palette.canvas }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: bottomTabPad }]} keyboardShouldPersistTaps="handled">
-        <SalesHero title="School onboarding" icon={Building2} subtitle="Prepare a school dossier and submit it for founder approval." />
+        <SalesHero title="School onboarding" icon={Building2} subtitle="For an existing sale, submit the linked dossier in the deal’s Implementation tab. Use this form for an independent request."
+          action={process.env.EXPO_PUBLIC_SALES_WORKSPACE==='false'?undefined:{label:'Find a deal',onPress:()=>router.push('/(app)/sales/pipeline' as never)}} />
         <SalesTabs items={[{ key: 'new', label: 'New dossier', icon: Building2 }, { key: 'sent', label: 'Sent for review', icon: ClipboardCheck }]}
           value={mode} onChange={setMode} accessibilityLabel="School dossiers" />
 

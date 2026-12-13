@@ -89,7 +89,7 @@ export function WorkspaceProfile(profile: WorkspaceProfileProps) {
         onClick={() => { dialog.current?.showModal(); setOpen(true); }}>
         <span className="workspace-profile-initials" aria-hidden><ProfilePortrait name={profile.name} photo={photo} /></span>
         {!profile.compact && <span className="workspace-profile-copy"><strong>{profile.name}</strong>
-          <span>{[profile.role, profile.employeeId].filter(Boolean).join(' · ')}</span></span>}
+          <span>{profile.role || profile.employeeId}</span></span>}
       </button>
       <dialog ref={dialog} className="workspace-id-dialog" aria-labelledby={title}
         onClick={(event) => { if (event.target === event.currentTarget) dialog.current?.close(); }}

@@ -86,12 +86,12 @@ export default function SalesManagerDashboard() {
     style={{ backgroundColor: palette.canvas }} contentContainerStyle={styles.content}
     ItemSeparatorComponent={RowSeparator} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={palette.action} />}
     ListHeaderComponent={<View style={styles.header}>
-      <SalesHero title="Sales pipeline" context={['Sales manager', employeeId].filter(Boolean).join(' · ')} icon={Users}
+      <SalesHero title="Team & schools" context={['Sales manager', employeeId].filter(Boolean).join(' · ')} icon={Users}
         subtitle="Track school readiness, executive coverage, and requirements from the field."
         action={{ label: 'Manage team', onPress: () => router.push('/(app)/users') }} />
       <SchoolImsPricingCalculator />
       <SalesMetrics items={[
-        { label: 'Pipeline schools', value: loading || errors.schools ? '—' : schools.length, icon: School, tone: 'blue' },
+        { label: 'Assigned schools', value: loading || errors.schools ? '—' : schools.length, icon: School, tone: 'blue' },
         { label: 'Sales executives', value: loading || errors.team ? '—' : executives.length, icon: Users, tone: 'lavender' },
         { label: 'Awaiting data', value: loading || errors.schools ? '—' : pending, icon: Clock3, tone: 'honey' },
         { label: 'Build ready or live', value: loading || errors.schools ? '—' : ready, icon: CheckCircle2, tone: 'mint' },

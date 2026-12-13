@@ -1,25 +1,6 @@
 import { StyleSheet } from 'react-native';
 import { borderRadius } from '../../constants/theme';
 export const dashboardStyles = StyleSheet.create({
-  header: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 20,
-  },
-  nav: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderBottomWidth: 1,
-  },
-  hero: {
-    borderRadius: borderRadius.xl,
-    padding: 28,
-    minWidth: 0,
-    overflow: 'hidden',
-  },
   pill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -29,7 +10,7 @@ export const dashboardStyles = StyleSheet.create({
     paddingVertical: 7,
     paddingHorizontal: 10,
   },
-  heroMetrics: {
+  financialMetrics: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 16,
@@ -37,33 +18,14 @@ export const dashboardStyles = StyleSheet.create({
     paddingTop: 16,
     marginTop: 16,
   },
-  heroLink: {
-    alignSelf: 'flex-start',
-    minHeight: 44,
-    borderRadius: borderRadius.md,
-    paddingHorizontal: 15,
-    paddingVertical: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 20,
-    marginTop: 16,
-  },
   queueRow: {
     flexDirection: 'row',
     gap: 12,
     alignItems: 'center',
-    minHeight: 76,
+    minHeight: 80,
     paddingVertical: 12,
     borderRadius: borderRadius.sm,
   },
-  network: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    borderWidth: 1,
-    borderRadius: 19,
-    overflow: 'hidden',
-  },
-  networkCell: { minWidth: 0, paddingHorizontal: 22, paddingVertical: 22 },
   launchRow: {
     minHeight: 76,
     flexDirection: 'row',
@@ -104,5 +66,4 @@ export const dashboardStyles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  workspaceCard: { borderWidth: 1, borderRadius: 16, padding: 22, minWidth: 0 },
 });

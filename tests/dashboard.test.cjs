@@ -181,6 +181,10 @@ const baseNative = {
   TextInput: 'TextInput',
   Pressable: 'Pressable',
   ScrollView: 'ScrollView',
+  FlatList: ({ data, renderItem, keyExtractor, ListHeaderComponent, ListEmptyComponent }) =>
+    React.createElement('FlatList', null, ListHeaderComponent,
+      data.length ? data.map((item, index) => React.createElement(React.Fragment,
+        { key: keyExtractor(item) }, renderItem({ item, index }))) : ListEmptyComponent),
   RefreshControl: 'RefreshControl',
   ActivityIndicator: 'ActivityIndicator',
   StyleSheet: { create: (x) => x },
@@ -191,6 +195,9 @@ function workspaceFixture({
   approve = true,
   denied = [],
   financeError = false,
+  width = 390,
+  storage = new Map(),
+  cluster = 'cluster-A',
 } = {}) {
   const calls = [],
     resource = (data) => ({
@@ -222,7 +229,7 @@ function workspaceFixture({
       incomeRows: [],
       expenseV2Rows: [],
     }),
-    enquiries: resource({ unassignedEnquiries: 3 }),
+    enquiries: resource({ enquiriesToday: 5, unassignedEnquiries: 3 }),
     expenses: resource([{}, {}]),
     units: resource([]),
     financial: {
@@ -248,7 +255,12 @@ function workspaceFixture({
     refresh: async () => {},
   };
   const load = uiLoader({
-    'react-native': baseNative,
+    '@react-navigation/native': { useFocusEffect: (fn) => React.useEffect(fn, [fn]) },
+    'react-native': { ...baseNative, useWindowDimensions: () => ({ width, height: 844 }) },
+    '@react-native-async-storage/async-storage': {
+      getItem: async (key) => storage.get(key) ?? null,
+      setItem: async (key, value) => storage.set(key, value),
+    },
     '@react-native-picker/picker': {
       Picker: Object.assign(
         ({ children, ...props }) =>
@@ -260,6 +272,10 @@ function workspaceFixture({
     'react-native-svg': {
       __esModule: true,
       default: 'Svg',
+      G: 'G',
+      Defs: 'Defs',
+      LinearGradient: 'LinearGradient',
+      Stop: 'Stop',
       Line: 'Line',
       Path: 'Path',
       Circle: 'Circle',
@@ -280,7 +296,7 @@ function workspaceFixture({
     },
     [path.join(frontend, 'src/contexts/ClusterContext.tsx')]: {
       useCluster: () => ({
-        selectedCluster: { cluster_id: 'cluster-A', label: 'Cluster A' },
+        selectedCluster: { cluster_id: cluster, label: 'Cluster A' },
       }),
     },
     [path.join(frontend, 'src/screens/dashboard/useDashboardData.ts')]: {
@@ -292,6 +308,7 @@ function workspaceFixture({
       path.join(frontend, 'src/screens/dashboard/ExecutiveDashboard.tsx'),
     ).default,
     calls,
+    data,
   };
 }
 test('finance failure preserves the school portfolio and shows no replacement revenue', () => {
@@ -401,6 +418,7 @@ test('home routing preserves accountant password flow and every specialist dashb
     },
   };
   for (const [file, name] of [
+    ['sales/PipelineScreen', 'Pipeline'],
     ['dashboard/ExecutiveDashboard', 'Executive'],
     ['dashboards/SalesManagerDashboard', 'SalesManager'],
     ['dashboards/SalesExecutiveDashboard', 'SalesExecutive'],
@@ -412,14 +430,15 @@ test('home routing preserves accountant password flow and every specialist dashb
       __esModule: true,
       default: () => React.createElement('RoleView', { name }),
     };
+  mocks[path.join(frontend, 'src/services/salesWorkspace.ts')] = { workspaceEnabled: true };
   const Screen = loader(mocks)(
     path.join(frontend, 'app/(app)/index.tsx'),
   ).default;
   for (const [r, name] of [
     ['FOUNDER', 'Executive'],
     ['SUPER_ADMIN', 'Executive'],
-    ['SALES_MANAGER', 'SalesManager'],
-    ['SALES_EXECUTIVE', 'SalesExecutive'],
+    ['SALES_MANAGER', 'Pipeline'],
+    ['SALES_EXECUTIVE', 'Pipeline'],
     ['IMPLEMENTATION_EXECUTIVE', 'Implementation'],
     ['SUPPORT_MANAGER', 'Support'],
     ['TECHNICAL_SUPPORT', 'Support'],
@@ -612,4 +631,72 @@ test('dashboard foreground and action colours meet normal-text contrast in both 
         `${isDark ? 'dark' : 'light'} ${fg}/${bg}: ${contrast(fg, bg).toFixed(2)}`,
       );
   }
+});
+
+test('home shows live metrics before switching tabs and does not infer an average from zero schools', () => {
+  const f = workspaceFixture({ width: 1440 });
+  f.data.stats.data.total_schools = 0;
+  f.data.stats.data.active_schools = 0;
+  let screen;
+  act(() => { screen = create(React.createElement(f.Screen)); });
+  try {
+    const text = textOf(screen.root);
+    assert.match(text, /Total schools00 active/);
+    assert.match(text, /Students100/);
+    assert.match(text, /Staff members12/);
+    assert.match(text, /Enquiries today53 unassigned overall/);
+    assert.doesNotMatch(text, /per school|Infinity|NaN/);
+    act(() => pressable(screen.root, 'Add school').props.onPress());
+    assert.deepEqual(f.calls, ['/(app)/schools/add']);
+  } finally { act(() => screen.unmount()); }
+});
+
+test('failed enquiry counts stay separate from school totals and offer their own retry', () => {
+  const f = workspaceFixture();
+  let retries = 0;
+  f.data.enquiries = { data: null, error: true, loading: false, reload: async () => retries++ };
+  let screen;
+  act(() => { screen = create(React.createElement(f.Screen)); });
+  try {
+    assert.match(textOf(screen.root), /Students10050 per school/);
+    assert.doesNotMatch(textOf(screen.root), /Enquiries today0/);
+    act(() => pressable(screen.root, 'Retry Enquiries today').props.onPress());
+    assert.equal(retries, 1);
+    assert.ok(pressable(screen.root, 'Open Client billing'));
+  } finally { act(() => screen.unmount()); }
+});
+
+test('stars and view preferences persist per cluster and cannot restore a denied destination', async () => {
+  const storage = new Map();
+  async function render(options) {
+    const f = workspaceFixture({ width: 1440, storage, ...options });
+    let screen;
+    await act(async () => { screen = create(React.createElement(f.Screen)); });
+    return screen;
+  }
+  let screen = await render();
+  const press = (name) => act(() => pressable(screen.root, name).props.onPress());
+  try {
+    press('Star Schools');
+    press('Star Onboarding');
+    press('List view');
+    press('Filter Starred');
+    assert.ok(pressable(screen.root, 'Open Onboarding'));
+    assert.equal(pressable(screen.root, 'Open Client billing'), undefined);
+    act(() => screen.unmount());
+    screen = await render({ cluster: 'cluster-B' });
+    press('Filter Starred');
+    assert.match(textOf(screen.root), /No starred workspaces/);
+    assert.equal(pressable(screen.root, 'Grid view').props.accessibilityState.selected, true);
+    act(() => screen.unmount());
+    screen = await render({ denied: ['checklist.read'] });
+    press('Filter Starred');
+    assert.equal(pressable(screen.root, 'List view').props.accessibilityState.selected, true);
+    assert.ok(pressable(screen.root, 'Open Schools'));
+    assert.equal(pressable(screen.root, 'Open Onboarding'), undefined);
+    press('Unstar Schools');
+    assert.match(textOf(screen.root), /No starred workspaces/);
+    press('Reset workspace filters');
+    assert.ok(pressable(screen.root, 'Open Client billing'));
+  } finally { act(() => screen.unmount()); }
 });

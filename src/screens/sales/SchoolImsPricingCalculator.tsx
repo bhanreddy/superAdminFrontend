@@ -17,6 +17,7 @@ import { borderRadius, theme } from '../../constants/theme';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useAuth } from '../../hooks/useAuth';
 import { SchoolImsQuotationForm } from './SchoolImsQuotationForm';
+import { CatalogueButton } from './SchoolImsCatalogue';
 import { estimateSchoolImsPricing, plans, schoolImsTiers, type SchoolImsEstimate, type SchoolImsPlan } from './schoolImsPricing';
 import type { QuotationDetails } from './schoolImsQuotation';
 import { SalesIcon, salesSurfaceProps, useSalesLayout } from './salesUi';
@@ -25,8 +26,8 @@ const formatINR = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 
 const formatCount = new Intl.NumberFormat('en-IN');
 const planDesign = {
   Core: { icon: Layers, tone: 'blue' },
-  Standard: { icon: Zap, tone: 'lavender' },
-  Premium: { icon: Gem, tone: 'mint' },
+  Premium: { icon: Zap, tone: 'lavender' },
+  Elite: { icon: Gem, tone: 'mint' },
 } satisfies Record<SchoolImsPlan, { icon: typeof Layers; tone: CardTone }>;
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 const webCursor = (cursor: string) => Platform.OS === 'web' ? { cursor } as ViewStyle : undefined;
@@ -45,7 +46,7 @@ export function SchoolImsPricingCalculator() {
   const { palette } = useSalesLayout();
   const [open, setOpen] = useState(false);
   const [enrollment, setEnrollment] = useState('600');
-  const [plan, setPlan] = useState<SchoolImsPlan>('Standard');
+  const [plan, setPlan] = useState<SchoolImsPlan>('Premium');
 
   return <>
     <MotionPressable {...salesSurfaceProps} accessibilityRole="button" accessibilityLabel="Open SchoolIMS pricing calculator"
@@ -55,7 +56,7 @@ export function SchoolImsPricingCalculator() {
       <SalesIcon icon={Calculator} />
       <View style={styles.launcherCopy}>
         <Text style={[styles.launcherTitle, { color: palette.ink }]}>SchoolIMS pricing</Text>
-        <Text style={[styles.caption, { color: palette.muted }]}>Compare plans and build an estimate.</Text>
+        <Text style={[styles.caption, { color: palette.muted }]}>Compare features, plans and rates.</Text>
       </View>
       <View style={[styles.launcherAction, { backgroundColor: palette.inset }]}>
         <Text style={[styles.actionText, { color: palette.action }]}>Open calculator</Text>
@@ -78,7 +79,7 @@ function CalculatorSession({ onClose, ...inputs }: PricingInputs & { onClose: ()
   }));
   const estimate = estimateSchoolImsPricing(inputs.enrollment, inputs.plan);
   const quotationOpen = showQuotation && Boolean(estimate);
-  const title = quotationOpen ? 'SchoolIMS quotation' : 'SchoolIMS pricing calculator';
+  const title = quotationOpen ? 'SchoolIMS estimate' : 'SchoolIMS pricing calculator';
 
   return <PricingWindow title={title} onClose={onClose}>
     {quotationOpen && estimate ? (
@@ -236,10 +237,10 @@ function PricingEstimate({ enrollment, onEnrollmentChange, plan, onPlanChange, e
           <Text style={styles.estimateDetail}>12-month estimate</Text>
           <Text style={styles.annualAmount}>{estimate ? formatINR.format(estimate.annual) : '—'}</Text>
         </View>
-        <Button accessibilityLabel="Create quotation" variant="outline" size="sm"
+        <Button accessibilityLabel="Create estimate" variant="outline" size="sm"
           disabled={!estimate} onPress={onCreateQuotation} style={styles.quotationButton}>
           <FileText size={16} color={salesColors.light.action} />
-          <Text style={[styles.actionText, { color: salesColors.light.action }]}>Create quotation</Text>
+          <Text style={[styles.actionText, { color: salesColors.light.action }]}>Create estimate</Text>
         </Button>
         <Button accessibilityLabel={copyLabel} variant="outline" size="sm"
           disabled={!estimate} onPress={copyEstimate} style={styles.copyButton}>
@@ -249,6 +250,7 @@ function PricingEstimate({ enrollment, onEnrollmentChange, plan, onPlanChange, e
         {copyStatus && !copyStatus.success && <Text accessibilityLiveRegion="polite" style={styles.estimateDetail}>Clipboard unavailable. Try again.</Text>}
       </LinearGradient>
     </View>
+    <CatalogueButton plan={plan} />
     <View style={[styles.rateCard, surface]}>
       <MotionPressable accessibilityRole="button" accessibilityState={{ expanded: showRates }} onPress={() => setShowRates(!showRates)}
         style={styles.rateToggle}>

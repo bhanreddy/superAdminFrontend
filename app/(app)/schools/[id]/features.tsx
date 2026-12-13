@@ -2,6 +2,7 @@ import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from '
 import { ActivityIndicator, FlatList, Modal, ScrollView, StyleSheet, Switch, Text, useWindowDimensions, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ArrowLeft, BookOpen, Check, ChevronRight, CircleHelp, GraduationCap, Layers, LockKeyhole, Power, RotateCcw, Search, ShieldCheck, SlidersHorizontal, Sparkles, X } from 'lucide-react-native';
+import { CatalogueButton, schoolPlanLabel } from '../../../../src/screens/sales/SchoolImsCatalogue';
 import { superAdminApi, SchoolFeature } from '../../../../src/services/apiService';
 import { useFounderAuth } from '../../../../src/hooks/useFounderAuth';
 import { useAuth } from '../../../../src/hooks/useAuth';
@@ -37,7 +38,7 @@ const FeatureCard = memo(function FeatureCard({ feature, parentLabel, busy, savi
         <Text style={[styles.pillText, { color: feature.enabled ? colors.info : colors.textSecondary }]}>{feature.enabled ? 'Enabled' : 'Disabled'}</Text>
       </View>
     </View>
-    <Text style={[styles.category, { color: colors.textTertiary }]}>{categoryName(feature)}</Text>
+    <Text style={[styles.category, { color: colors.textTertiary }]}>{categoryName(feature)}{schoolPlanLabel(feature.key) ? ' · ' + schoolPlanLabel(feature.key) : ''}</Text>
     <Text style={[styles.featureTitle, { color: colors.textPrimary }]}>{feature.label}</Text>
     <Text style={[styles.description, { color: colors.textSecondary }]}>{feature.description || (feature.scope === 'portal' ? 'Control this entry in the student and parent experience.' : 'Manage access to this module for everyone at this school.')}</Text>
     {blocked && <View style={[styles.parentNotice, { backgroundColor: colors.warningDim }]}><LockKeyhole size={13} color={colors.warning} /><Text style={[styles.parentText, { color: colors.warning }]}>Enable {parentLabel || 'the school module'} first</Text></View>}
@@ -145,6 +146,7 @@ export default function SchoolFeatureFlagsScreen() {
     {!canWrite && <View style={[styles.feedback, { backgroundColor: colors.warningDim }]}><LockKeyhole size={17} color={colors.warning} /><Text style={[styles.small, { flex: 1, color: colors.warning }]}>{isApprover ? 'Approver access · You can review settings. A Founder or Superadmin can change them.' : 'Read-only access · You do not have permission to change school features.'}</Text></View>}
     {notice && <View accessibilityRole="alert" style={[styles.feedback, { backgroundColor: colors.successDim }]}><Check size={18} color={colors.success} /><Text style={[styles.small, { color: colors.success, flex: 1 }]}>{notice}</Text></View>}
     {error && <View accessibilityRole="alert" style={[styles.feedback, { backgroundColor: colors.errorDim }]}><CircleHelp size={18} color={colors.error} /><Text style={[styles.small, { color: colors.error, flex: 1 }]}>{error} Your previous settings are still shown.</Text><Button title="Dismiss" variant="ghost" size="sm" onPress={() => setError(null)} /></View>}
+    <View style={{ marginTop: 16 }}><CatalogueButton /></View>
     <View style={[styles.sectionHeading, width < 560 && { alignItems: 'flex-start' }]}><View style={{ flex: 1 }}><Text accessibilityRole="header" style={[styles.sectionTitle, { color: colors.textPrimary }]}>Feature library</Text><Text style={[styles.small, { color: colors.textSecondary }]}>School modules and student portal controls</Text></View>{canWrite && !loading && !loadError && <View style={styles.bulk}><Button title="Disable all" variant="ghost" size="sm" disabled={!!savingKey || !enabledCount} onPress={() => setConfirm(false)} /><Button title="Enable all" variant="outline" size="sm" disabled={!!savingKey || enabledCount === optional.length} onPress={() => setConfirm(true)} /></View>}</View>
     {!loadError && <>
       <View style={[styles.toolbar, width < 560 && { flexDirection: 'column', alignItems: 'stretch' }]}>

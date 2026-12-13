@@ -49,9 +49,9 @@ export function SchoolImsQuotationForm({ plan, estimate, details, onChange, onBa
     try {
       const { downloadSchoolImsQuotation } = await import('./schoolImsQuotationExport');
       await downloadSchoolImsQuotation({ school, repName, phone, email, plan, estimate, issuedOn: new Date() });
-      setNotice(Platform.OS === 'web' ? 'Quotation download started.' : 'Quotation PDF prepared.');
+      setNotice(Platform.OS === 'web' ? 'Estimate download started.' : 'Estimate PDF prepared.');
     } catch {
-      setNotice('Couldn’t export the quotation. Try again.');
+      setNotice('Couldn’t export the estimate. Try again.');
     } finally {
       downloading.current = false;
       setBusy(false);
@@ -88,7 +88,7 @@ export function SchoolImsQuotationForm({ plan, estimate, details, onChange, onBa
       </View>
     </View>
     <View style={[styles.actions, wide && styles.actionsRow]}>
-      <Button title={Platform.OS === 'web' ? 'Download quotation PDF' : 'Save or share PDF'} size="sm"
+      <Button title={Platform.OS === 'web' ? 'Download estimate PDF' : 'Save or share PDF'} size="sm"
         loading={busy} onPress={download} rightIcon={<Download size={16} color="#FFFFFF" />} />
       <Button title="Back to pricing" size="sm" variant="outline" disabled={busy} onPress={onBack}
         leftIcon={<ArrowLeft size={16} color={palette.action} />} />

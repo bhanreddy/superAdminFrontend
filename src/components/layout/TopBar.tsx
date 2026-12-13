@@ -10,6 +10,8 @@ import {
 } from 'react-native';
 import {
   Menu,
+  Layers,
+  ChevronDown,
   Sun,
   Moon,
   Bell,
@@ -57,6 +59,7 @@ export const TopBar = React.memo(function TopBar({
   const connectInDrawer = showMenu && Boolean(role) && width < 380;
   const name = currentAdmin?.full_name || founder?.full_name || 'Team member';
   const module = workspaceModules[workspaceModule];
+  const dashboard = workspaceModule === 'overview';
   const iconStyle = ({ pressed }: any) => [
     styles.iconButton,
     { opacity: pressed ? 0.75 : 1 },
@@ -71,7 +74,7 @@ export const TopBar = React.memo(function TopBar({
         {
           backgroundColor: colors.topbarBg,
           borderBottomColor: colors.topbarBorder,
-          paddingHorizontal: compact ? 10 : 28,
+          paddingHorizontal: compact ? 10 : 24,
         },
       ]}
     >
@@ -87,7 +90,7 @@ export const TopBar = React.memo(function TopBar({
           </MotionPressable>
         )}
         <View style={styles.location}>
-          {!compact && (
+          {!compact && !dashboard && (
             <View
               style={[
                 styles.locationMark,
@@ -101,7 +104,7 @@ export const TopBar = React.memo(function TopBar({
           )}
           <View style={{ flexShrink: 1, minWidth: 0 }}>
             <Text
-              style={[styles.moduleLabel, { color: colors.textPrimary }]}
+              style={[styles.moduleLabel, { color: colors.textPrimary }, !compact && dashboard && styles.dashboardTitle]}
               numberOfLines={1}
             >
               {compact ? 'NexSyrus' : module.label}
@@ -112,23 +115,27 @@ export const TopBar = React.memo(function TopBar({
         {selectedCluster &&
           role !== 'CA' &&
           role !== 'CA_LEAD' &&
-          width >= 1100 && (
+          (width >= 1100 || (dashboard && width >= 720)) && (
             <MotionPressable
               accessibilityRole="button"
               accessibilityLabel={`Switch cluster: ${selectedCluster.label}`}
               onPress={() => router.push('/cluster-selector' as any)}
-              style={[styles.cluster, { backgroundColor: colors.primaryMuted }]}
+              style={styles.cluster}
             >
+              <View style={[styles.separator, { backgroundColor: colors.divider }]} />
+              <Layers size={16} color={colors.textSecondary} />
               <Text
                 numberOfLines={1}
                 style={{
-                  color: colors.primary,
+                  flexShrink: 1,
+                  color: colors.textSecondary,
                   fontSize: 12,
                   fontWeight: '600',
                 }}
               >
                 {selectedCluster.label}
               </Text>
+              <ChevronDown size={14} color={colors.textSecondary} />
             </MotionPressable>
           )}
       </View>
@@ -140,7 +147,7 @@ export const TopBar = React.memo(function TopBar({
           onPress={() => router.push('/(app)/connect' as any)}
           style={iconStyle}
         >
-          <MessageCircle size={19} color={colors.primary} />
+          <MessageCircle size={19} color={colors.textSecondary} />
         </MotionPressable>}
         <MotionPressable
           accessibilityRole="button"
@@ -196,7 +203,7 @@ const styles = StyleSheet.create({
   badge: { position: 'absolute', top: 1, right: 0, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 3, alignItems: 'center', justifyContent: 'center' },
   connectionDot: { position: 'absolute', bottom: 5, right: 5, width: 6, height: 6, borderRadius: 3 },
   topbar: {
-    minHeight: 72,
+    minHeight: 64,
     borderBottomWidth: 1,
     flexDirection: 'row',
     alignItems: 'center',
@@ -232,6 +239,7 @@ const styles = StyleSheet.create({
     borderRadius: 5,
     transform: [{ rotate: '12deg' }],
   },
+  dashboardTitle: { fontSize: 18, letterSpacing: -0.4, fontWeight: '600' },
   moduleLabel: { fontSize: 14, fontWeight: '700', marginBottom: 2 },
   right: { flexDirection: 'row', alignItems: 'center', gap: 3, flexShrink: 0 },
   rightCompact: { gap: 0 },
@@ -243,12 +251,15 @@ const styles = StyleSheet.create({
     borderRadius: 10,
   },
   cluster: {
-    marginLeft: 12,
-    paddingHorizontal: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexShrink: 1,
+    gap: 8,
+    paddingRight: 10,
     minHeight: 44,
     borderRadius: 10,
     justifyContent: 'center',
-    maxWidth: 180,
+    maxWidth: 230,
   },
   separator: { width: 1, height: 28, marginHorizontal: 10 },
 });

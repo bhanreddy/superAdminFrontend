@@ -122,7 +122,7 @@ export function WorkspaceProfile(profile: WorkspaceProfileProps) {
       </LinearGradient>
       {!profile.compact && <View style={styles.triggerCopy}>
         <Text numberOfLines={1} style={[theme.typography.label, { color: paint.ink }]}>{profile.name}</Text>
-        <Text numberOfLines={1} style={[theme.typography.caption, { color: paint.muted }]}>{[profile.role, profile.employeeId].filter(Boolean).join(' · ')}</Text>
+        <Text numberOfLines={1} style={[theme.typography.caption, { color: paint.muted }]}>{profile.role || profile.employeeId}</Text>
       </View>}
     </MotionPressable>
     <Modal visible={open} transparent animationType={reducedMotion ? 'none' : 'fade'} onRequestClose={close}>

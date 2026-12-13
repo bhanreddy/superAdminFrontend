@@ -5,6 +5,7 @@ import { ArrowLeft, ClipboardList, Clock3, FileText, School } from 'lucide-react
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { theme, borderRadius } from '../../constants/theme';
+import { DealContent } from '../sales/DealScreen';
 import { crmService } from '../../services/crmService';
 import { salesFilledProps, SalesBadge, SalesEmpty, SalesHero, SalesIcon, SalesPanel, salesStyles, useSalesLayout } from '../sales/salesUi';
 import { Busy, Copy, formatTime } from '../territory/territoryUi';
@@ -90,6 +91,21 @@ export default function LeadDeskScreen() {
     enquiryId: lead.id, accountId: lead.account_id || '', name: lead.organization || lead.name || '',
   } } as never);
   const togglePanel = (key: string) => { setError(null); setPanel((current) => current === key ? null : key); };
+  if (bundle?.school_sales && process.env.EXPO_PUBLIC_SALES_WORKSPACE !== 'false') return (
+    <ScrollView style={{backgroundColor:palette.canvas}} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <Button title="Back to sales" variant="ghost" onPress={()=>router.canGoBack()?router.back():router.replace('/(app)/sales/pipeline' as never)}/>
+      <DealContent key={leadId} id={leadId} onSaved={()=>void load()}/>
+      <View style={styles.actions}>
+        {lead.account_id && <Button title="Open school prospect" variant="outline" onPress={()=>router.push(`/(app)/console/school-prospects/${lead.account_id}` as never)}/>}
+        <Button title="Capture feedback" variant="outline" onPress={()=>router.push(`/(app)/console/field-feedback?capture=1&source_type=enquiry&source_id=${lead.id}&account_id=${lead.account_id||''}&customer_label=${encodeURIComponent(lead.organization||lead.name||'')}&context_kind=customer_interaction` as never)}/>
+        {lead.account_id && handoff?.status==='SUCCEEDED' && <Button title="Sync activation" variant="outline" disabled={busy}
+          onPress={()=>run(()=>crmService.syncActivation(lead.account_id,{}),'Activation checked against live readiness.')}/>}
+        {!bundle.has_review && canHandoff && handoff?.status!=='SUCCEEDED' && <Button title="Continue school handoff" variant="outline" onPress={openHandoff}/>}
+      </View>
+      {!!notice&&<Copy tone="success">{notice}</Copy>}
+      {!!error&&<Copy tone="error">{error}</Copy>}
+    </ScrollView>
+  );
   return <ScrollView style={{ backgroundColor: palette.canvas }} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
     <Button title="Back to sales" variant="ghost" size="sm" style={styles.start}
       leftIcon={<ArrowLeft size={17} color={palette.action} />}
@@ -192,10 +208,8 @@ export default function LeadDeskScreen() {
             {panel === 'proposal' ? (
               <SalesPanel title="Record a commercial proposal">
                 <Input label="Amount" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" accessibilityLabel="Proposal amount" />
-                <Button title={busy ? 'Saving…' : 'Issue draft'} disabled={busy} onPress={() => run(async () => {
-                  const created = await crmService.createProposal(lead.id, { expected_version: version, amount, currency: 'INR', notes: 'Commercial proposal' });
-                  await crmService.transitionProposal(created.version?.id || created.id, { expected_version: created.lead?.row_version || version, status: 'SENT', delivery_state: 'RECORDED_SENT' });
-                }, 'Proposal delivery status recorded.')} />
+                <Button title={busy ? 'Saving…' : 'Save draft'} disabled={busy} onPress={() => run(() =>
+                  crmService.createProposal(lead.id,{expected_version:version,amount,currency:'INR',notes:'Commercial proposal'}),'Proposal draft saved.')} />
               </SalesPanel>
             ) : null}
             {panel === 'close' ? (
@@ -281,7 +295,7 @@ export default function LeadDeskScreen() {
                 <Text style={{ color: palette.ink }}>{item.proposal_number} v{item.version_no} · {item.status}</Text>
                 <Text style={{ color: palette.muted }}>{item.currency} {item.amount} · {item.delivery_state || 'not sent'}</Text>
                 {canWrite && (item.status === 'DRAFT' || item.status === 'SENT') ? (
-                  <Button title={item.status === 'DRAFT' ? 'Record as sent' : 'Accept'} variant="ghost" disabled={busy} onPress={() => run(() => crmService.transitionProposal(item.version_id, { status: item.status === 'DRAFT' ? 'SENT' : 'ACCEPTED', delivery_state: item.status === 'DRAFT' ? 'RECORDED_SENT' : undefined }), 'Proposal updated.')} />
+                  <Button title={item.status === 'DRAFT' ? 'Record as sent' : 'Accept'} variant="ghost" disabled={busy} onPress={() => run(() => crmService.transitionProposal(item.version_id, { expected_version:version, status: item.status === 'DRAFT' ? 'SENT' : 'ACCEPTED', delivery_state: item.status === 'DRAFT' ? 'RECORDED_SENT' : undefined }), 'Proposal updated.')} />
                 ) : null}
                 {canWrite && item.status !== 'DRAFT' ? (
                   <Button title="Revise" variant="ghost" disabled={busy} onPress={() => run(() => crmService.reviseProposal(item.id, { expected_version: version, amount: item.amount, currency: item.currency, notes: 'Revised' }), 'New proposal version created.')} />

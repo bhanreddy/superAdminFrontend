@@ -2,6 +2,8 @@ import React from 'react';
 import { Redirect } from 'expo-router';
 import { useAuth } from '../../src/hooks/useAuth';
 import { isFounderOrSuperAdmin } from '../../src/constants/rbac';
+import PipelineScreen from '../../src/screens/sales/PipelineScreen';
+import {workspaceEnabled} from '../../src/services/salesWorkspace';
 import ExecutiveDashboard from '../../src/screens/dashboard/ExecutiveDashboard';
 import SalesManagerDashboard from '../../src/screens/dashboards/SalesManagerDashboard';
 import SalesExecutiveDashboard from '../../src/screens/dashboards/SalesExecutiveDashboard';
@@ -30,6 +32,7 @@ export default function DashboardScreen() {
     if (loading && !today) return <Page title="Dashboard"><Busy /></Page>;
     return <ExecutiveDashboard />;
   }
+  if (workspaceEnabled && (role === 'SALES_MANAGER' || role === 'SALES_EXECUTIVE')) return <PipelineScreen home/>;
   if (role === 'SALES_MANAGER') return <SalesManagerDashboard />;
   if (role === 'SALES_EXECUTIVE') return <SalesExecutiveDashboard />;
   if (role === 'IMPLEMENTATION_MANAGER' || role === 'IMPLEMENTATION_EXECUTIVE')

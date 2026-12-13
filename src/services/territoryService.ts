@@ -22,7 +22,7 @@ export interface SchoolRow {
 }
 export interface Contact { id: string; full_name?: string; role_title?: string; phone?: string; email?: string; do_not_contact?: boolean }
 export interface Event { id: string; kind: string; created_at: string; details: Record<string, string | number | null> }
-export interface Followup { id: string; action: string; due_at: string; contact_name?: string }
+export interface Followup { id: string; lead_id?: string; crm_task_id?: string; action: string; due_at: string; contact_name?: string }
 export interface School extends SchoolRow {
   lat?: number; lng?: number; address_line_1?: string; postal_code?: string; udise_code?: string; principal?: string;
   mobile?: string; email?: string; phone?: string; sources: string[]; contact_evidence?: string; open_research?: string;

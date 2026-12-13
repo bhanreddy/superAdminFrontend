@@ -81,7 +81,7 @@ for (const isDark of [false, true]) {
 }
 
 const specialistRoles = [
-  ['SALES_MANAGER', 'SalesManagerDashboard', 'Sales pipeline', 'Manage team'],
+  ['SALES_MANAGER', 'SalesManagerDashboard', 'Team & schools', 'Manage team'],
   ['SALES_EXECUTIVE', 'SalesExecutiveDashboard', 'My assigned schools', 'Onboard a school'],
   ['IMPLEMENTATION_MANAGER', 'ImplementationDashboard', 'Implementation Operations Desk'],
   ['IMPLEMENTATION_EXECUTIVE', 'ImplementationDashboard', 'My Assigned Deployments'],

@@ -57,6 +57,8 @@ export default function TerritorySchool() {
         </View>
       </SalesHero>
     </MotionSection>
+    {process.env.EXPO_PUBLIC_SALES_WORKSPACE!=='false'&&<Button title="View sales opportunities" variant="outline"
+      onPress={()=>router.push(('/(app)/sales/pipeline?account='+school.account_id) as never)}/>}
     <SalesTabs<Panel> items={tabs} value={panel} onChange={setPanel} accessibilityLabel="School record" />
     <MotionSection transitionKey={panel} style={{gap:16}}>
       {panel==='overview' && <SchoolOverview school={school} manager={manager} onChange={saved} wide={wide} />}
@@ -69,6 +71,7 @@ export default function TerritorySchool() {
 }
 
 function SchoolOverview({school,manager,onChange,wide}:{school:School;manager:boolean;onChange:()=>Promise<void>;wide:boolean}) {
+  const router=useRouter();
   const [contact,setContact] = useState({full_name:'',role_title:'Principal',phone:'',email:''});
   const [showForm,setShowForm] = useState(false);
   const [showDemo,setShowDemo] = useState(false);
@@ -125,7 +128,7 @@ function SchoolOverview({school,manager,onChange,wide}:{school:School;manager:bo
       </>}
       {school.followups.map((follow)=><View key={follow.id} style={territoryStyles.row}>
         <View style={territoryStyles.field}><Copy tone="strong">{follow.action} · {formatTime(follow.due_at)}</Copy></View>
-        <Button title="Mark follow-up done" variant="outline" disabled={busy} onPress={()=>run(()=>territoryApi.followup(school.account_id,follow.id))} />
+        {follow.crm_task_id && follow.lead_id?<Button title="Manage follow-up" variant="outline" onPress={()=>router.push({pathname:'/(app)/sales/deal/[id]',params:{id:follow.lead_id}} as never)}/>:<Button title="Mark follow-up done"  variant="outline" disabled={busy} onPress={()=>run(()=>territoryApi.followup(school.account_id,follow.id))} />}
       </View>)}
       {school.visits.map((visit)=><View key={visit.id} style={{ gap: 4 }}>
         <Copy>{formatTime(visit.checkin_at)} · {visitOutcomeLabel(visit.visit_form) ||

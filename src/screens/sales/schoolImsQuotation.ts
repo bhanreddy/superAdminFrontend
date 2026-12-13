@@ -1,4 +1,4 @@
-import type { SchoolImsEstimate, SchoolImsPlan } from './schoolImsPricing';
+import type { SchoolImsEstimate, SavedPlan } from './schoolImsPricing';
 
 export type QuotationDetails = {
   school: string;
@@ -8,15 +8,16 @@ export type QuotationDetails = {
 };
 
 export type SchoolImsQuotation = QuotationDetails & {
-  plan: SchoolImsPlan;
-  estimate: SchoolImsEstimate;
+  plan: SavedPlan;
+  estimate: Omit<SchoolImsEstimate, 'rate'> & { rate: number };
   issuedOn: Date;
+  official?: import('../../services/salesWorkspace').Snapshot & {number:string;version:number};
 };
 
 export const quotationWidth = 794;
 
 const number = new Intl.NumberFormat('en-IN');
-const inr = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 });
+const inr = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const date = new Intl.DateTimeFormat('en-IN', { dateStyle: 'long', timeZone: 'Asia/Kolkata' });
 const htmlEntities: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const escape = (value: string) => value.replace(/[&<>"']/g, (char) => htmlEntities[char]);
@@ -27,12 +28,13 @@ export function quotationFilename(school: string) {
   return ['SchoolIMS', name, 'Quotation'].filter(Boolean).join('-') + '.pdf';
 }
 
-export function quotationMarkup({ school, repName, email, phone, plan, estimate, issuedOn }: SchoolImsQuotation) {
+export function quotationMarkup({ school, repName, email, phone, plan, estimate, issuedOn, official }: SchoolImsQuotation) {
   return `<article class="schoolims-quote">
     <header>
       <div class="wordmark">SchoolIMS</div>
       <div class="date">${escape(date.format(issuedOn))}</div>
-      <h1>Software quotation</h1>
+      <h1>${official ? 'Software quotation · '+escape(official.number)+' v'+official.version : 'Pricing estimate'}</h1>
+      <p class="note">${official ? 'Valid through '+escape(official.validity_date) : 'Indicative only. Request a numbered quotation from the sales team.'}</p>
     </header>
     <section class="recipient">
       <p class="label">Prepared for</p>
@@ -47,9 +49,15 @@ export function quotationMarkup({ school, repName, email, phone, plan, estimate,
           <tr><th scope="row">Rate per student per month</th><td>${inr.format(estimate.rate)}</td></tr>
           <tr class="total"><th scope="row">Monthly total</th><td>${inr.format(estimate.monthly)}</td></tr>
           <tr><th scope="row">12-month estimate</th><td>${inr.format(estimate.annual)}</td></tr>
+          ${official ? `<tr><th scope="row">Discount</th><td>${official.discount}%</td></tr>
+          <tr><th scope="row">12-month subscription</th><td>${inr.format(official.subscription)}</td></tr>
+          <tr><th scope="row">Setup / migration</th><td>${inr.format(official.setup)} / ${inr.format(official.migration)}</td></tr>
+          <tr><th scope="row">Tax amount</th><td>${inr.format(official.tax)}</td></tr>
+          <tr class="total"><th scope="row">First-year total</th><td>${inr.format(official.total)}</td></tr>` : ''}
         </tbody>
       </table>
       <p class="note">All amounts are in INR. The 12-month estimate assumes the same enrollment for all 12 months.</p>
+      ${official ? `<p class="note">${escape(official.custom_terms || 'Subscription only. Confirm implementation, training, support, payment and renewal terms separately.')}</p>` : ''}
     </section>
     <footer>
       <p class="label">Sales contact</p>

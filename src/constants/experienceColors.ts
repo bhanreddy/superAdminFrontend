@@ -277,3 +277,35 @@ export const salesColors = {
   heroLine: '#FFFFFF38',
   heroInset: '#2419557A',
 } as const;
+
+// Executive home keeps the workspace hues on a quieter canvas.
+export const dashboardColors = {
+  light: {
+    canvas: '#F6F7FA',
+    line: '#E1E5EC',
+    muted: '#566378',
+    icon: '#8693A7',
+    selected: brandColors.ink,
+    onSelected: brandColors.white,
+    sky: '#FFF4E7',
+    horizon: '#FFD9BD',
+    ridge: '#EAB396',
+    hills: '#D4927C',
+    sun: '#FFBC58',
+    cloud: '#FFFBF2',
+  },
+  dark: {
+    canvas: liquidGlossColors.dark.canvas,
+    line: liquidGlossColors.dark.line,
+    muted: '#BBC6DB',
+    icon: '#A4B1CD',
+    selected: '#E1E9FA',
+    onSelected: brandColors.navyDeep,
+    sky: '#252C48',
+    horizon: '#584665',
+    ridge: '#765674',
+    hills: '#453D62',
+    sun: '#FFE8AD',
+    cloud: '#60557B',
+  },
+} as const;

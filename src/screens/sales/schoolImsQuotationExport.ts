@@ -2,7 +2,9 @@ import { Platform } from 'react-native';
 import { quotationFilename, quotationMarkup, quotationStyles, quotationWidth, type SchoolImsQuotation } from './schoolImsQuotation';
 
 export async function downloadSchoolImsQuotation(quotation: SchoolImsQuotation) {
-  const filename = quotationFilename(quotation.school);
+  const filename = quotationFilename(quotation.school).replace('Quotation.pdf', quotation.official
+    ? 'Quotation-' + quotation.official.number.replace(/[^A-Z0-9-]/gi, '') + '-v' + quotation.official.version + '.pdf'
+    : 'Estimate.pdf');
   const markup = quotationMarkup(quotation);
 
   if (Platform.OS === 'web') {
@@ -21,7 +23,7 @@ export async function downloadSchoolImsQuotation(quotation: SchoolImsQuotation) 
       const pageWidth = pdf.internal.pageSize.getWidth();
       const pageHeight = pdf.internal.pageSize.getHeight();
       const scale = Math.min(pageWidth / canvas.width, pageHeight / canvas.height);
-      pdf.setProperties({ title: 'SchoolIMS Software Quotation', subject: quotation.school });
+      pdf.setProperties({ title: quotation.official ? 'SchoolIMS Software Quotation' : 'SchoolIMS Pricing Estimate', subject: quotation.school });
       pdf.addImage(canvas, 'PNG', (pageWidth - canvas.width * scale) / 2, 0, canvas.width * scale, canvas.height * scale, undefined, 'FAST');
       pdf.save(filename);
     } finally {

@@ -8,6 +8,12 @@ const screenPath = (name) => path.join(frontend, `src/screens/sales/${name}.tsx`
 
 test('SchoolIMS pricing uses the new tier at each enrollment boundary for all three plans', () => {
   const { estimateSchoolImsPricing, plans } = loader()(path.join(frontend, 'src/screens/sales/schoolImsPricing.ts'));
+  assert.deepEqual(plans, ['Core', 'Premium', 'Elite']);
+  const { revisionPlan } = loader()(path.join(frontend, 'src/screens/sales/schoolImsPricing.ts'));
+  assert.equal(revisionPlan({ plan: 'Basic' }), 'Core');
+  assert.equal(revisionPlan({ plan: 'Standard' }), 'Premium');
+  assert.equal(revisionPlan({ plan: 'Premium' }), 'Elite');
+  assert.equal(revisionPlan({ plan: 'Premium', plan_version: 2 }), 'Premium');
   const boundaryRates = [
     [1, [19, 25, 29]], [299, [19, 25, 29]], [300, [15, 21, 24]],
     [699, [15, 21, 24]], [700, [14, 19, 22]], [899, [14, 19, 22]],
@@ -23,7 +29,7 @@ test('SchoolIMS pricing uses the new tier at each enrollment boundary for all th
     });
   }
   for (const input of ['', '0', '-300', '300.5', 'school', '9007199254740991']) {
-    assert.equal(estimateSchoolImsPricing(input, 'Standard'), null);
+    assert.equal(estimateSchoolImsPricing(input, 'Premium'), null);
   }
 });
 
@@ -34,10 +40,10 @@ test('SchoolIMS quotation prints the selected rate and escapes the recipient and
   const school = 'విద్యా Academy & Junior College';
   const html = quotationMarkup({
     school, repName: '<school rep>', email: 'rep@example.test', phone: '+91 90000 12345',
-    plan: 'Premium', estimate: estimateSchoolImsPricing('1500', 'Premium'), issuedOn: new Date('2026-12-11T20:00:00Z'),
+    plan: 'Elite', estimate: estimateSchoolImsPricing('1500', 'Elite'), issuedOn: new Date('2026-12-11T20:00:00Z'),
   });
   for (const text of ['విద్యా Academy &amp; Junior College', '&lt;school rep&gt;', 'rep@example.test', '+91 90000 12345',
-    '12 December 2026', 'Premium', '1,500', '₹15', '₹22,500', '₹2,70,000']) {
+    '12 December 2026', 'Elite', '1,500', '₹15', '₹22,500', '₹2,70,000']) {
     assert.ok(html.includes(text), text);
   }
   assert.ok(!html.includes('<school rep>'));

@@ -57,8 +57,20 @@ export default function CrmScreen() {
 
   useEffect(() => { load(); }, [load]);
   const onRefresh = useCallback(() => { setRefreshing(true); load(); }, [load]);
-  const pipelineTotal = useMemo(() => overview.pipeline.reduce((n, row) => n + Number(row.count || 0), 0), [overview]);
-  const pipelineValue = useMemo(() => overview.pipeline.reduce((n, row) => n + Number(row.value || 0), 0), [overview]);
+  const {pipeline, pipelineTotal, pipelineValue} = useMemo(()=>{
+    const stages=new Map<string,number>();
+    const values=new Map<string,number>();
+    let total=0;
+    for (const row of overview.openPipeline || overview.pipeline.filter(r=>!['CLOSED','REJECTED'].includes(r.status))){
+      const count=Number(row.count);
+      stages.set(row.status,(stages.get(row.status)||0)+count);
+      total+=count;
+      if('currency' in row && typeof row.currency==='string' && row.value!=null)
+        values.set(row.currency,(values.get(row.currency)||0)+Number(row.value));
+    }
+    return {pipeline:Array.from(stages,([status,count])=>({status,count})),pipelineTotal:total,
+      pipelineValue:Array.from(values,([currency,amount])=>currency+' '+amount.toLocaleString('en-IN')).join(' · ')||'—'};
+  },[overview]);
 
   const metrics = [
     { label: 'Open pipeline', value: pipelineTotal, icon: ContactRound, color: colors.primary },
@@ -89,7 +101,7 @@ export default function CrmScreen() {
             <CircleDollarSign size={18} color={colors.success} />
             <View>
               <Text style={[st.valueLabel, { color: colors.textTertiary }]}>Pipeline value</Text>
-              <Text style={[st.valueText, { color: colors.textPrimary }]}>₹{pipelineValue.toLocaleString('en-IN')}</Text>
+              <Text style={[st.valueText, { color: colors.textPrimary }]}>{pipelineValue}</Text>
             </View>
           </View>
         </LinearGradient>
@@ -130,7 +142,7 @@ export default function CrmScreen() {
               <View style={st.mainColumn}>
                 <SectionTitle title="Pipeline" action="Open enquiries" onPress={() => router.push('/(app)/console/enquiries' as any)} />
                 <GlassCard>
-                  {overview.pipeline.map((row) => {
+                  {pipeline.map((row) => {
                     const pct = pipelineTotal ? Math.max(4, Number(row.count) / pipelineTotal * 100) : 4;
                     return <View key={row.status} style={st.pipelineRow}>
                       <View style={st.rowBetween}><Text style={[st.rowTitle, { color: colors.textPrimary }]}>{row.status}</Text><Text style={[st.rowValue, { color: colors.textPrimary }]}>{row.count}</Text></View>
@@ -139,7 +151,7 @@ export default function CrmScreen() {
                       </View>
                     </View>;
                   })}
-                  {!overview.pipeline.length ? <Text style={{ color: colors.textTertiary }}>No leads in the pipeline yet.</Text> : null}
+                  {!pipeline.length ? <Text style={{ color: colors.textTertiary }}>No leads in the pipeline yet.</Text> : null}
                 </GlassCard>
 
                 <SectionTitle title="Customer accounts" />

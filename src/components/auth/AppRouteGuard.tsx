@@ -9,6 +9,7 @@ import { RouteGuard } from './RouteGuard';
 type RoutePolicy =
   | { pattern: RegExp; allowedRoles: Role[] }
   | { pattern: RegExp; founderOnly: true }
+  | { pattern: RegExp; superAdminOnly: true }
   | { pattern: RegExp; permission: string }
   | { pattern: RegExp; anyPermissions: string[] }
   | { pattern: RegExp; publicForAuthenticated: true };
@@ -18,12 +19,16 @@ type RoutePolicy =
  * fail closed to Founder access until a policy is explicitly added.
  */
 const ROUTE_POLICIES: RoutePolicy[] = [
+  { pattern: /^\/console\/revenue-os(?:\/.*)?$/, superAdminOnly: true },
   {pattern:/^\/question-bank(?:\/.*)?$/,permission:PERMISSIONS.QUESTION_BANK_READ},
   { pattern: /^\/notifications\/?$/, allowedRoles: Object.values(ROLES) },
   { pattern: /^\/connect\/?$/, allowedRoles: Object.values(ROLES) },
   {pattern:/^\/media-qr\/?$/,founderOnly:true},
+  { pattern: /^\/sales\/(?:pipeline|performance|deal\/[^/]+)\/?$/, allowedRoles: [...SALES_ROLES, 'TERRITORY_SUPER_ADMIN'] },
+  { pattern: /^\/sales\/operations\/?$/, allowedRoles: [...SALES_ROLES] },
+  { pattern: /^\/sales\/approvals\/?$/, founderOnly: true },
   { pattern: /^\/field(?:\/.*)?$/, allowedRoles: [...SALES_ROLES] },
-  { pattern: /^\/sales\/(?:playbook|training)\/?$/, allowedRoles: [...SALES_ROLES] },
+  { pattern: /^\/sales\/(?:playbook|training)\/?$/, allowedRoles: [...SALES_ROLES, 'TERRITORY_SUPER_ADMIN'] },
   { pattern: /^\/$/, publicForAuthenticated: true },
   { pattern: /^\/schools\/add\/?$/, permission: PERMISSIONS.SCHOOLS_CREATE },
   { pattern: /^\/schools\/[^/]+\/features\/?$/, permission: PERMISSIONS.CONFIGS_MODIFY },
@@ -64,6 +69,9 @@ export function AppRouteGuard({ children }: { children: React.ReactNode }) {
 
   if (!policy || 'founderOnly' in policy) {
     return <RouteGuard founderOnly>{children}</RouteGuard>;
+  }
+  if ('superAdminOnly' in policy) {
+    return <RouteGuard superAdminOnly>{children}</RouteGuard>;
   }
   if ('allowedRoles' in policy) {
     return <RouteGuard allowedRoles={policy.allowedRoles}>{children}</RouteGuard>;

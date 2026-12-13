@@ -1,12 +1,12 @@
 import { MotionPressable } from '../../components/ui/MotionPressable';
 import React, { useMemo, useState } from 'react';
-import { Pressable, Text, TextInput, View } from 'react-native';
+import { Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { borderRadius } from '../../constants/theme';
 
 import { ChevronRight, Search } from 'lucide-react-native';
 import {
-  DashButton,
+  DashboardLink,
   EmptyNote,
   Panel,
   ResourceStatus,
@@ -37,10 +37,9 @@ export function SchoolPortfolio({
   return (
     <Panel tone="blue">
       <SectionHeading
-        eyebrow="YOUR SCHOOL NETWORK"
-        title="A portfolio of possibilities"
+        title="School portfolio"
         action={
-          <DashButton
+          <DashboardLink
             label="School directory"
             onPress={() => onNavigate('/(app)/schools')}
           />
@@ -222,12 +221,12 @@ export function SchoolPortfolio({
             title={
               query || schoolFilter !== 'All'
                 ? 'No schools match this view.'
-                : 'Your next partnership starts here.'
+                : 'No schools registered yet.'
             }
             detail={
               query || schoolFilter !== 'All'
                 ? 'Try another name or select All to broaden your view.'
-                : 'Registered schools will appear in your portfolio.'
+                : 'Schools will appear here after registration.'
             }
           />
         )}

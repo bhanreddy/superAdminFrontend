@@ -99,7 +99,7 @@ function buildAuthState(profile: ProfileResult, accessToken: string): AuthState 
     },
     loading: false,
     mustChangePassword: Boolean(rawUser.mustChangePassword),
-    isSuperAdmin: isFounder,
+    isSuperAdmin: isFounder && profile.isSuperAdmin !== false,
     currentAdmin: profile.admin || {
       id: rawUser.id,
       email: rawUser.email,

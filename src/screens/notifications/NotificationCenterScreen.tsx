@@ -60,8 +60,9 @@ const allowedPaths = new Set([
 function canOpenNotification(item: NotificationItem) {
   if (!item.action_path) return false;
   if (allowedPaths.has(item.action_path)) return true;
-  if (item.kind !== "school_visit.reminder") return false;
   const id = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
+  if (item.kind === "sales_task.reminder") return new RegExp(`^/sales/deal/${id}$`, "i").test(item.action_path);
+  if (item.kind !== "school_visit.reminder") return false;
   return new RegExp(`^(?:/field/visit/${id}|/territory/school/${id}\\?panel=visit)$`, "i").test(item.action_path);
 }
 const Row = memo(function Row({

@@ -4,19 +4,14 @@ import React from 'react';
 import {
   brandColors,
   experienceColors,
+  dashboardColors,
   getCardTone,
   type CardTone,
 } from '../../constants/experienceColors';
-import {
-  ActivityIndicator,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-  type ViewStyle,
-} from 'react-native';
+import { StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { ArrowUpRight, RefreshCw, AlertCircle } from 'lucide-react-native';
 import { useTheme } from '../../contexts/ThemeContext';
+import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { borderRadius, theme } from '../../constants/theme';
@@ -25,94 +20,43 @@ import type { Resource } from './useDashboardData';
 export function useDashboardPalette(tone?: CardTone) {
   const { isDark, colors } = useTheme();
   const palette = isDark ? experienceColors.dark : experienceColors.light;
+  const home = dashboardColors[isDark ? 'dark' : 'light'];
   const paint = tone ? getCardTone(tone, isDark) : undefined;
   return {
     ...palette,
-    canvas: colors?.background || palette.canvas,
+    ...home,
     surface: colors?.card || palette.surface,
     inset: paint?.surface || colors?.primaryMuted || palette.inset,
     action: paint?.accent || palette.action,
     actionFill: tone ? getCardTone(tone, false).accent : palette.actionFill,
     ink: colors?.textPrimary || palette.ink,
-    muted: colors?.textSecondary || palette.muted,
-    line: colors?.borderSubtle || palette.line,
+
     highlight: brandColors.honey,
     amber: isDark ? brandColors.amberBright : brandColors.amber,
     amberBg: isDark ? '#3C3327' : brandColors.honeySoft,
     blue: isDark ? brandColors.blueBright : brandColors.blue,
   };
 }
-export type DashboardPalette = ReturnType<typeof useDashboardPalette>;
-export function DashButton({
+export function DashboardLink({
   label,
+  accessibilityLabel = label,
   onPress,
-  primary = false,
-  inverse = false,
-  icon = true,
-  disabled = false,
-  busy = false,
 }: {
   label: string;
+  accessibilityLabel?: string;
   onPress: () => void;
-  primary?: boolean;
-  inverse?: boolean;
-  icon?: boolean;
-  disabled?: boolean;
-  busy?: boolean;
 }) {
   const p = useDashboardPalette();
-  const foreground = inverse
-    ? primary
-      ? brandColors.goldInk
-      : '#FFFFFF'
-    : primary
-    ? '#FFFFFF'
-    : p.ink;
   return (
-    <MotionPressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled: disabled || busy, busy }}
-      aria-busy={busy}
-      disabled={disabled || busy}
+    <Button
+      title={label}
+      accessibilityLabel={accessibilityLabel}
+      size="sm"
+      variant="outline"
       onPress={onPress}
-      style={({ pressed, hovered }: any) => [
-        ds.button,
-        {
-          backgroundColor: inverse
-            ? primary
-              ? brandColors.gold
-              : hovered
-              ? '#FFFFFF25'
-              : '#FFFFFF12'
-            : primary
-            ? p.actionFill
-            : hovered
-            ? p.inset
-            : p.surface,
-          borderColor: inverse
-            ? primary
-              ? brandColors.gold
-              : '#FFFFFF45'
-            : primary
-            ? p.actionFill
-            : p.line,
-          opacity: disabled || busy ? 0.55 : pressed ? 0.75 : 1,
-        },
-      ]}
-    >
-      {busy ? <ActivityIndicator size="small" color={foreground} /> : null}
-      <Text
-        style={{
-          fontSize: 13,
-          fontWeight: '600',
-          color: foreground,
-        }}
-      >
-        {label}
-      </Text>
-      {icon && !busy ? <ArrowUpRight size={16} color={foreground} /> : null}
-    </MotionPressable>
+      rightIcon={<ArrowUpRight size={15} color={p.muted} />}
+      style={{ borderColor: p.line, borderRadius: borderRadius.sm }}
+    />
   );
 }
 export function Panel({
@@ -128,6 +72,7 @@ export function Panel({
   return (
     <Card
       noPadding
+      accentEdge={false}
       tone={tone}
       material="neutral"
       style={[
@@ -141,21 +86,16 @@ export function Panel({
   );
 }
 export function SectionHeading({
-  eyebrow,
   title,
   action,
 }: {
-  eyebrow?: string;
   title: string;
   action?: React.ReactNode;
 }) {
   const p = useDashboardPalette();
   return (
     <View style={ds.headingRow}>
-      <View style={{ flex: 1, minWidth: 0 }}>
-        {eyebrow ? (
-          <Text style={[ds.eyebrow, { color: p.muted }]}>{eyebrow}</Text>
-        ) : null}
+      <View style={{ flexGrow: 1, flexShrink: 1, minWidth: 120 }}>
         <Text
           accessibilityRole="header"
           style={[ds.sectionTitle, { color: p.ink }]}
@@ -262,7 +202,7 @@ export function EmptyNote({
 export const ds = StyleSheet.create({
   panel: {
     borderWidth: 1,
-    borderRadius: workspaceUi.cardRadius,
+    borderRadius: borderRadius.md,
     padding: theme.spacing.md,
     minWidth: 0,
   },
@@ -273,13 +213,6 @@ export const ds = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: theme.spacing.md,
-  },
-  eyebrow: {
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 1.6,
-    textTransform: 'uppercase',
-    marginBottom: 8,
   },
   sectionTitle: {
     fontSize: workspaceUi.sectionTitle.fontSize,

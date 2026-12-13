@@ -61,7 +61,8 @@ export default function SchoolIntakeDeskScreen() {
         contentContainerStyle={[styles.content, { paddingBottom: bottomTabPad }]}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={colors.primary} />}
       >
-        <SalesHero title="School intake" icon={ShieldCheck} subtitle="Review dossiers before creating the school and provisioning its first admin." />
+        <SalesHero title="School intake" icon={ShieldCheck} subtitle="Review dossiers before creating the school and provisioning its first admin."
+          action={process.env.EXPO_PUBLIC_SALES_WORKSPACE==='false'?undefined:{label:'Sales approvals',onPress:()=>router.push('/(app)/sales/approvals' as never)}} />
         <SalesMetrics items={[
           { label: 'Waiting for review', value: loading || loadError ? '—' : waiting, tone: 'honey' },
           { label: 'Returned for changes', value: loading || loadError ? '—' : items.filter((item) => matches(item, 'returned')).length, tone: 'lavender' },

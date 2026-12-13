@@ -41,7 +41,8 @@ const DashboardShell = React.memo(function DashboardShell({
   const isExecutive =
     (pathname === '/' || pathname === '/console') &&
     isFounderOrSuperAdmin(role);
-  const ownLayout = workspaceModule === 'finance' || isConnect || isExecutive || /^\/territory(?:\/|$)/.test(pathname || '');
+  const isRevenueWorkspace = pathname === '/console/revenue-os';
+  const ownLayout = isRevenueWorkspace || workspaceModule === 'finance' || isConnect || isExecutive || /^\/territory(?:\/|$)/.test(pathname || '');
   const isMobile = screenWidth < layoutTokens.mobileBreakpoint;
 
   const [collapsed, setCollapsed] = useState(false);

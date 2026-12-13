@@ -1,16 +1,26 @@
-export const plans = ['Core', 'Standard', 'Premium'] as const;
+export const plans = ['Core', 'Premium', 'Elite'] as const;
 export type SchoolImsPlan = (typeof plans)[number];
 
+// Unversioned, immutable proposals used Premium for the highest price band.
+export type SavedPlan = SchoolImsPlan | 'Basic' | 'Standard';
+export function revisionPlan(snapshot: { plan: SavedPlan; plan_version?: number }): SchoolImsPlan {
+  if (snapshot.plan === 'Basic') return 'Core';
+  if (snapshot.plan === 'Standard') return 'Premium';
+  if (snapshot.plan === 'Premium' && (snapshot.plan_version ?? 1) < 2) return 'Elite';
+  return snapshot.plan;
+}
+
 export const schoolImsTiers = [
-  { below: 300, label: '1–299', rates: { Core: 19, Standard: 25, Premium: 29 } },
-  { below: 700, label: '300–699', rates: { Core: 15, Standard: 21, Premium: 24 } },
-  { below: 900, label: '700–899', rates: { Core: 14, Standard: 19, Premium: 22 } },
-  { below: 1200, label: '900–1,199', rates: { Core: 13, Standard: 18, Premium: 21 } },
-  { below: 1500, label: '1,200–1,499', rates: { Core: 12, Standard: 16, Premium: 19 } },
-  { below: Infinity, label: '1,500+', rates: { Core: 9, Standard: 12, Premium: 15 } },
+  { below: 300, label: '1–299', rates: { Core: 19, Premium: 25, Elite: 29 } },
+  { below: 700, label: '300–699', rates: { Core: 15, Premium: 21, Elite: 24 } },
+  { below: 900, label: '700–899', rates: { Core: 14, Premium: 19, Elite: 22 } },
+  { below: 1200, label: '900–1,199', rates: { Core: 13, Premium: 18, Elite: 21 } },
+  { below: 1500, label: '1,200–1,499', rates: { Core: 12, Premium: 16, Elite: 19 } },
+  { below: Infinity, label: '1,500+', rates: { Core: 9, Premium: 12, Elite: 15 } },
 ] as const;
 
 export function estimateSchoolImsPricing(enrollment: string, plan: SchoolImsPlan) {
+  if (!plans.includes(plan)) return null;
   const digits = enrollment.replace(/[\s,]/g, '');
   if (!/^\d+$/.test(digits)) return null;
   const students = Number(digits);

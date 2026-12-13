@@ -5,14 +5,19 @@ import { Text, TextProps } from 'react-native';
 export function MetricValue({
   value,
   style,
+  maxFontSize = 30,
 }: {
   value: string;
   style?: TextProps['style'];
+  maxFontSize?: number;
 }) {
   const [width, setWidth] = useState(0);
   const fontSize = width
-    ? Math.max(16, Math.min(30, width / (Math.max(value.length, 1) * 0.63)))
-    : 30;
+    ? Math.max(
+        16,
+        Math.min(maxFontSize, width / (Math.max(value.length, 1) * 0.63)),
+      )
+    : maxFontSize;
   return (
     <Text
       accessibilityLabel={value}

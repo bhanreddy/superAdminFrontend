@@ -21,7 +21,12 @@ import {
   BookOpen,
   FolderOpen,
   Settings,
-  ChevronLeft,
+  PanelLeftClose,
+  PanelLeftOpen,
+  BriefcaseBusiness,
+  GraduationCap,
+  Landmark,
+  LayoutGrid,
   ChevronRight,
   ChevronDown,
   Calendar,
@@ -94,6 +99,10 @@ function getNavGroupsForRole(
       { key: 'territory', label: 'My Territory', icon: (c,s) => <School color={c} size={s} />, route: '/(app)/territory' },
       { key: 'field-planner', label: 'Planner', icon: (c,s) => <Calendar color={c} size={s} />, route: '/(app)/field/planner' },
     ];
+    if (process.env.EXPO_PUBLIC_SALES_WORKSPACE !== 'false') items.push(
+      {key:'sales-pipeline',label:'Deal pipeline',icon:(c,s)=><ContactRound color={c} size={s}/>,route:'/(app)/sales/pipeline'},
+      {key:'sales-performance',label:'Sales performance',icon:(c,s)=><BarChart3 color={c} size={s}/>,route:'/(app)/sales/performance'},
+    );
     if (can('schools.read.assigned')) items.push({
       key: 'schools', label: 'Assigned Schools', icon: (c,s) => <School color={c} size={s} />, route: '/(app)/schools/',
     });
@@ -308,6 +317,13 @@ function getNavGroupsForRole(
             route: '/(app)/field/today',
           },
           {
+            key: 'revenue-os',
+            label: 'Revenue OS',
+            icon: (color, size) => <BarChart3 size={size} color={color} strokeWidth={1.8} />,
+            route: '/(app)/console/revenue-os',
+            requiresSuperAdmin: true,
+          },
+          {
             key: 'sales-command',
             label: 'Sales Command',
             icon: (c, s) => <BarChart3 size={s} color={c} strokeWidth={1.8} />,
@@ -413,7 +429,7 @@ function getNavGroupsForRole(
           },
           {
             key: 'schools',
-            label: 'Schools Pipeline',
+            label: 'School onboarding',
             icon: (c, s) => <School size={s} color={c} strokeWidth={1.8} />,
             route: '/(app)/schools/',
           },
@@ -816,6 +832,7 @@ function organizeFounderNavigation(groups: NavGroup[], hasTerritory: boolean): N
     'schools',
     'books',
     'crm',
+    'revenue-os',
     'users',
   ];
   const assigned = new Set(primaryKeys);
@@ -843,6 +860,7 @@ function organizeFounderNavigation(groups: NavGroup[], hasTerritory: boolean): N
       keys: [
         'enquiries',
         'school-prospects',
+        'sales-pipeline', 'sales-performance', 'sales-approvals',
         'sales-command',
         'territory',
         'field-board',
@@ -882,6 +900,15 @@ function organizeFounderNavigation(groups: NavGroup[], hasTerritory: boolean): N
   return result;
 }
 
+const sectionIcons: Record<string, typeof School> = {
+  'Schools & operations': Layers,
+  'Finance & accounting': Landmark,
+  'Sales & relationships': BriefcaseBusiness,
+  'Content & learning': GraduationCap,
+  'Platform & security': ShieldCheck,
+  'More tools': LayoutGrid,
+};
+
 interface SidebarProps {
   collapsed: boolean;
   onToggle: () => void;
@@ -896,7 +923,6 @@ export const Sidebar = React.memo(function Sidebar({
   const { colors, layout: layoutTokens } = useTheme();
   const {
     role,
-    roleLabel,
     isFounder,
     isSales,
     isImplementation,
@@ -942,6 +968,14 @@ export const Sidebar = React.memo(function Sidebar({
           },
         ],
       });
+    if ((isFounder || isSales) && process.env.EXPO_PUBLIC_SALES_WORKSPACE !== 'false') {
+      const items: NavItem[] = [
+        { key:'sales-pipeline',label:'Deal pipeline',icon:(c,s)=><ContactRound color={c} size={s}/>,route:'/(app)/sales/pipeline' },
+        { key:'sales-performance',label:'Sales performance',icon:(c,s)=><BarChart3 color={c} size={s}/>,route:'/(app)/sales/performance' },
+      ];
+      if (isFounder) items.push({key:'sales-approvals',label:'Sales approvals',icon:(c,s)=><CheckSquare color={c} size={s}/>,route:'/(app)/sales/approvals'});
+      groups.splice(1,0,{title:'SALES',items});
+    }
     if (isFounder || isSales)
       groups.push({
         title: 'SALES ENABLEMENT',
@@ -960,9 +994,8 @@ export const Sidebar = React.memo(function Sidebar({
           },
         ],
       });
-    // Keep frequent destinations visible; every other permitted route belongs to
     if(can('curriculum.questions.read'))groups.push({title:'QUESTION BANK',items:[{key:'question-bank',label:'Question Bank',icon:(c,s)=><BookOpen size={s} color={c}/>,route:'/(app)/question-bank'}]});
-    // one searchable domain. This changes presentation, never role authorization.
+    // Keep all permitted destinations searchable when groups are collapsed.
     if (hasTerritory) {
       for (const group of groups) {
         group.items = group.items.map((item) => item.key === 'territory' ? { ...item, label: 'My Territory' } : item);
@@ -1036,7 +1069,7 @@ export const Sidebar = React.memo(function Sidebar({
         <View style={styles.logoMark}>
           <Image
             source={require('../../../assets/logo.png')}
-            style={{ width: 28, height: 28 }}
+            style={{ width: 40, height: 40 }}
             resizeMode="contain"
           />
         </View>
@@ -1056,7 +1089,7 @@ export const Sidebar = React.memo(function Sidebar({
             styles.search,
             {
               borderColor: colors.sidebarBorder,
-              backgroundColor: colors.sidebarItemHover,
+              backgroundColor: colors.surface,
             },
           ]}
         >
@@ -1095,6 +1128,8 @@ export const Sidebar = React.memo(function Sidebar({
       >
         {filteredGroups.map((group, index) => {
           const title = group.title;
+          const SectionIcon = title && sectionIcons[title];
+          const firstDomain = !!title && !filteredGroups[index - 1]?.title;
           const open =
             !title || Boolean(query.trim()) || expandedGroups.has(title);
           const toggleGroup = () => {
@@ -1108,7 +1143,12 @@ export const Sidebar = React.memo(function Sidebar({
             });
           };
           return (
-            <View key={title || index} style={styles.group}>
+            <View key={title || index}>
+              {!collapsed && isFounder && !query && (index === 0 || firstDomain) && (
+                <Text style={[styles.sectionLabel, { color: colors.sidebarTextMuted }, firstDomain && styles.domains]}>
+                  {title ? 'WORKSPACES' : 'MAIN MENU'}
+                </Text>
+              )}
               {title && (
                 <MotionPressable
                   accessibilityRole="button"
@@ -1119,8 +1159,13 @@ export const Sidebar = React.memo(function Sidebar({
                   onPress={toggleGroup}
                   style={[styles.groupToggle, collapsed && styles.collapsedItem]}
                 >
+                  {SectionIcon && (
+                    <View style={styles.iconTile}>
+                      <SectionIcon color={colors.sidebarTextMuted} size={18} strokeWidth={1.8} />
+                    </View>
+                  )}
                   {collapsed ? (
-                    group.items[0]?.icon(colors.sidebarTextMuted, 19)
+                    !SectionIcon && group.items[0]?.icon(colors.sidebarTextMuted, 19)
                   ) : (
                     <>
                       <Text
@@ -1131,14 +1176,11 @@ export const Sidebar = React.memo(function Sidebar({
                       >
                         {title}
                       </Text>
-                      <Text
-                        style={[
-                          styles.groupCount,
-                          { color: colors.sidebarTextMuted },
-                        ]}
-                      >
-                        {group.items.length}
-                      </Text>
+                      {!SectionIcon && (
+                        <Text style={[styles.groupCount, { color: colors.sidebarTextMuted }]}>
+                          {group.items.length}
+                        </Text>
+                      )}
                       {open ? (
                         <ChevronDown
                           size={14}
@@ -1167,10 +1209,11 @@ export const Sidebar = React.memo(function Sidebar({
                       onPress={() => navigate(item.route)}
                       style={[
                         styles.navItem,
+                        !!title && !collapsed && isFounder && styles.subItem,
                         collapsed && styles.collapsedItem,
                         {
                           backgroundColor: active
-                            ? colors.sidebarItemActive
+                            ? colors.primaryMuted
                             : 'transparent',
                         },
                       ]}
@@ -1197,21 +1240,13 @@ export const Sidebar = React.memo(function Sidebar({
                               color: active
                                 ? colors.primary
                                 : colors.sidebarText,
-                              fontWeight: active ? '600' : '400',
+                              fontWeight: active ? '600' : '500',
                             },
                           ]}
                           numberOfLines={1}
                         >
                           {item.label}
                         </Text>
-                      )}
-                      {!collapsed && active && (
-                        <View
-                          style={[
-                            styles.activeDot,
-                            { backgroundColor: colors.primary },
-                          ]}
-                        />
                       )}
                     </MotionPressable>
                   );
@@ -1226,28 +1261,6 @@ export const Sidebar = React.memo(function Sidebar({
         )}
       </ScrollView>
       <View style={[styles.footer, { borderTopColor: colors.sidebarBorder }]}>
-        {!collapsed && (
-          <View style={styles.workspaceLabel}>
-            <Text
-              style={{
-                color: colors.sidebarText,
-                fontSize: 12,
-                fontWeight: '600',
-              }}
-            >
-              Your workspace
-            </Text>
-            <Text
-              style={{
-                color: colors.sidebarTextMuted,
-                fontSize: 11,
-                marginTop: 4,
-              }}
-            >
-              {roleLabel || 'Team workspace'}
-            </Text>
-          </View>
-        )}
         <MotionPressable
           accessibilityRole="button"
           accessibilityLabel={
@@ -1269,9 +1282,15 @@ export const Sidebar = React.memo(function Sidebar({
           ]}
         >
           {collapsed ? (
-            <ChevronRight size={18} color={colors.sidebarTextMuted} />
+            <PanelLeftOpen size={19} color={colors.sidebarTextMuted} />
           ) : (
-            <ChevronLeft size={18} color={colors.sidebarTextMuted} />
+            <>
+              {onNavigate ? <X size={18} color={colors.sidebarTextMuted} /> :
+                <PanelLeftClose size={19} color={colors.sidebarTextMuted} />}
+              <Text style={[styles.navLabel, {color: colors.sidebarTextMuted}]}>
+                {onNavigate ? 'Close navigation' : 'Collapse sidebar'}
+              </Text>
+            </>
           )}
         </MotionPressable>
       </View>
@@ -1285,12 +1304,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 11,
     paddingHorizontal: 20,
-    paddingVertical: 22,
+    minHeight: 72,
   },
   logoMark: {
     width: 40,
     height: 40,
-    backgroundColor: brandColors.red,
+    backgroundColor: brandColors.white,
+    overflow: 'hidden',
     borderRadius: 12,
     justifyContent: 'center',
     alignItems: 'center',
@@ -1310,7 +1330,8 @@ const styles = StyleSheet.create({
   },
   search: {
     marginHorizontal: 16,
-    marginBottom: 12,
+    marginBottom: 8,
+    marginTop: 6,
     borderRadius: 10,
     borderWidth: 1,
     flexDirection: 'row',
@@ -1333,15 +1354,16 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   navContent: { paddingHorizontal: 12, paddingTop: 4, paddingBottom: 20 },
-  group: { marginBottom: 4 },
+  sectionLabel: { marginHorizontal: 13, marginTop: 10, marginBottom: 8, fontSize: 10, fontWeight: '600', letterSpacing: 1.4 },
+  domains: { marginTop: 22 },
+  subItem: { paddingLeft: 21 },
   groupToggle: {
     minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    paddingHorizontal: 12,
+    paddingHorizontal: 8,
     borderRadius: borderRadius.sm,
-    marginTop: 4,
   },
   groupCount: { fontSize: 10, fontWeight: '500' },
   activeMarker: {
@@ -1351,18 +1373,16 @@ const styles = StyleSheet.create({
     height: 18,
     borderRadius: 2,
   },
-  activeDot: { width: 5, height: 5, borderRadius: 3, marginRight: 6 },
-  groupTitle: { flex: 1, fontSize: 11, fontWeight: '500' },
-  divider: { height: 1, marginHorizontal: 8, marginVertical: 12 },
+  groupTitle: { flex: 1, fontSize: 13, lineHeight: 18, fontWeight: '500' },
   navItem: {
-    minHeight: 46,
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 9,
+    gap: 8,
+    paddingHorizontal: 8,
     paddingVertical: 5,
     borderRadius: borderRadius.sm,
-    marginBottom: 3,
+    marginBottom: 1,
   },
   collapsedItem: { paddingHorizontal: 0, justifyContent: 'center' },
   iconTile: {
@@ -1372,16 +1392,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  navLabel: { flex: 1, fontSize: 13, lineHeight: 20 },
+  navLabel: { flex: 1, fontSize: 14, lineHeight: 20 },
   noResults: { padding: 12, fontSize: 13, lineHeight: 20 },
   footer: {
     borderTopWidth: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 12,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
   },
-  workspaceLabel: { flex: 1, paddingLeft: 8 },
   collapse: {
+    flex: 1,
+    flexDirection: 'row',
+    gap: 12,
+    paddingHorizontal: 12,
     minHeight: 44,
     minWidth: 44,
     alignItems: 'center',

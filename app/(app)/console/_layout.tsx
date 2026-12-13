@@ -47,6 +47,7 @@ export default function ConsoleStackLayout() {
       <Stack.Screen name="backups" />
       <Stack.Screen name="enquiries" />
       <Stack.Screen name="crm" />
+      <Stack.Screen name="revenue-os" />
       <Stack.Screen name="field-feedback" />
       <Stack.Screen name="sales-command" />
       <Stack.Screen name="school-prospects/index" />

@@ -12,6 +12,7 @@ interface RouteGuardProps {
   anyPermissions?: string[];
   allowedRoles?: Role[];
   founderOnly?: boolean;
+  superAdminOnly?: boolean;
 }
 
 export const RouteGuard: React.FC<RouteGuardProps> = ({
@@ -20,14 +21,17 @@ export const RouteGuard: React.FC<RouteGuardProps> = ({
   anyPermissions,
   allowedRoles,
   founderOnly = false,
+  superAdminOnly = false,
 }) => {
   const { colors, isDark } = useTheme();
-  const { role, isFounder, can, roleLabel } = useAuth();
+  const { role, isFounder, isSuperAdmin, can, roleLabel } = useAuth();
   const router = useRouter();
 
   let hasAccess = true;
 
-  if (founderOnly && !isFounder) {
+  if (superAdminOnly && !isSuperAdmin) {
+    hasAccess = false;
+  } else if (founderOnly && !isFounder) {
     hasAccess = false;
   } else if (allowedRoles && allowedRoles.length > 0) {
     if (!role || (!allowedRoles.includes(role) && !isFounder)) {
