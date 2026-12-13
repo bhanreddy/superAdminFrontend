@@ -17,6 +17,7 @@ import {
   useTerritoryLayout, useTerritoryPageStyle,
 } from './territoryUi';
 import { SalesOverview, useRefreshOnReturn } from './SalesOverview';
+import { MandalFilter } from './MandalFilter';
 import { TerritoryManagement } from './TerritoryManagement';
 import { TerritoryMileage } from './TerritoryTrip';
 import { salesFilledProps, SalesBadge, SalesEmpty, SalesHero, SalesIcon, SalesTabs, salesStyles, salesSurfaceProps } from '../sales/salesUi';
@@ -85,35 +86,56 @@ function SchoolList({ navigation, priority, title }: { navigation: React.ReactNo
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [expanded, setExpanded] = useState(false);
-  const [filter, setFilter] = useState({ ...emptyFilter, priority: priority === 'A' ? 'A' : '' });
-  const [active, setActive] = useState(filter);
-  const request = useRef(0);
+  const [initialFilter] = useState(() => ({ ...emptyFilter, priority: priority === 'A' ? 'A' : '' }));
+  const [filter, setFilter] = useState(initialFilter);
+  const [active, setActive] = useState(initialFilter);
+  const request = useRef<AbortController | null>(null);
+  const nextCursor = useRef<string | null>(null);
   const load = useCallback(async (criteria: typeof emptyFilter, after?: string) => {
-    const version = ++request.current;
+    if (after && (request.current || after !== nextCursor.current)) return;
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
     setLoading(true);
     setError('');
-    if (!after) { setRows([]); setNext(null); }
+    if (!after) {
+      nextCursor.current = null;
+      setRows([]);
+      setNext(null);
+    }
     try {
-      const result = await territoryApi.schools({ ...criteria, after });
-      if (version !== request.current) return;
-      setRows((old) => after ? [...old, ...result.rows] : result.rows);
-      setNext(result.next);
+      const result = await territoryApi.schools({ ...criteria, after }, controller.signal);
+      if (controller.signal.aborted) return;
+      nextCursor.current = result.next === after ? null : result.next;
+      setRows((old) => {
+        if (!after) return result.rows;
+        const loaded = new Set(old.map(schoolKey));
+        return [...old, ...result.rows.filter((school) => !loaded.has(schoolKey(school)))];
+      });
+      setNext(nextCursor.current);
     } catch (cause) {
-      if (version === request.current) setError(errorText(cause));
+      if (!controller.signal.aborted) setError(errorText(cause));
     } finally {
-      if (version === request.current) setLoading(false);
+      if (!controller.signal.aborted) {
+        request.current = null;
+        setLoading(false);
+      }
     }
   }, []);
   useEffect(() => {
-    void load(active);
-    return () => { request.current++; };
-  }, [active, load]);
+    void load(initialFilter);
+    return () => request.current?.abort();
+  }, [initialFilter, load]);
   const open = useCallback((id: string, panel?: string) => router.push({
     pathname: '/(app)/territory/school/[id]', params: { id, ...(panel && { panel }) },
   } as never), [router]);
   const renderSchool = useCallback(({ item }: { item: SchoolRow }) => <SchoolResult item={item} wide={wide} onOpen={open} />, [open, wide]);
   const hasFilter = Object.values(active).some(Boolean);
-  const apply = () => setActive({ ...filter, q: filter.q.trim(), mandal: filter.mandal.trim(), cluster: filter.cluster.trim() });
+  const apply = (criteria: typeof emptyFilter) => {
+    const normalized = { ...criteria, q: criteria.q.trim(), cluster: criteria.cluster.trim() };
+    setActive(normalized);
+    void load(normalized);
+  };
 
   return <FlatList data={rows} keyExtractor={schoolKey} keyboardShouldPersistTaps="handled"
     style={[territoryStyles.page, { backgroundColor: palette.canvas }]} contentContainerStyle={pageStyle}
@@ -125,29 +147,28 @@ function SchoolList({ navigation, priority, title }: { navigation: React.ReactNo
         <View style={styles.search}>
           <Input accessibilityLabel="Search by school or Lead ID" placeholder="Search by school or Lead ID"
             value={filter.q} onChangeText={(q) => setFilter((old) => ({ ...old, q }))}
-            returnKeyType="search" onSubmitEditing={apply}
+            returnKeyType="search" onSubmitEditing={() => apply(filter)}
             containerStyle={compact ? styles.searchInputCompact : styles.searchInput} />
           <Button {...salesFilledProps} title="Search" size="sm" leftIcon={<Search size={16} color={palette.heroText} />}
-            style={[salesStyles.heroButton, styles.searchButton]} loading={loading} onPress={apply} />
+            style={[salesStyles.heroButton, styles.searchButton]} loading={loading && !next} onPress={() => apply(filter)} />
           <Button title={expanded ? 'Hide filters' : 'Filters'} size="sm" variant="outline" style={styles.searchButton}
             leftIcon={<ListFilter size={17} color={palette.action} />} accessibilityState={{ expanded }}
             onPress={() => setExpanded((old) => !old)} />
         </View>
         {expanded && <MotionSection style={styles.stack}>
-          <View style={territoryStyles.row}>
-            <Input label="Mandal" containerStyle={territoryStyles.field} value={filter.mandal}
-              onChangeText={(mandal) => setFilter((old) => ({ ...old, mandal }))} />
-            <Input label="Cluster" containerStyle={territoryStyles.field} value={filter.cluster}
+          <View style={[territoryStyles.row, styles.filterRow]}>
+            <MandalFilter value={filter.mandal} onChange={(mandal) => setFilter((old) => ({ ...old, mandal }))} />
+            <Input label="Cluster" containerStyle={styles.filterField} value={filter.cluster}
               onChangeText={(cluster) => setFilter((old) => ({ ...old, cluster }))} />
           </View>
           <Choice items={priorities} value={filter.priority} onChange={(value) => setFilter((old) => ({ ...old, priority: value }))} />
           <Choice items={outcomes} value={filter.outcome} onChange={(value) => setFilter((old) => ({ ...old, outcome: value }))} />
-          <Button title="Apply filters" size="sm" onPress={apply} />
+          <Button title="Apply filters" size="sm" onPress={() => apply(filter)} />
         </MotionSection>}
         {hasFilter && <View style={territoryStyles.row}>
           <Copy>{[active.q, active.mandal, active.cluster, active.priority && `Priority ${active.priority}`,
             active.outcome === 'NO_VISIT' ? 'Unvisited' : outcomeLabel(active.outcome)].filter(Boolean).join(' · ')}</Copy>
-          <Button title="Clear filters" variant="ghost" size="sm" onPress={() => { setFilter(emptyFilter); setActive({ ...emptyFilter }); }} />
+          <Button title="Clear filters" variant="ghost" size="sm" onPress={() => { setFilter(emptyFilter); apply(emptyFilter); }} />
         </View>}
       </Section>
       {!!error && <Section title="School directory"><Copy tone="error">{error}</Copy>
@@ -278,6 +299,8 @@ const styles = StyleSheet.create({
   searchInput: { flexGrow: 1, flexBasis: 212, minWidth: 120, marginBottom: 0 },
   searchInputCompact: { flexBasis: '100%', marginBottom: 0 },
   searchButton: { alignSelf: 'center', minHeight: 50 },
+  filterRow: { alignItems: 'flex-start' },
+  filterField: { ...territoryStyles.field, marginBottom: 0 },
   tableHeader: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 12,
     paddingVertical: 6, borderBottomWidth: StyleSheet.hairlineWidth },
   headingText: { fontSize: 12, fontWeight: '700' },

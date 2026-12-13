@@ -88,8 +88,8 @@ export interface VisitPayload {
 }
 export interface Mileage { kmpl: number|null; intervals: number; km: number; liters: number; refills: Array<{ id: string; filled_at: string; odometer: string; liters: string; full_tank: boolean }> }
 
-async function get<T>(path: string, params?: object): Promise<T> {
-  return (await crmClient.get<T>(base + path, { params })).data;
+async function get<T>(path: string, params?: object, signal?: AbortSignal): Promise<T> {
+  return (await crmClient.get<T>(base + path, { params, signal })).data;
 }
 async function post<T>(path: string, body: object): Promise<T> {
   return (await crmClient.post<T>(base + path, body)).data;
@@ -130,7 +130,8 @@ export async function shareBrochure(asset: Asset) {
 
 export const territoryApi = {
   today: () => get<Today>('/today'),
-  schools: (params: object) => get<{rows: SchoolRow[]; next: string|null}>('/schools',params),
+  schools: (params: object, signal?: AbortSignal) => get<{rows: SchoolRow[]; next: string|null}>('/schools', params, signal),
+  schoolMandals: (signal?: AbortSignal) => get<string[]>('/schools/mandals', undefined, signal),
   school: (id: string) => get<School>(`/schools/${id}`),
   schoolEvent: (id: string, payload: object) => post(`/schools/${id}/events`,payload),
   pin: (id: string, payload: object) => put(`/schools/${id}/pin`,payload),
