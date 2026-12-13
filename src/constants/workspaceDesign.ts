@@ -134,6 +134,7 @@ export function getWorkspaceModule(path: string): WorkspaceModule {
       'sales',
       'field',
       'crm',
+      'whatsapp',
       'lead',
       'sales-command',
       'school-prospects',

@@ -33,6 +33,7 @@ import {
   ContactRound,
   Bell,
   MessageCircle,
+  MessagesSquare,
   Network,
   Database,
   QrCode,
@@ -239,6 +240,12 @@ function getNavGroupsForRole(
               <ContactRound size={s} color={c} strokeWidth={1.8} />
             ),
             route: '/(app)/console/crm',
+          },
+          {
+            key: 'whatsapp',
+            label: 'WhatsApp Automation',
+            icon: (c, s) => <MessagesSquare size={s} color={c} strokeWidth={1.8} />,
+            route: '/(app)/whatsapp',
           },
           {
             key: 'messenger',
@@ -843,6 +850,7 @@ function organizeFounderNavigation(groups: NavGroup[], hasTerritory: boolean): N
         'tracking-links',
         'sales-playbook',
         'sales-training',
+        'whatsapp',
         'messenger',
       ],
     },

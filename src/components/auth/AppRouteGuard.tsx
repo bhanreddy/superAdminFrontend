@@ -44,7 +44,7 @@ const ROUTE_POLICIES: RoutePolicy[] = [
   { pattern: /^\/complaints(?:\/.*)?$/, permission: PERMISSIONS.COMPLAINTS_READ },
   { pattern: /^\/checklist(?:\/.*)?$/, permission: PERMISSIONS.CHECKLIST_READ },
   {
-    pattern: /^\/(?:console|admins|clusters|manage-content|content-programs|medical|microservices|messenger)(?:\/.*)?$/,
+    pattern: /^\/(?:console|admins|clusters|manage-content|content-programs|medical|microservices|messenger|whatsapp)(?:\/.*)?$/,
     founderOnly: true,
   },
 ];
