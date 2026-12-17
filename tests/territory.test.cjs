@@ -109,7 +109,7 @@ test('Load more schools requests each cursor once and stops at the last page', a
   assert.equal(pressable(screen.root, 'Load more schools'), undefined);
 });
 
-test('the Mandal dropdown searches locally and applying it replaces a pending school page', async (t) => {
+test('selecting a searchable Mandal filters immediately and replaces a pending school page', async (t) => {
   let optionRequests = 0;
   const { screen, requests, press, ids, resolvePage } = schoolDirectory(t, async () => {
     optionRequests++;
@@ -117,24 +117,27 @@ test('the Mandal dropdown searches locally and applying it replaces a pending sc
   });
   await resolvePage(0, ['A'], 'A');
   act(() => press('Load more schools'));
-  act(() => press('Filters'));
   await act(async () => press('Mandal, All mandals'));
   act(() => screen.root.findAllByType('TextInput').find((input) =>
     input.props.accessibilityLabel === 'Search mandals').props.onChangeText(' madd '));
   assert.equal(pressable(screen.root, 'Kosgi'), undefined);
-  act(() => press('Maddur'));
   assert.equal(requests.length, 2);
-  act(() => press('Apply filters'));
+  act(() => press('Maddur'));
   assert.equal(requests[1].signal.aborted, true);
   assert.equal(requests[2].params.mandal, 'Maddur');
   assert.equal(requests[2].params.after, undefined);
-  await resolvePage(2, ['M'], null);
+  await resolvePage(2, ['M'], 'M');
   await resolvePage(1, ['B'], 'B');
   assert.deepEqual(ids(), ['M']);
 
+  act(() => press('Load more schools'));
+  assert.equal(requests[3].params.mandal, 'Maddur');
+  assert.equal(requests[3].params.after, 'M');
+  await resolvePage(3, ['N'], null);
+
   act(() => press('Mandal, Maddur'));
   act(() => press('All mandals'));
-  act(() => press('Apply filters'));
-  assert.equal(requests[3].params.mandal, '');
+  assert.equal(requests[4].params.mandal, '');
+  assert.equal(requests[4].params.after, undefined);
   assert.equal(optionRequests, 1);
 });

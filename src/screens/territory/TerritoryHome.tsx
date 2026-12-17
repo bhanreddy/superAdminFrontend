@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Platform, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
   CalendarDays, ChevronRight, CircleCheck, Clock3, Fuel, ListFilter, MapPin,
@@ -38,6 +38,8 @@ const outcomes = [['', 'All outcomes'], ['NO_VISIT', 'Unvisited'], ['VISITED', '
 const outcomeLabel = (value?: string) => value === 'DM_UNAVAILABLE'
   ? 'Not available' : value?.toLowerCase().replace(/_/g, ' ');
 const schoolKey = (school: SchoolRow) => school.source_id;
+// New rows are inserted above the footer. Keep browser scroll anchoring on the school rows.
+const schoolFooterStyle = Platform.OS === 'web' ? { overflowAnchor: 'none' } as ViewStyle : undefined;
 const tabInfo = {
   days: { title: 'Field days', subtitle: 'Review planned routes and office follow-ups.', icon: Route },
   mileage: { title: 'Mileage', subtitle: 'Record refills and review actual fuel efficiency.', icon: Fuel },
@@ -130,6 +132,9 @@ function SchoolList({ navigation, priority, title }: { navigation: React.ReactNo
     pathname: '/(app)/territory/school/[id]', params: { id, ...(panel && { panel }) },
   } as never), [router]);
   const renderSchool = useCallback(({ item }: { item: SchoolRow }) => <SchoolResult item={item} wide={wide} onOpen={open} />, [open, wide]);
+  const rowGap = compact ? territoryStyles.phone.gap : workspaceUi.sectionGap;
+  // Include spacing in the cells FlatList measures, rather than applying it to its virtual spacers.
+  const renderSeparator = useCallback(() => <View style={{ height: rowGap }} />, [rowGap]);
   const hasFilter = Object.values(active).some(Boolean);
   const apply = (criteria: typeof emptyFilter) => {
     const normalized = { ...criteria, q: criteria.q.trim(), cluster: criteria.cluster.trim() };
@@ -138,8 +143,10 @@ function SchoolList({ navigation, priority, title }: { navigation: React.ReactNo
   };
 
   return <FlatList data={rows} keyExtractor={schoolKey} keyboardShouldPersistTaps="handled"
-    style={[territoryStyles.page, { backgroundColor: palette.canvas }]} contentContainerStyle={pageStyle}
+    style={[territoryStyles.page, { backgroundColor: palette.canvas }]} contentContainerStyle={[pageStyle, styles.listContent]}
     renderItem={renderSchool} initialNumToRender={10} maxToRenderPerBatch={8} windowSize={7}
+    ItemSeparatorComponent={renderSeparator}
+    ListHeaderComponentStyle={{ paddingBottom: rowGap }}
     ListHeaderComponent={<MotionSection style={styles.stack}>
       <SalesHero title="School directory" context={title} icon={School} subtitle="Find a school, open its record, or start outreach." />
       {navigation}
@@ -155,12 +162,14 @@ function SchoolList({ navigation, priority, title }: { navigation: React.ReactNo
             leftIcon={<ListFilter size={17} color={palette.action} />} accessibilityState={{ expanded }}
             onPress={() => setExpanded((old) => !old)} />
         </View>
+        <MandalFilter value={active.mandal} onChange={(mandal) => {
+          if (mandal === active.mandal) return;
+          setFilter((old) => ({ ...old, mandal }));
+          apply({ ...active, mandal });
+        }} />
         {expanded && <MotionSection style={styles.stack}>
-          <View style={[territoryStyles.row, styles.filterRow]}>
-            <MandalFilter value={filter.mandal} onChange={(mandal) => setFilter((old) => ({ ...old, mandal }))} />
-            <Input label="Cluster" containerStyle={styles.filterField} value={filter.cluster}
-              onChangeText={(cluster) => setFilter((old) => ({ ...old, cluster }))} />
-          </View>
+          <Input label="Cluster" containerStyle={styles.filterField} value={filter.cluster}
+            onChangeText={(cluster) => setFilter((old) => ({ ...old, cluster }))} />
           <Choice items={priorities} value={filter.priority} onChange={(value) => setFilter((old) => ({ ...old, priority: value }))} />
           <Choice items={outcomes} value={filter.outcome} onChange={(value) => setFilter((old) => ({ ...old, outcome: value }))} />
           <Button title="Apply filters" size="sm" onPress={() => apply(filter)} />
@@ -188,6 +197,7 @@ function SchoolList({ navigation, priority, title }: { navigation: React.ReactNo
     </MotionSection>}
     ListEmptyComponent={loading ? <Section title="Loading schools"><Busy /></Section> : error ? null :
       <SalesEmpty icon={Search} title="No matching schools" description="Try another school name or clear your filters." />}
+    ListFooterComponentStyle={[{ paddingTop: rowGap }, schoolFooterStyle]}
     ListFooterComponent={next ? <Button title="Load more schools" variant="outline" loading={loading}
       onPress={() => void load(active, next)} /> : null}
   />;
@@ -294,13 +304,13 @@ function FieldDays({ planner, reviewing, toggleReview }: { planner: boolean; rev
 }
 
 const styles = StyleSheet.create({
+  listContent: { gap: 0 },
   stack: { gap: 12 },
   search: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   searchInput: { flexGrow: 1, flexBasis: 212, minWidth: 120, marginBottom: 0 },
   searchInputCompact: { flexBasis: '100%', marginBottom: 0 },
   searchButton: { alignSelf: 'center', minHeight: 50 },
-  filterRow: { alignItems: 'flex-start' },
-  filterField: { ...territoryStyles.field, marginBottom: 0 },
+  filterField: { width: '100%', maxWidth: 360, marginBottom: 0 },
   tableHeader: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 12,
     paddingVertical: 6, borderBottomWidth: StyleSheet.hairlineWidth },
   headingText: { fontSize: 12, fontWeight: '700' },

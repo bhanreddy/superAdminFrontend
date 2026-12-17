@@ -6,7 +6,7 @@ import { Input } from '../../components/ui/Input';
 import { MotionPressable } from '../../components/ui/MotionPressable';
 import { workspaceUi } from '../../constants/layout';
 import { errorText, territoryApi } from '../../services/territoryService';
-import { Copy, territoryStyles, useTerritoryLayout } from './territoryUi';
+import { Copy, useTerritoryLayout } from './territoryUi';
 
 export function MandalFilter({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   const { palette } = useTerritoryLayout();
@@ -31,7 +31,7 @@ export function MandalFilter({ value, onChange }: { value: string; onChange: (va
   const query = search.trim().toLowerCase();
   const options = ['', ...(mandals ?? [])].filter((mandal) => (mandal || 'All mandals').toLowerCase().includes(query));
 
-  return <View style={territoryStyles.field}>
+  return <View style={styles.field}>
     <Text style={[styles.label, { color: palette.ink }]}>Mandal</Text>
     <Button title={value || 'All mandals'} accessibilityLabel={`Mandal, ${value || 'All mandals'}`}
       accessibilityState={{ expanded: open }} variant="outline" style={styles.trigger}
@@ -57,6 +57,7 @@ export function MandalFilter({ value, onChange }: { value: string; onChange: (va
 }
 
 const styles = StyleSheet.create({
+  field: { width: '100%', maxWidth: 360 },
   label: { marginBottom: 8, fontSize: 14, fontWeight: '600' },
   trigger: { justifyContent: 'space-between', minHeight: 46 },
   menu: { marginTop: 6, borderWidth: 1, borderRadius: workspaceUi.controlRadius, padding: 8, gap: 6 },
