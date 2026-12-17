@@ -106,7 +106,8 @@ export function DealReview({ deal, run, editable, busy }: PanelProps) {
           )}
           {!!review.review_note && <Copy tone="strong">Review note · {review.review_note}</Copy>}
           {!!review.failure_reason && <Copy tone="error">{review.failure_reason}</Copy>}
-          {permissions.review && review.status === 'SUBMITTED' && (
+          {review.status === 'SUBMITTED' && review.own_submission && <Copy>You submitted this decision. Another reviewer must decide it.</Copy>}
+          {(review.can_decide ?? permissions.review) && review.status === 'SUBMITTED' && (
             <>
               <Form
                 fields={{ note }}
@@ -177,7 +178,7 @@ export function DealReview({ deal, run, editable, busy }: PanelProps) {
       {editable && (
         <SalesPanel
           title="Request a decision"
-          description="A founder confirms the outcome. Approval of a win also starts onboarding."
+          description="A manager or founder can review losses and disqualifications. A founder approves wins and starts onboarding."
         >
           <Choice
             items={[
@@ -242,7 +243,7 @@ export function DealReview({ deal, run, editable, busy }: PanelProps) {
           )}
           <Form {...form} items={[['evidence', 'Decision evidence and customer contact', 'long']]} />
           <Button
-            title="Submit for founder approval"
+            title="Submit for review"
             disabled={
               busy ||
               values.evidence.trim().length < 3 ||

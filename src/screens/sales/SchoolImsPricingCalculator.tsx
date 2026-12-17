@@ -42,9 +42,9 @@ type PricingInputs = {
   onPlanChange: (plan: SchoolImsPlan) => void;
 };
 
-export function SchoolImsPricingCalculator() {
+export function SchoolImsPricingCalculator({ initialOpen = false }: { initialOpen?: boolean } = {}) {
   const { palette } = useSalesLayout();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(initialOpen);
   const [enrollment, setEnrollment] = useState('600');
   const [plan, setPlan] = useState<SchoolImsPlan>('Premium');
 

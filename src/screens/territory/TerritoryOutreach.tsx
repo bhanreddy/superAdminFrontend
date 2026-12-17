@@ -5,6 +5,8 @@ import { Input } from '../../components/ui/Input';
 import { Asset, School, errorText, newTerritoryKey, publicBrochureUrl, shareBrochure, territoryApi, whatsappLink, whatsappNumber } from '../../services/territoryService';
 import { Choice, Copy, Section, territoryStyles } from './territoryUi';
 
+import { NextStepFields, resolveStep, type StepInput } from '../sales/NextStep';
+
 export function outreachTemplate(kind: 'intro'|'followup', school: string, sender: string, contact?: string) {
   const greeting = contact ? `Hello ${contact},` : `Hello ${school} team,`;
   const signoff = `\n\n${sender} · NexSyrus SchoolIMS`;
@@ -59,10 +61,15 @@ export function TerritoryOutreach({school,sender,onSaved}: {school:School;sender
     } catch (cause) { setError(errorText(cause)); }
     finally { setBusy(false); }
   };
+  const [step,setStep] = useState<StepInput>();
+  const nextStep = resolveStep(step,school.opportunity);
+  const confirm = process.env.EXPO_PUBLIC_SALES_WORKSPACE!=='false' && !!school.opportunity;
+  const recordInteraction = (result:string) => !['WRONG_NUMBER','OPTED_OUT'].includes(result);
   const save = async (result:string) => {
     setBusy(true);
     try {
-      await territoryApi.schoolEvent(school.account_id,{kind:'OUTREACH_RESULT',phone,result,client_key:newTerritoryKey()});
+      await territoryApi.schoolEvent(school.account_id,{kind:'OUTREACH_RESULT',phone,result,next_step:recordInteraction(result)?nextStep:undefined,client_key:newTerritoryKey()});
+      setStep(undefined);
       setOpened(false);
       setError('');
       onSaved();
@@ -82,10 +89,11 @@ export function TerritoryOutreach({school,sender,onSaved}: {school:School;sender
         {brochure && <Button title="Share or download brochure" variant="outline"
           onPress={()=>shareBrochure(brochure).catch((cause)=>setError(errorText(cause)))} />}
       </View>
+      {confirm && <NextStepFields current={school.opportunity} value={step} onChange={setStep}/>}
       {opened && <Copy>WhatsApp opened. Record the result after checking the conversation.</Copy>}
       <View style={territoryStyles.row}>
         {([['SENT_MANUALLY','Mark sent'],['REPLIED','Replied'],['NO_REPLY','No reply'],['WRONG_NUMBER','Wrong number'],['OPTED_OUT','Opted out']] as const)
-          .map(([result,label])=><Button key={result} title={label} variant="outline" disabled={busy || !phone} onPress={()=>save(result)} />)}
+          .map(([result,label])=><Button key={result} title={label} variant="outline" disabled={busy || !phone || (confirm && recordInteraction(result) && !nextStep)} onPress={()=>save(result)} />)}
       </View>
     </> : <Copy>Add a valid school or decision-maker mobile to start WhatsApp outreach.</Copy>}
     {error && <Copy tone="error">{error}</Copy>}

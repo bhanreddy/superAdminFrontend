@@ -9,7 +9,7 @@ import { SalesButton as Button, Fact, Form, Line, Day, ui } from './workspaceUi'
 import { SalesPanel, SalesBadge, useSalesLayout } from './salesUi';
 
 export type Command = (body: Record<string, unknown>, confirmation?: string) => void;
-export type PanelProps = { deal: Deal; run: Command; busy: boolean; editable: boolean };
+export type PanelProps = { intent?:string; focusTask?:string; deal: Deal; run: Command; busy: boolean; editable: boolean };
 export function DealCommercials({ deal, run, busy, editable }: PanelProps) {
   const { palette } = useSalesLayout();
   const current = deal.proposals[0],

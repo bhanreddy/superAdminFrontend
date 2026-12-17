@@ -418,7 +418,7 @@ test('home routing preserves accountant password flow and every specialist dashb
     },
   };
   for (const [file, name] of [
-    ['sales/PipelineScreen', 'Pipeline'],
+    ['sales/SalesHome', 'SalesHome'],
     ['dashboard/ExecutiveDashboard', 'Executive'],
     ['dashboards/SalesManagerDashboard', 'SalesManager'],
     ['dashboards/SalesExecutiveDashboard', 'SalesExecutive'],
@@ -437,8 +437,9 @@ test('home routing preserves accountant password flow and every specialist dashb
   for (const [r, name] of [
     ['FOUNDER', 'Executive'],
     ['SUPER_ADMIN', 'Executive'],
-    ['SALES_MANAGER', 'Pipeline'],
-    ['SALES_EXECUTIVE', 'Pipeline'],
+    ['SALES_MANAGER', 'SalesHome'],
+    ['TERRITORY_SUPER_ADMIN', 'SalesHome'],
+    ['SALES_EXECUTIVE', 'SalesHome'],
     ['IMPLEMENTATION_EXECUTIVE', 'Implementation'],
     ['SUPPORT_MANAGER', 'Support'],
     ['TECHNICAL_SUPPORT', 'Support'],
@@ -456,7 +457,7 @@ test('home routing preserves accountant password flow and every specialist dashb
   territory = { label: 'Avery', manager: false };
   let founderSales;
   act(() => { founderSales = create(React.createElement(Screen)); });
-  assert.equal(founderSales.root.findByType('RoleView').props.name, 'FounderSales');
+  assert.equal(founderSales.root.findByType('RoleView').props.name, 'SalesHome');
   act(() => founderSales.unmount());
   territory = undefined;
   for (const r of ['CA', 'CA_LEAD'])

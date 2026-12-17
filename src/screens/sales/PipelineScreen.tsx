@@ -38,9 +38,9 @@ import { theme, borderRadius } from '../../constants/theme';
 import { SalesButton as Button, ui, Form, When } from './workspaceUi';
 import { FieldCallbacks } from './FieldCallbacks';
 import { DealContent } from './DealScreen';
-import { SchoolImsPricingCalculator } from './SchoolImsPricingCalculator';
 
-export const stages = ['NEW', 'CONTACTED', 'QUALIFIED', 'DEMO', 'PROPOSAL', 'NEGOTIATION', 'PILOT'];
+import { stages } from './DealProgress';
+export { stages };
 const filters = [
   ['open', 'Open'],
   ['overdue', 'Overdue'],
@@ -48,6 +48,7 @@ const filters = [
   ['upcoming', 'Upcoming'],
   ['demos', 'Scheduled demos'],
   ['pilots', 'Pilots'],
+  ['proposals', 'Quotations'],
   ['expiring', 'Quote expiry'],
   ['missing', 'No next action'],
   ['nurture', 'Nurture'],
@@ -66,8 +67,14 @@ const approvals = [
   ['attention', 'Needs intervention'],
   ['failed', 'Onboarding'],
 ] as const;
+const frequent = ['open', 'overdue', 'today', 'demos', 'proposals', 'attention'];
+const groups = [
+  ['Plan work', ['upcoming', 'missing', 'nurture', 'pilots', 'unassigned']],
+  ['Commercials & review', ['expiring', 'quotes', 'reviews', 'failed']],
+  ['Outcomes', ['won', 'renewals', 'lost', 'all']],
+] as const;
 const key = (item: Opportunity) => item.id;
-const Divider = () => <View />;
+const Divider = () => <View style={{ height: 10 }} />;
 function FilterStrip({
   items,
   value,
@@ -103,7 +110,9 @@ const DealRow = React.memo(function DealRow({
   const due = item.due_at && formatTime(item.due_at);
   const review =
     item.review_status === 'SUBMITTED'
-      ? 'Awaiting decision'
+      ? item.review_outcome
+        ? label(item.review_outcome) + ' request'
+        : 'Awaiting decision'
       : item.review_status === 'FAILED'
       ? 'Handoff failed'
       : item.approval === 'PENDING' && item.quote_status === 'DRAFT'
@@ -136,7 +145,10 @@ const DealRow = React.memo(function DealRow({
         </Text>
       </View>
       <View style={[ui.row, table && styles.status]}>
-        <SalesBadge label={label(badge)} tone={item.outcome === 'WON' ? 'mint' : closed ? 'slate' : 'lavender'} />
+        <SalesBadge
+          label={label(badge)}
+          tone={item.outcome === 'WON' ? 'mint' : closed ? 'slate' : 'lavender'}
+        />
         {!!review && (
           <SalesBadge
             label={review}
@@ -170,15 +182,29 @@ const DealRow = React.memo(function DealRow({
   );
 });
 function Capture({ data, done }: { data: Pipeline; done: (id: string) => void }) {
-  const [fields, update] = useState<Fields>({});
+  const [fields, update] = useState<Fields>({ title: 'Call the principal' });
   const [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
   const set = (k: string, v: string) => update((old) => ({ ...old, [k]: v }));
+  let due = '';
+  try {
+    due = indiaTime(fields.date, fields.time ?? '10:00');
+  } catch {
+    /* Incomplete date or time. */
+  }
+  const ready =
+    fields.name?.trim() &&
+    (fields.phone?.trim() || fields.email?.trim()) &&
+    (!data.permissions.assign || fields.owner_id) &&
+    fields.title?.trim() &&
+    due &&
+    Date.parse(due) > Date.now();
   const save = async () => {
+    if (!ready || busy) return;
     try {
       setBusy(true);
       setError('');
-      const result = await salesApi.create({ ...fields, due_at: indiaTime(fields.date, fields.time ?? '10:00') });
+      const result = await salesApi.create({ ...fields, due_at: due });
       done(result.id);
     } catch (e) {
       setError(salesError(e));
@@ -188,6 +214,10 @@ function Capture({ data, done }: { data: Pipeline; done: (id: string) => void })
   };
   return (
     <View style={ui.group}>
+      <SalesHeading
+        title="School details"
+        description="Enter the school name and a phone number or email. We’ll check for duplicates before creating the opportunity."
+      />
       <Form
         fields={fields}
         set={set}
@@ -210,29 +240,37 @@ function Capture({ data, done }: { data: Pipeline; done: (id: string) => void })
           />
         </>
       )}
+      <SalesHeading title="First follow-up" description="Choose a future date and time in India." />
       <Form fields={fields} set={set} items={[['title', 'First action']]} />
       <When fields={fields} set={set} />
       {!!error && <Copy tone="error">{error}</Copy>}
-      <Button title="Create opportunity" loading={busy} onPress={save} />
+      {!!fields.date && (!due || Date.parse(due) <= Date.now()) && (
+        <Copy tone="warning">Choose a future time for the first action.</Copy>
+      )}
+      <Button title="Create opportunity" disabled={!ready} loading={busy} onPress={save} />
     </View>
   );
 }
-export default function PipelineScreen({
-  approval = false,
-  home = false,
-}: {
-  approval?: boolean;
-  home?: boolean;
-}) {
-  const params = useLocalSearchParams<{ view?: string; account?: string; owner?: string; confidence?: string }>();
+export default function PipelineScreen({ approval = false }: { approval?: boolean }) {
+  const params = useLocalSearchParams<{
+    view?: string;
+    account?: string;
+    owner?: string;
+    confidence?: string;
+    stage?: string;
+    callbacks?: string;
+    create?: string;
+  }>();
   const { role, isFounder, user } = useAuth();
   const router = useRouter();
   const { wide, palette } = useSalesLayout();
-  const [callbacks, showCallbacks] = useState(false);
-  const [view, setView] = useState<string>(approval ? 'reviews' : params.view || 'open');
+  const teamReview = approval && role === 'SALES_MANAGER';
+  const initialView = teamReview ? 'team_reviews' : approval ? 'reviews' : params.view || 'open';
+  const [callbacks, showCallbacks] = useState(params.callbacks === '1' && !approval);
+  const [view, setView] = useState(initialView);
   const [board, setBoard] = useState(false),
     [showFilters, setShowFilters] = useState(false);
-  const [stage, setStage] = useState(''),
+  const [stage, setStage] = useState(params.stage || ''),
     [owner, setOwner] = useState(params.owner || '');
   const [q, setQuery] = useState(''),
     [search, setSearch] = useState('');
@@ -240,7 +278,14 @@ export default function PipelineScreen({
     [busy, setBusy] = useState(true),
     [error, setError] = useState('');
   const [selected, select] = useState(''),
-    [create, setCreate] = useState(false);
+    [create, setCreate] = useState(!approval && params.create === '1');
+  React.useEffect(() => {
+    setView(initialView);
+    setStage(params.stage || '');
+    setOwner(params.owner || '');
+    showCallbacks(!approval && params.callbacks === '1');
+    setCreate(!approval && params.create === '1');
+  }, [initialView, params.stage, params.owner, params.callbacks, params.create, approval]);
   const request = useRef<AbortController>();
   const list = useRef<FlatList<Opportunity>>(null);
   const boardMode = wide && board && !approval;
@@ -298,17 +343,17 @@ export default function PipelineScreen({
           params: {
             id,
             tab:
-              view === 'quotes' || view === 'expiring'
+              view === 'quotes' || view === 'expiring' || view === 'proposals'
                 ? 'Commercials'
                 : view === 'demos'
                 ? 'Activity'
-                : view === 'failed' || view === 'reviews' || view === 'pilots'
+                : view === 'failed' || view === 'reviews' || view === 'pilots' || teamReview
                 ? 'Implementation'
                 : 'Overview',
           },
         } as never);
     },
-    [wide, router, view, approval]
+    [wide, router, view, teamReview]
   );
   const render = useCallback(
     ({ item }: { item: Opportunity }) => <DealRow item={item} open={open} table={wide} />,
@@ -317,7 +362,9 @@ export default function PipelineScreen({
   const refresh = useCallback(() => {
     void load();
   }, [load]);
-  const title = approval
+  const title = teamReview
+    ? 'Team reviews'
+    : approval
     ? 'Founder approvals'
     : role === 'SALES_MANAGER'
     ? 'Team pipeline'
@@ -342,13 +389,41 @@ export default function PipelineScreen({
         ['today', 'Due today', CalendarDays, 'blue'],
         ['attention', 'Needs attention', Flag, 'honey'],
       ] as const);
+  const allFilters: readonly (readonly [string, string])[] = data?.permissions.assign
+    ? [...filters, ['unassigned', 'Unassigned']]
+    : filters;
+  const activeName = allFilters.find(([id]) => id === view)?.[1];
+  const clearFilters = () => {
+    setView(approval ? initialView : 'open');
+    setOwner('');
+    setStage('');
+    setQuery('');
+    if (params.account || params.confidence || params.stage || params.owner)
+      router.setParams({
+        account: '',
+        confidence: '',
+        stage: '',
+        owner: '',
+        view: approval ? initialView : 'open',
+        create: '',
+        callbacks: '',
+      });
+  };
   const header = (
-    <View style={ui.group}>
+    <View style={[ui.group, { paddingBottom: 16 }]}>
       <SalesHero
         title={title}
-        context={approval ? 'Founder review' : 'SchoolIMS · ' + (data ? data.open + ' open' : 'Sales')}
+        context={
+          teamReview
+            ? 'Sales management'
+            : approval
+            ? 'Founder review'
+            : 'SchoolIMS · ' + (data ? data.open + ' open' : 'Sales')
+        }
         subtitle={
-          approval
+          teamReview
+            ? 'Review losses and disqualifications submitted by your direct reports.'
+            : approval
             ? 'Review pricing exceptions, customer decisions and school handoffs.'
             : values
             ? values + ' in open opportunities'
@@ -361,7 +436,7 @@ export default function PipelineScreen({
             : undefined
         }
       />
-      {wide ? (
+      {!teamReview && wide ? (
         <SalesMetrics
           items={counts.map(([k, title, icon, tone]) => ({
             label: title,
@@ -372,36 +447,40 @@ export default function PipelineScreen({
           }))}
         />
       ) : (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={ui.rail}>
-          {counts.map(([k, title, Icon, tone]) => (
-            <MotionPressable
-              key={k}
-              accessibilityRole="button"
-              accessibilityLabel={title + ' ' + (data?.[k] ?? '')}
-              onPress={() => setView(k)}
-              style={({ focused }) => [
-                styles.mini,
-                {
-                  backgroundColor: palette.surface,
-                  borderColor: focused || view === k ? palette.action : palette.line,
-                },
-              ]}
-            >
-              <View style={ui.spread}>
-                <Icon color={palette.action} size={16} />
-                <SalesBadge label={String(data?.[k] ?? '—')} tone={tone} />
-              </View>
-              <Text style={[ui.caption, { color: palette.ink }]}>{title}</Text>
-            </MotionPressable>
-          ))}
-        </ScrollView>
+        !teamReview && (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={ui.rail}>
+            {counts.map(([k, title, Icon, tone]) => (
+              <MotionPressable
+                key={k}
+                accessibilityRole="button"
+                accessibilityLabel={title + ' ' + (data?.[k] ?? '')}
+                onPress={() => setView(k)}
+                style={({ focused }) => [
+                  styles.mini,
+                  {
+                    backgroundColor: palette.surface,
+                    borderColor: focused || view === k ? palette.action : palette.line,
+                  },
+                ]}
+              >
+                <View style={ui.spread}>
+                  <Icon color={palette.action} size={16} />
+                  <SalesBadge label={String(data?.[k] ?? '—')} tone={tone} />
+                </View>
+                <Text style={[ui.caption, { color: palette.ink }]}>{title}</Text>
+              </MotionPressable>
+            ))}
+          </ScrollView>
+        )
       )}
       <View style={ui.spread}>
         <SalesHeading
           title={
             view === 'forecast'
               ? 'This month’s forecast'
-              : `${data?.total ?? '—'} ${data?.total === 1 ? 'opportunity' : 'opportunities'}`
+              : `${activeName ? activeName + ' · ' : ''}${data?.total ?? '—'} ${
+                  data?.total === 1 ? 'opportunity' : 'opportunities'
+                }`
           }
         />
         {!wide && (
@@ -424,14 +503,14 @@ export default function PipelineScreen({
                 onPress={() => router.push('/(app)/sales/performance' as never)}
               />
             )}
-            {data?.permissions.review && !approval && (
+            {(data?.permissions.review || data?.permissions.review_losses) && !approval && (
               <Button
-                title="Approvals"
+                title={role === 'SALES_MANAGER' ? 'Team reviews' : 'Approvals'}
                 variant="outline"
                 onPress={() => router.push('/(app)/sales/approvals' as never)}
               />
             )}
-            {home && (
+            {!approval && (role === 'SALES_MANAGER' || role === 'SALES_EXECUTIVE') && (
               <Button
                 title={role === 'SALES_MANAGER' ? 'Team & schools' : 'Assigned schools'}
                 variant="outline"
@@ -458,20 +537,53 @@ export default function PipelineScreen({
           />
         )}
         {wide && !approval && (
-          <Button title={board ? 'Table view' : 'Board view'} variant="outline" onPress={() => setBoard(!board)} />
+          <Button
+            title={board ? 'Table view' : 'Board view'}
+            variant="outline"
+            onPress={() => setBoard(!board)}
+          />
         )}
       </View>
-      <FilterStrip
-        items={
-          approval
-            ? approvals
-            : [...filters, ...(data?.permissions.assign ? [['unassigned', 'Unassigned'] as const] : [])]
-        }
-        value={view}
-        onChange={setView}
-      />
+      {!!(params.account || stage || owner || (view === 'forecast' && params.confidence)) && (
+        <View style={ui.row}>
+          {!!params.account && <SalesBadge label="Selected school" tone="blue" />}
+          {!!stage && <SalesBadge label={label(stage)} tone="blue" />}
+          {!!owner && (
+            <SalesBadge
+              label={data?.team.find((t) => t.owner_id === owner)?.name || 'Selected owner'}
+              tone="blue"
+            />
+          )}
+          {view === 'forecast' && !!params.confidence && (
+            <SalesBadge label={label(params.confidence)} tone="blue" />
+          )}
+          <Button title="Show all deals" size="sm" variant="ghost" onPress={clearFilters} />
+        </View>
+      )}
+      {!teamReview && (
+        <FilterStrip
+          items={approval ? approvals : allFilters.filter(([key]) => frequent.includes(key) || key === view)}
+          value={view}
+          onChange={setView}
+        />
+      )}
       {showFilters && (
         <SalesPanel title="Filter opportunities">
+          {!approval &&
+            groups.map(([name, keys]) => (
+              <View key={name} style={ui.stack}>
+                <Copy tone="strong">{name}</Copy>
+                <Choice
+                  items={allFilters.filter(([id]) => (keys as readonly string[]).includes(id))}
+                  value={view}
+                  onChange={(v) => {
+                    setView(v);
+                    setShowFilters(false);
+                  }}
+                />
+              </View>
+            ))}
+          <Copy tone="strong">Deal stage</Copy>
           <Choice
             items={['', ...stages].map((s) => [s, s ? label(s) : 'All stages'] as const)}
             value={stage}
@@ -484,15 +596,7 @@ export default function PipelineScreen({
               onChange={setOwner}
             />
           )}
-          <Button
-            title="Clear filters"
-            variant="ghost"
-            onPress={() => {
-              setOwner('');
-              setStage('');
-              setQuery('');
-            }}
-          />
+          <Button title="Clear filters" variant="ghost" onPress={clearFilters} />
         </SalesPanel>
       )}
       {!!error && (
@@ -568,11 +672,12 @@ export default function PipelineScreen({
                 onPress={() => load(data.rows.length)}
               />
             )}
-            {!approval && <SchoolImsPricingCalculator />}
           </View>
         }
       />
-      {callbacks && <FieldCallbacks close={() => showCallbacks(false)} refresh={refresh} />}
+      {callbacks && data?.permissions.write && (
+        <FieldCallbacks close={() => showCallbacks(false)} refresh={refresh} />
+      )}
       {!!selected && (
         <Drawer visible title="Opportunity" width={730} onClose={() => select('')}>
           <DealContent
@@ -580,25 +685,26 @@ export default function PipelineScreen({
             id={selected}
             onSaved={refresh}
             initialTab={
-              view === 'quotes' || view === 'expiring'
+              view === 'quotes' || view === 'expiring' || view === 'proposals'
                 ? 'Commercials'
                 : view === 'demos'
                 ? 'Activity'
-                : view === 'failed' || view === 'reviews' || view === 'pilots'
+                : view === 'failed' || view === 'reviews' || view === 'pilots' || teamReview
                 ? 'Implementation'
                 : 'Overview'
             }
           />
         </Drawer>
       )}
-      {create && data && (
+      {create && data?.permissions.capture && (
         <Drawer visible title="New SchoolIMS opportunity" width={620} onClose={() => setCreate(false)}>
           <Capture
             data={data}
             done={(id) => {
               setCreate(false);
               refresh();
-              open(id);
+              if (wide) select(id);
+              else router.push({ pathname: '/(app)/sales/deal/[id]', params: { id } } as never);
             }}
           />
         </Drawer>

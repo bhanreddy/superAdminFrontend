@@ -9,12 +9,12 @@ import {
 import { Button } from '../../components/ui/Button';
 import { MotionPressable } from '../../components/ui/MotionPressable';
 import { MotionSection } from '../../components/ui/MotionSection';
-import { getCardTone, salesColors } from '../../constants/experienceColors';
+import { getCardTone } from '../../constants/experienceColors';
 import { animation, borderRadius, theme } from '../../constants/theme';
 import { useTerritory } from '../../contexts/TerritoryContext';
 import { useTheme } from '../../contexts/ThemeContext';
-import type { Today } from '../../services/territoryService';
-import { SchoolImsPricingCalculator } from '../sales/SchoolImsPricingCalculator';
+import { type Today, territoryApi, errorText } from '../../services/territoryService';
+import { workspaceEnabled } from '../../services/salesWorkspace';
 import {
   SalesBadge, SalesEmpty, SalesHero, SalesIcon, SalesMetrics, SalesPanel, SalesTabs, salesStyles, useSalesLayout, salesFilledProps,
 } from '../sales/salesUi';
@@ -67,8 +67,9 @@ export function FounderSalesDashboard() {
   );
 }
 
-export function SalesOverview({ dashboard = false, onSchools, onDays, onReviewBudgets, onQueueJump, navigation }: {
+export function SalesOverview({ dashboard = false, initialQueue, onSchools, onDays, onReviewBudgets, onQueueJump, navigation }: {
   dashboard?: boolean;
+  initialQueue?: string;
   onSchools: (priority?: 'A') => void;
   onDays: () => void;
   onReviewBudgets?: () => void;
@@ -78,7 +79,7 @@ export function SalesOverview({ dashboard = false, onSchools, onDays, onReviewBu
   const { today, loading, error, refresh } = useTerritory();
   const { wide, compact, isDark, palette } = useSalesLayout();
   const router = useRouter();
-  const [filter, setFilter] = useState<QueueFilter>('all');
+  const [filter, setFilter] = useState<QueueFilter>(() => filters.find((f)=>f.key === initialQueue)?.key ?? 'all');
   const [visibleRows, setVisibleRows] = useState(pageSize);
   const queueOffset = useRef(0);
   const queueRef = useRef<View>(null);
@@ -93,7 +94,34 @@ export function SalesOverview({ dashboard = false, onSchools, onDays, onReviewBu
   const teamWon = conversions.reduce((total, row) => total + row.won, 0);
   const workload = today?.workload;
   const totalActions = workload ? workload.overdue + workload.appointments + workload.first_contacts : rows.length;
-  const scopedRows = filter === 'all' ? rows : rows.filter((row) => row.kind === filter);
+  const [page, setPage] = useState<{ rows: QueueRow[]; next: number; loading: boolean; error: string }>({
+    rows: [], next: 0, loading: false, error: '',
+  });
+  const request = useRef<AbortController>();
+  const loadPage = useCallback(async (offset: number) => {
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    setPage((old) => ({ rows: offset ? old.rows : [], next: offset, loading: true, error: '' }));
+    try {
+      const response = await territoryApi.today({ kind:filter === 'all' ? undefined : filter, offset }, controller.signal);
+      if (controller.signal.aborted) return;
+      setPage((old) => {
+        const combined = [...old.rows,...response.rows];
+        const unique = new Map(combined.map((r)=>[r.kind+'-'+(r.id || r.account_id),r]));
+        return {rows:[...unique.values()],next:response.rows.length && unique.size>old.rows.length ? offset+response.rows.length : -1,loading:false,error:''};
+      });
+    } catch(cause) {
+      if (!controller.signal.aborted) setPage((old)=>({...old,loading:false,error:errorText(cause)}));
+    }
+  }, [filter]);
+  useEffect(()=>{
+    if (!today) return;
+    if (filter === 'all') setPage({rows:today.rows,next:today.rows.length,loading:false,error:''});
+    else void loadPage(0);
+    return ()=>request.current?.abort();
+  },[filter,today,loadPage]);
+  const scopedRows = page.rows;
   const scopedTotal = filter === 'all' ? totalActions : ({
     OVERDUE: workload?.overdue, APPOINTMENT: workload?.appointments, FIRST_CONTACT: workload?.first_contacts,
   })[filter] ?? scopedRows.length;
@@ -109,10 +137,16 @@ export function SalesOverview({ dashboard = false, onSchools, onDays, onReviewBu
     }
     onQueueJump?.(queueOffset.current);
   };
-  const openSchool = (row: QueueRow) => router.push({
+  const openSchool = (row: QueueRow) => {
+    if (workspaceEnabled && row.lead_id && (row.crm_task_id || row.detail === 'SchoolIMS demo')) {
+      return router.push({pathname:'/(app)/sales/deal/[id]',params:{id:row.lead_id,tab:row.crm_task_id?'Overview':'Activity',
+        ...(row.crm_task_id && {task:row.crm_task_id})}} as never);
+    }
+    return router.push({
     pathname: '/(app)/territory/school/[id]',
     params: { id: row.account_id, ...(row.kind === 'FIRST_CONTACT' && { panel: 'outreach' }) },
   } as never);
+  };
   const fieldDayAction = () => nextDay ? router.push({
     pathname: '/(app)/territory/day/[id]', params: { id: nextDay.id },
   } as never) : onDays();
@@ -126,18 +160,12 @@ export function SalesOverview({ dashboard = false, onSchools, onDays, onReviewBu
         title: queue[current.kind].action, onPress: () => openSchool(current),
       }} />
     ) : (
-      <SalesHero title={today?.manager ? 'SchoolIMS territories' : 'My Territory'} icon={LayoutDashboard} context={date || undefined}
-        subtitle="Follow-ups, school visits, and territory coverage">
-        {current && <View style={styles.focus}>
-          <SalesBadge label={queue[current.kind].label} tone={queue[current.kind].tone} />
-          <Text style={styles.focusName}>{current.school_name}</Text>
-          <Button {...salesFilledProps} title={queue[current.kind].action} size="sm" style={salesStyles.heroButton}
-            rightIcon={<ArrowRight size={16} color={salesColors.heroInk} />} onPress={() => openSchool(current)} />
-        </View>}
-      </SalesHero>
+      <SalesHero illustrated title={today?.manager ? 'SchoolIMS territories' : 'My Territory'} icon={LayoutDashboard}
+        context={date || 'Field sales'} subtitle="Find a school, plan a visit or pick up a conversation."
+        action={{label:'Find a school',onPress:()=>onSchools()}} />
     )}
     {navigation}
-    <SchoolImsPricingCalculator />
+    {dashboard && <Button title="Pricing calculator" variant="outline" size="sm" onPress={()=>router.push('/(app)/sales/pricing' as never)}/>}
 
     {error ? <SalesPanel title="Couldn’t refresh sales" tone="rose">
       <Copy tone="error">{error}</Copy>
@@ -145,9 +173,9 @@ export function SalesOverview({ dashboard = false, onSchools, onDays, onReviewBu
     </SalesPanel> : null}
 
     <MotionSection index={1}>
-      <SalesMetrics neutral={dashboard} columns={dashboard && !wide ? 2 : undefined} items={[
+      <SalesMetrics neutral columns={dashboard && !wide ? 2 : undefined} items={[
         { label: 'Assigned schools', value: metric(campus?.schools), icon: School, tone: 'blue', onPress: () => onSchools() },
-        { label: 'Priority A to contact', value: metric(workload?.first_contacts), icon: Target, tone: 'lavender', onPress: () => onSchools('A') },
+        { label: 'Priority A to contact', value: metric(workload?.first_contacts), icon: Target, tone: 'lavender', onPress: () => jumpToQueue('FIRST_CONTACT') },
         { label: 'Overdue follow-ups', value: metric(workload?.overdue), icon: Clock3, tone: 'honey',
           onPress: onQueueJump ? () => jumpToQueue('OVERDUE') : undefined },
         { label: 'Upcoming appointments', value: metric(workload?.appointments), icon: CalendarDays, tone: 'blue',
@@ -162,16 +190,17 @@ export function SalesOverview({ dashboard = false, onSchools, onDays, onReviewBu
           ? { tabIndex: -1, role: 'region' as const, 'aria-label': 'Today’s action queue' }
           : {})}>
           <SalesPanel title="Today’s action queue" style={compact && styles.panelCompact}
-            description={today ? `${number.format(totalActions)} open ${totalActions === 1 ? 'action' : 'actions'}` : undefined}
+            description={today ? `${number.format(scopedTotal)} open ${scopedTotal === 1 ? 'action' : 'actions'}` : undefined}
             action={<Button accessibilityLabel="Refresh action queue" loading={loading} variant="outline" size="sm"
               icon={<RefreshCw size={16} color={palette.action} />} onPress={refresh} />}>
             <SalesTabs items={filters} value={filter} onChange={selectFilter} accessibilityLabel="Filter action queue" />
             <MotionSection transitionKey={filter} style={styles.queue}>
-              {loading && !today ? <Busy /> : null}
-              {!loading && !scopedRows.length && !error && <SalesEmpty icon={scopedTotal ? Clock3 : CircleCheck}
-                title={scopedTotal ? 'No matching actions in this preview' : 'No actions here'}
-                description={scopedTotal ? 'The queue shows the 60 highest-priority actions.' :
-                  filter === 'all' ? 'New first contacts, overdue follow-ups, and appointments will appear here.' : undefined}
+              {(loading && !today || page.loading) && <Busy />}
+              {!!page.error && <><Copy tone="error">{page.error}</Copy>
+                <Button title="Retry queue" size="sm" onPress={()=>void loadPage(page.next)}/></>}
+              {!page.loading && !loading && !scopedRows.length && !error && !page.error && <SalesEmpty icon={CircleCheck}
+                title="No actions here"
+                description={filter === 'all' ? 'New first contacts, overdue follow-ups, and appointments will appear here.' : undefined}
                 action={filter === 'all' ? <Button title="Browse schools" variant="outline" size="sm" onPress={() => onSchools()} /> : undefined} />}
               {scopedRows.slice(0, visibleRows).map((row) => {
                 const config = queue[row.kind];
@@ -194,11 +223,12 @@ export function SalesOverview({ dashboard = false, onSchools, onDays, onReviewBu
                 </MotionPressable>;
               })}
             </MotionSection>
-            {scopedRows.length > visibleRows && <Button title="Show more actions" size="sm" variant="outline"
-              onPress={() => setVisibleRows((value) => value + pageSize)} />}
-            {scopedRows.length > 0 && scopedRows.length < scopedTotal && <Copy>
-              Showing {scopedRows.length} of {scopedTotal} in the queue preview.
-            </Copy>}
+            {!page.error && (scopedRows.length>visibleRows || (page.next>0 && page.next<scopedTotal)) &&
+              <Button title={`Show more actions · ${Math.min(visibleRows,scopedRows.length)} of ${scopedTotal}`} size="sm"
+                variant="outline" loading={page.loading} onPress={()=>{
+                  if (visibleRows>=scopedRows.length) void loadPage(page.next);
+                  setVisibleRows((v)=>v+pageSize);
+                }}/>}
           </SalesPanel>
         </View>
       </MotionSection>
@@ -256,7 +286,7 @@ export function SalesOverview({ dashboard = false, onSchools, onDays, onReviewBu
   </>;
 }
 
-function SalesProgress({ value, label, tone = 'mint' }: { value: number; label: string; tone?: 'mint' | 'lavender' }) {
+export function SalesProgress({ value, label, tone = 'mint' }: { value: number; label: string; tone?: 'mint' | 'lavender' }) {
   const { isDark, reducedMotion } = useTheme();
   const paint = getCardTone(tone, isDark);
   const progress = useSharedValue(reducedMotion ? value : 0);
@@ -276,9 +306,6 @@ function SalesProgress({ value, label, tone = 'mint' }: { value: number; label: 
 }
 
 const styles = StyleSheet.create({
-  focus: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: theme.spacing.sm,
-    backgroundColor: salesColors.heroInset, borderRadius: borderRadius.lg, padding: theme.spacing.sm },
-  focusName: { ...theme.typography.body, fontWeight: '700', color: salesColors.heroInk, flexGrow: 1, flexShrink: 1 },
   grid: { gap: theme.spacing.md },
   gridWide: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start' },
   main: { flex: 2, minWidth: 0 },

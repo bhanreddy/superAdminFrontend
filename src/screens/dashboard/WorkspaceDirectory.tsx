@@ -63,10 +63,14 @@ import { borderRadius, theme, workspaceUi } from '../../constants/theme';
 import { workspaceTones } from '../../constants/workspaceDesign';
 import { useTheme } from '../../contexts/ThemeContext';
 import { EmptyNote, useDashboardPalette } from './DashboardPrimitives';
-import type { Workspace } from './dashboardWorkspaces';
+import type { Workspace as CompanyWorkspace } from './dashboardWorkspaces';
+import { salesIcons, salesCategories, type SalesWorkspace } from '../sales/salesWorkspaces';
 import { useWorkspacePreferences } from './useWorkspacePreferences';
 
+type Workspace = SalesWorkspace | CompanyWorkspace;
+
 const icons = {
+  ...salesIcons,
   School,
   ClipboardCheck,
   FileInput,
@@ -107,6 +111,7 @@ const icons = {
   Image,
 };
 const tones = {
+  ...salesCategories,
   Operations: workspaceTones.schools,
   Finance: workspaceTones.finance,
   Growth: workspaceTones.sales,

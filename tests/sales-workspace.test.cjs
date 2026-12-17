@@ -147,3 +147,67 @@ test('conflicting edits survive reload and retry uses the new version', async ()
     if (screen) act(() => screen.unmount());
   }
 });
+
+test('workspace directory keeps sales role boundaries and separates commercial tools', () => {
+  const { salesWorkspaces } = load()(src('screens/sales/salesWorkspaces.ts'));
+  const routes = (role) =>
+    salesWorkspaces(role, () => false).map((entry) => entry.route.replace('/(app)/', ''));
+  for (const role of ['SALES_EXECUTIVE', 'TERRITORY_SUPER_ADMIN', 'SALES_MANAGER', 'FOUNDER']) {
+    const items = routes(role);
+    assert.equal(new Set(items).size, items.length);
+    assert.ok(items.includes('sales/pricing'));
+    assert.ok(items.includes('sales/pipeline'));
+    assert.equal(items.includes('sales/approvals'), ['SALES_MANAGER', 'FOUNDER'].includes(role));
+  }
+  assert.ok(routes('SALES_EXECUTIVE').includes('territory'));
+  assert.ok(routes('TERRITORY_SUPER_ADMIN').includes('territory?tab=schools'));
+  assert.ok(!routes('TERRITORY_SUPER_ADMIN').includes('field/today'));
+});
+
+test('next step validation uses India time and keeps only future actions', () => {
+  const { resolveStep } = load()(src('screens/sales/NextStep.tsx'));
+  const task = { id: 'deal', task_id: 'a', due_at: '2099-01-01T08:00:00Z' };
+  assert.equal(resolveStep(undefined, task), undefined);
+  assert.equal(resolveStep({ mode: 'keep' }, { ...task, due_at: '2020-01-01' }), undefined);
+  assert.deepEqual(resolveStep({ mode: 'keep' }, task), { mode: 'keep', task_id: 'a' });
+  assert.equal(resolveStep({ mode: 'pause', date: '2099-01-01', reason: ' ' }, task), undefined);
+  const plan = resolveStep({ mode: 'plan', title: 'Contact staff', date: '2099-01-01', time: '10:00' }, task);
+  assert.equal(Date.parse(plan.due_at), Date.parse('2099-01-01T04:30:00Z'));
+  assert.equal(plan.task_id, 'a');
+});
+
+test('interactions require an explicit choice before the deal command runs', async () => {
+  const sent = [];
+  const task = { id: 'a', title: 'Discuss the budget', status: 'OPEN', due_at: '2099-01-01T08:00:00Z' };
+  const api = {
+    get: async () => ({ data: { ...deal, lead: { ...lead, next: task.id }, tasks: [task] } }),
+    post: async (url, body) => {
+      sent.push(body);
+      return { data: { status: 'SAVED' } };
+    },
+  };
+  const { DealContent } = load(api)(src('screens/sales/DealScreen.tsx'));
+  let screen;
+  try {
+    await act(async () => {
+      screen = create(React.createElement(DealContent, { id: lead.id, initialTab: 'Activity' }));
+    });
+    const press = (title) => pressable(screen.root, title).props.onPress();
+    act(() =>
+      screen.root
+        .findByProps({ accessibilityLabel: 'Summary, objections or next steps' })
+        .props.onChangeText('Spoke with staff')
+    );
+    act(() => press('Connected'));
+    await act(async () => press('Log interaction'));
+    assert.equal(sent.length, 0);
+    assert.ok(pressable(screen.root, 'Confirm').props.disabled);
+    act(() => press('Keep action'));
+    await act(async () => press('Confirm'));
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].result, 'CONNECTED');
+    assert.deepEqual(sent[0].next_step, { mode: 'keep', task_id: task.id });
+  } finally {
+    if (screen) act(() => screen.unmount());
+  }
+});

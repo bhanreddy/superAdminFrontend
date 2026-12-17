@@ -94,6 +94,9 @@ test('nested routes use one deepest active navigation item and reject prefix loo
     undefined,
   );
   assert.equal(design.activeWorkspaceRoute('/', routes), '/(app)/');
+  const views = ['/(app)/sales/pipeline?view=forecast','/(app)/sales/pipeline','/(app)/sales/pipeline?view=demos'];
+  assert.equal(design.activeWorkspaceRoute('/sales/pipeline',views), views[1]);
+  assert.equal(design.activeWorkspaceRoute('/sales/pipeline',views,{view:'demos'}), views[2]);
   assert.equal(
     design.getWorkspaceModule('/(app)/console/billing?period=month'),
     'finance',
@@ -212,6 +215,7 @@ test('navigation finder filters permitted pages and closes the mobile menu on na
   const ui = uiLoader({
     'react-native': native,
     'expo-router': {
+      useGlobalSearchParams: () => ({}),
       usePathname: () => '/schools/101',
       useRouter: () => ({ push: (route) => (destination = route) }),
     },
@@ -293,6 +297,7 @@ test('sidebar groups keep secondary routes searchable and allow the active group
   const ui = uiLoader({
     'react-native': native,
     'expo-router': {
+      useGlobalSearchParams: () => ({}),
       usePathname: () => pathname,
       useRouter: () => ({ push() {} }),
     },

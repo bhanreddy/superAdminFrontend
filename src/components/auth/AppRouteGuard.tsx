@@ -26,9 +26,9 @@ const ROUTE_POLICIES: RoutePolicy[] = [
   {pattern:/^\/media-qr\/?$/,founderOnly:true},
   { pattern: /^\/sales\/(?:pipeline|performance|deal\/[^/]+)\/?$/, allowedRoles: [...SALES_ROLES, 'TERRITORY_SUPER_ADMIN'] },
   { pattern: /^\/sales\/operations\/?$/, allowedRoles: [...SALES_ROLES] },
-  { pattern: /^\/sales\/approvals\/?$/, founderOnly: true },
+  { pattern: /^\/sales\/approvals\/?$/, allowedRoles: ['SALES_MANAGER'] },
   { pattern: /^\/field(?:\/.*)?$/, allowedRoles: [...SALES_ROLES] },
-  { pattern: /^\/sales\/(?:playbook|training)\/?$/, allowedRoles: [...SALES_ROLES, 'TERRITORY_SUPER_ADMIN'] },
+  { pattern: /^\/sales\/(?:playbook|training|pricing)\/?$/, allowedRoles: [...SALES_ROLES, 'TERRITORY_SUPER_ADMIN'] },
   { pattern: /^\/$/, publicForAuthenticated: true },
   { pattern: /^\/schools\/add\/?$/, permission: PERMISSIONS.SCHOOLS_CREATE },
   { pattern: /^\/schools\/[^/]+\/features\/?$/, permission: PERMISSIONS.CONFIGS_MODIFY },
@@ -58,7 +58,7 @@ export function AppRouteGuard({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() || '/';
   const { role, isFounder, permissions } = useAuth();
   if (/^\/territory(?:\/.*)?$/.test(pathname)) {
-    if (role === 'TERRITORY_SUPER_ADMIN') return <>{children}</>;
+    if (role === 'TERRITORY_SUPER_ADMIN' || (role === 'SALES_EXECUTIVE' && /^\/territory\/?$/.test(pathname))) return <>{children}</>;
     return <RouteGuard requiredPermission={PERMISSIONS.TERRITORY_MANAGE}>{children}</RouteGuard>;
   }
   if (role === 'TERRITORY_SUPER_ADMIN' && /^\/field\/planner\/?$/.test(pathname)) return <>{children}</>;

@@ -28,6 +28,10 @@ test('every discovered protected route renders its guard for every role; unknown
       assert.ok(content.includes('AUTHORIZED_CONTENT') || content.includes('Access Restricted'), `${role} ${pathname}`);
       if ((role === 'CA' || role === 'CA_LEAD') && !/^\/books(?:\/|$)|^\/(?:connect|notifications)$|^\/$/.test(pathname)) assert.match(content, /Access Restricted/, `${role} ${pathname}`);
       if (role === 'FOUNDER') assert.match(content, /AUTHORIZED_CONTENT/, pathname);
+      if (pathname === '/sales/approvals') assert.match(content, ['FOUNDER','SUPER_ADMIN','SALES_MANAGER'].includes(role) ?
+        /AUTHORIZED_CONTENT/ : /Access Restricted/,role);
+      if (role==='SALES_EXECUTIVE' && pathname==='/territory') assert.match(content,/AUTHORIZED_CONTENT/);
+      if (role==='SALES_EXECUTIVE' && pathname.startsWith('/territory/')) assert.match(content,/Access Restricted/);
       if (pathname === '/console/revenue-os' && !['FOUNDER', 'SUPER_ADMIN'].includes(role)) {
         assert.match(content, /Access Restricted/, role);
       }

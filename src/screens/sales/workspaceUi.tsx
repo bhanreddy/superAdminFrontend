@@ -6,13 +6,13 @@ import { borderRadius, theme } from '../../constants/theme';
 import { Choice, Copy, indiaDate } from '../territory/territoryUi';
 import { VisitDatePicker, visitDateOffset } from '../visits/VisitDatePicker';
 import { salesFilledProps, useSalesLayout } from './salesUi';
-import { salesColors } from '../../constants/experienceColors';
+import { brandColors } from '../../constants/experienceColors';
 import type { Fields } from '../../services/salesWorkspace';
 
 export function SalesButton(props: React.ComponentProps<typeof Button>) {
   if (props.variant && props.variant !== 'primary') return <Button {...props} />;
   return (
-    <Button {...salesFilledProps} {...props} style={[{ backgroundColor: salesColors.actionFill }, props.style]} />
+    <Button {...salesFilledProps} {...props} style={[{ backgroundColor: brandColors.red }, props.style]} />
   );
 }
 
@@ -20,7 +20,6 @@ const gap = theme.spacing;
 export const ui = StyleSheet.create({
   page: {
     padding: gap.md,
-    gap: gap.md,
     paddingBottom: gap['4xl'],
     alignSelf: 'center',
     width: '100%',

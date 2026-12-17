@@ -120,7 +120,7 @@ function FieldVisit({ id, user, onSaved }: { id: string; user: string; onSaved: 
         <Copy tone="warning">{error}</Copy>
         <Button title="Retry visit sync" loading={saving} onPress={save} />
       </Section>
-      : <SchoolVisitForm value={value} onChange={(answers) => {
+      : <SchoolVisitForm createsDeal={visit.visit_creates_deal} opportunity={visit.opportunity} value={value} onChange={(answers) => {
         setValue(answers);
         void saveDraft(id, draftKey, { value: answers });
       }} contacts={visit.contacts || []} canSchedule={Boolean(visit.school_account_id)} busy={saving} error={error} onSave={save} />)}

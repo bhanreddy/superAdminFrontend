@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, Platform, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { FlatList, ScrollView, Platform, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
   CalendarDays, ChevronRight, CircleCheck, Clock3, Fuel, ListFilter, MapPin,
@@ -10,6 +10,9 @@ import { Input } from '../../components/ui/Input';
 import { MotionPressable } from '../../components/ui/MotionPressable';
 import { MotionSection } from '../../components/ui/MotionSection';
 import { workspaceUi } from '../../constants/layout';
+import { useAuth } from '../../hooks/useAuth';
+import { useTheme } from '../../contexts/ThemeContext';
+import { VisitDatePicker, visitDateOffset } from '../visits/VisitDatePicker';
 import { useTerritory } from '../../contexts/TerritoryContext';
 import { type Day, type SchoolRow, errorText, pinLabel, territoryApi } from '../../services/territoryService';
 import {
@@ -31,10 +34,11 @@ const tabs = [
 ] as const;
 type Tab = (typeof tabs)[number]['key'];
 
-const emptyFilter = { q: '', mandal: '', cluster: '', priority: '', outcome: '' };
+const emptyFilter = { q: '', mandal: '', cluster: '', priority: '', outcome: '', pin: '' };
 const priorities = [['', 'All priorities'], ['A', 'Priority A'], ['B', 'Priority B'], ['C', 'Priority C']] as const;
 const outcomes = [['', 'All outcomes'], ['NO_VISIT', 'Unvisited'], ['VISITED', 'Visited only'],
-  ['INTERESTED', 'Interested'], ['NOT_INTERESTED', 'Not interested'], ['DM_UNAVAILABLE', 'Not available']] as const;
+  ['INTERESTED', 'Interested'], ['NOT_INTERESTED', 'Not interested'], ['DM_UNAVAILABLE', 'Not available'], ['DEMO_COMPLETED','Demo completed'], ['REVISIT_REQUIRED','Revisit'],
+  ['FOLLOW_UP_REQUIRED','Follow-up'], ['PROPOSAL_REQUESTED','Proposal requested'], ['PILOT_REQUESTED','Pilot requested']] as const;
 const outcomeLabel = (value?: string) => value === 'DM_UNAVAILABLE'
   ? 'Not available' : value?.toLowerCase().replace(/_/g, ' ');
 const schoolKey = (school: SchoolRow) => school.source_id;
@@ -47,28 +51,36 @@ const tabInfo = {
 };
 
 export default function TerritoryHome() {
-  const { tab: selected, priority, review } = useLocalSearchParams<{ tab?: Tab; priority?: string; review?: string }>();
+  const { tab: selected, priority, review, queue } = useLocalSearchParams<{ tab?: Tab; priority?: string; review?: string; queue?:string }>();
+  const { role, can } = useAuth();
+  const { reducedMotion } = useTheme();
+  const scroll = useRef<ScrollView>(null);
   const { today, refresh } = useTerritory();
   const router = useRouter();
   useRefreshOnReturn(refresh);
+  if (role === 'SALES_EXECUTIVE' && !can('territory.manage')) return <Page>
+    <SalesHero illustrated title="My Territory" icon={MapPin} context="Field sales" subtitle="Your assigned school directory and field days will appear here."/>
+    <SalesEmpty icon={School} title="No territory assigned" description="A territory administrator can assign your schools through the territory import. You can still plan regular sales visits."
+      action={<Button title="Open planner" onPress={()=>router.push('/(app)/field/planner')}/>}/>
+  </Page>;
   const manager = today?.manager === true;
   const visibleTabs = tabs.filter(({ key }) => key === 'manage' ? manager : key !== 'mileage' || !manager);
   const tab = visibleTabs.some(({ key }) => key === selected) ? selected : 'today';
   const budgetApprover = today?.budget_approver === true;
   const reviewing = budgetApprover && review === '1';
-  const selectTab = (next: Tab, filter = '') => router.setParams({ tab: next, priority: filter, review: '' });
+  const selectTab = (next: Tab, filter = '') => router.setParams({ tab: next, priority: filter, review: '', queue: '' });
   const nav = <SalesTabs items={visibleTabs} value={tab ?? 'today'} onChange={(key) => selectTab(key)} accessibilityLabel="Territory workspace" />;
   const title = manager ? 'SchoolIMS territories' : 'My Territory';
 
   if (tab === 'schools') return <SchoolList key={priority || ''} navigation={nav} priority={priority} title={title} />;
 
-  if (!tab || tab === 'today') return <Page>
-    <SalesOverview navigation={nav} onSchools={(filter) => selectTab('schools', filter)} onDays={() => selectTab('days')}
+  if (!tab || tab === 'today') return <Page scrollRef={scroll}>
+    <SalesOverview key={queue || 'all'} initialQueue={queue} onQueueJump={(y)=>scroll.current?.scrollTo({y:Math.max(0,y-12),animated:!reducedMotion})} navigation={nav} onSchools={(filter) => selectTab('schools', filter)} onDays={() => selectTab('days')}
       onReviewBudgets={budgetApprover ? () => router.setParams({ tab: 'days', review: '1' }) : undefined} />
   </Page>;
 
   return <Page>
-    <SalesHero {...tabInfo[tab]} context={title} />
+    <SalesHero illustrated {...tabInfo[tab]} context={title} />
     {nav}
     <MotionSection transitionKey={tab}>
       {tab === 'days' && <FieldDays planner={!manager} reviewing={reviewing}
@@ -128,9 +140,27 @@ function SchoolList({ navigation, priority, title }: { navigation: React.ReactNo
     void load(initialFilter);
     return () => request.current?.abort();
   }, [initialFilter, load]);
-  const open = useCallback((id: string, panel?: string) => router.push({
+  const opened = useRef<string | undefined>(undefined);
+  useRefreshOnReturn(useCallback(async () => {
+    const id = opened.current;
+    if (!id) return;
+    opened.current = undefined;
+    try {
+      const school = await territoryApi.school(id);
+      setRows(old => old.flatMap(row => {
+        if (row.account_id !== id) return [row];
+        if ((active.pin && active.pin !== school.pin_state) ||
+          (active.outcome && active.outcome !== (school.last_outcome || 'NO_VISIT'))) return [];
+        return [{...row, pin_state:school.pin_state, last_outcome:school.last_outcome,
+          last_visited_at:school.last_visited_at, has_mobile:!!school.mobile}];
+      }));
+    } catch { void load(active); }
+  }, [active,load]));
+  const open = useCallback((id: string, panel?: string) => {
+    opened.current = id;
+    router.push({
     pathname: '/(app)/territory/school/[id]', params: { id, ...(panel && { panel }) },
-  } as never), [router]);
+  } as never); }, [router]);
   const renderSchool = useCallback(({ item }: { item: SchoolRow }) => <SchoolResult item={item} wide={wide} onOpen={open} />, [open, wide]);
   const rowGap = compact ? territoryStyles.phone.gap : workspaceUi.sectionGap;
   // Include spacing in the cells FlatList measures, rather than applying it to its virtual spacers.
@@ -148,7 +178,7 @@ function SchoolList({ navigation, priority, title }: { navigation: React.ReactNo
     ItemSeparatorComponent={renderSeparator}
     ListHeaderComponentStyle={{ paddingBottom: rowGap }}
     ListHeaderComponent={<MotionSection style={styles.stack}>
-      <SalesHero title="School directory" context={title} icon={School} subtitle="Find a school, open its record, or start outreach." />
+      <SalesHero illustrated title="School directory" context={title} icon={School} subtitle="Find a school, open its record, or start outreach." />
       {navigation}
       <Section title="Find a school">
         <View style={styles.search}>
@@ -171,11 +201,15 @@ function SchoolList({ navigation, priority, title }: { navigation: React.ReactNo
           <Input label="Cluster" containerStyle={styles.filterField} value={filter.cluster}
             onChangeText={(cluster) => setFilter((old) => ({ ...old, cluster }))} />
           <Choice items={priorities} value={filter.priority} onChange={(value) => setFilter((old) => ({ ...old, priority: value }))} />
+          <Copy tone="strong">Campus pin</Copy>
+          <Choice items={[[ '', 'All pins'],['VERIFIED','Verified'],['CANDIDATE','Candidate'],['UNVERIFIED','Needs verification']]}
+            value={filter.pin} onChange={(pin)=>setFilter((old)=>({...old,pin}))}/>
+          <Copy tone="strong">Visit outcome</Copy>
           <Choice items={outcomes} value={filter.outcome} onChange={(value) => setFilter((old) => ({ ...old, outcome: value }))} />
           <Button title="Apply filters" size="sm" onPress={() => apply(filter)} />
         </MotionSection>}
         {hasFilter && <View style={territoryStyles.row}>
-          <Copy>{[active.q, active.mandal, active.cluster, active.priority && `Priority ${active.priority}`,
+          <Copy>{[active.q, active.mandal, active.cluster, active.pin && pinLabel[active.pin as SchoolRow['pin_state']], active.priority && `Priority ${active.priority}`,
             active.outcome === 'NO_VISIT' ? 'Unvisited' : outcomeLabel(active.outcome)].filter(Boolean).join(' · ')}</Copy>
           <Button title="Clear filters" variant="ghost" size="sm" onPress={() => { setFilter(emptyFilter); apply(emptyFilter); }} />
         </View>}
@@ -231,6 +265,10 @@ const SchoolResult = React.memo(function SchoolResult({ item, wide, onOpen }: {
     </View>
     {wide && <Text style={[styles.cell, styles.schoolMeta, { color: palette.muted }]}>{outcomeLabel(item.last_outcome) || 'Unvisited'}</Text>}
     <View style={styles.rowActions}>
+      <MotionPressable accessibilityRole="button" accessibilityLabel={`Record visit at ${item.school_name}`}
+        onPress={()=>onOpen(item.account_id,'visit')} style={styles.rowAction}>
+        <CalendarDays size={18} color={palette.action}/>{!wide && <Text style={[styles.actionText,{color:palette.action}]}>Visit</Text>}
+      </MotionPressable>
       <MotionPressable accessibilityRole="button" accessibilityLabel={`Location for ${item.school_name}`}
         onPress={() => onOpen(item.account_id, 'map')} style={({ hovered, focused }) => [styles.rowAction, (hovered || focused) && { backgroundColor: palette.inset }]}>
         {verified ? <CircleCheck size={18} color={palette.action} /> : <MapPin size={18} color={palette.action} />}
@@ -272,7 +310,8 @@ function FieldDays({ planner, reviewing, toggleReview }: { planner: boolean; rev
 
   return <Section title={reviewing ? 'Budget estimates awaiting review' : 'Field and office days'}>
     <View style={territoryStyles.row}>
-      <View style={territoryStyles.field}><Input label="Four weeks from (YYYY-MM-DD)" value={from} onChangeText={setFrom} /></View>
+      <View style={territoryStyles.field}><VisitDatePicker label="Four weeks from" value={from} earliest={visitDateOffset(-3650)}
+        latest={visitDateOffset(3650)} onChange={(v)=>setFrom(v || indiaDate())}/></View>
       <Button title="Load days" loading={loading} onPress={() => { setLoadedFrom(from); setReload((value) => value + 1); }} />
       {toggleReview && <Button title={reviewing ? 'Show all days' : 'Review budgets'} variant="outline" onPress={toggleReview} />}
       {planner && <Button title="Plan school stops" variant="outline" onPress={() => router.push('/(app)/field/planner')} />}
@@ -324,7 +363,7 @@ const styles = StyleSheet.create({
   schoolName: { fontSize: 15, lineHeight: 21, fontWeight: '700' },
   schoolMeta: { fontSize: 13, lineHeight: 18 },
   cell: { flex: 1, minWidth: 0 },
-  rowActions: { minWidth: 90, flexDirection: 'row', alignItems: 'center', gap: 2 },
+  rowActions: { minWidth: 138, flexDirection: 'row', flexWrap:'wrap', alignItems: 'center', gap: 2 },
   rowAction: { minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'center',
     flexDirection: 'row', gap: 6, paddingHorizontal: 8, borderRadius: workspaceUi.chipRadius },
   actionText: { fontSize: 12, fontWeight: '700' },

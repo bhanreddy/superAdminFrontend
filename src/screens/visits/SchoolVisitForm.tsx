@@ -6,7 +6,13 @@ import { salesStyles, useSalesLayout } from '../sales/salesUi';
 import { Choice, Copy, Section, formatDay, indiaDate, territoryStyles } from '../territory/territoryUi';
 import { VisitDatePicker, visitDateOffset } from './VisitDatePicker';
 
+import { NextStepFields, resolveStep, type StepInput } from '../sales/NextStep';
+import type { NextStep } from '../../services/salesWorkspace';
+import type { School } from '../../services/territoryService';
+
 export interface SchoolVisitAnswers {
+  step_input?: StepInput;
+  next_step?: NextStep;
   outcome?: string;
   reason?: string;
   met_contact_id?: string;
@@ -136,7 +142,9 @@ export function SchoolVisitSummary({ form, contacts = [], contactName }: {
     <Copy key={key}><Text style={styles.label}>{key} · </Text>{value}</Copy>)}</View>;
 }
 
-export function SchoolVisitForm({ value, onChange, contacts, principal, canSchedule, busy, error, onSave }: {
+export function SchoolVisitForm({ value, opportunity, createsDeal, onChange, contacts, principal, canSchedule, busy, error, onSave }: {
+  opportunity?: School['opportunity'];
+  createsDeal?: boolean;
   value: SchoolVisitAnswers;
   onChange: (value: SchoolVisitAnswers) => void;
   contacts: VisitContact[];
@@ -153,10 +161,13 @@ export function SchoolVisitForm({ value, onChange, contacts, principal, canSched
   const met = value.outcome && value.outcome !== 'NO_MEETING';
   const action = value.next_action || 'NONE';
   const availableActions = canSchedule ? actions : actions.filter(([key]) => key !== 'REVISIT');
+  const linked = process.env.EXPO_PUBLIC_SALES_WORKSPACE !== 'false' && (opportunity || createsDeal);
   const nextActions = value.next_visit_date ? availableActions.map(([key, label]) =>
-    [key, key === 'NONE' ? 'No other follow-up' : label] as const) : availableActions;
+    [key, key === 'NONE' ? 'No other follow-up' : label] as const) : availableActions.map(([key,label]) =>
+    [key,key === 'NONE' && linked ? 'Manage deal action' : label] as const);
   const followup = action !== 'NONE' && action !== 'REVISIT';
-  const canSave = Boolean(value.outcome &&
+  const confirm = linked && !followup && !value.next_visit_date;
+  const canSave = Boolean(value.outcome && (!confirm || (value.next_step && resolveStep(value.step_input, opportunity))) &&
     (!['NO_MEETING', 'DECLINED'].includes(value.outcome) || value.reason) &&
     (!followup || value.followup_date) && (action !== 'REVISIT' || value.next_visit_date));
   const people = [...contacts.map((person) => [person.id,
@@ -207,15 +218,18 @@ export function SchoolVisitForm({ value, onChange, contacts, principal, canSched
       </>}
     </Section>
     {!!value.outcome && <Section title="Next steps" tone="lavender">
+      {linked && createsDeal && <Copy>This visit will open a school opportunity.</Copy>}
       <Choice items={nextActions} value={action}
-        onChange={(next_action) => patch({ next_action })} />
+        onChange={(next_action) => patch({ next_action, next_step: undefined, step_input: undefined })} />
       {followup && <VisitDatePicker label="Choose follow-up date" value={value.followup_date} earliest={today} latest={latest}
         onChange={(followup_date) => patch({ followup_date: followup_date || undefined })} />}
       {canSchedule && <>
         <VisitDatePicker label="Choose next visit date" value={value.next_visit_date} earliest={visitDateOffset(1, today)} latest={latest}
-          onChange={(next_visit_date) => patch({ next_visit_date: next_visit_date || undefined })} />
+          onChange={(next_visit_date) => patch({ next_visit_date: next_visit_date || undefined, next_step: undefined, step_input: undefined })} />
         {!!value.next_visit_date && <Copy>Schedules a visit with a reminder at 8:00 AM India time.</Copy>}
       </>}
+      {confirm && <NextStepFields current={opportunity} value={value.step_input}
+        onChange={(step_input) => patch({ step_input, next_step: resolveStep(step_input, opportunity) })} />}
       {!!error && <Copy tone="error">{error}</Copy>}
       <Button title="Save visit" onPress={onSave} disabled={!canSave} loading={busy} />
     </Section>}

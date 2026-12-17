@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { Button } from '../../components/ui/Button';
-import { LocationFix, VisitPayload, errorText, newTerritoryKey, restoreVisit, storeVisit, submitVisit } from '../../services/territoryService';
+import { LocationFix, type School, VisitPayload, errorText, newTerritoryKey, restoreVisit, storeVisit, submitVisit } from '../../services/territoryService';
 import { captureTerritoryLocation } from '../../services/territoryLocation';
 import { locationReasons, SchoolVisitForm, type VisitContact } from '../visits/SchoolVisitForm';
 import { Choice, Copy, Section, territoryStyles } from './territoryUi';
@@ -11,8 +11,8 @@ function blankVisit(): VisitPayload {
     location_note: '', gps: null, client_key: newTerritoryKey(), event_time: '', visit_form: {} };
 }
 
-export function TerritoryVisit({ user, school, principal, contacts, onSaved }: {
-  user: string; school: string; principal?: string; contacts: VisitContact[]; onSaved: () => void;
+export function TerritoryVisit({ user, school, principal, contacts, opportunity, createsDeal, onSaved }: {
+  createsDeal?: boolean; opportunity?: School['opportunity']; user: string; school: string; principal?: string; contacts: VisitContact[]; onSaved: () => void;
 }) {
   const [draft, setDraft] = useState(blankVisit);
   const [ready, setReady] = useState(false);
@@ -118,7 +118,7 @@ export function TerritoryVisit({ user, school, principal, contacts, onSaved }: {
       {!!message && <Copy tone="success">{message}</Copy>}
       {!!error && !draft.visit_form?.outcome && <Copy tone="error">{error}</Copy>}
     </Section>
-    <SchoolVisitForm value={draft.visit_form || {}} onChange={(visit_form) => patch({ visit_form })}
+    <SchoolVisitForm createsDeal={createsDeal} opportunity={opportunity} value={draft.visit_form || {}} onChange={(visit_form) => patch({ visit_form })}
       contacts={contacts} principal={principal} canSchedule busy={busy || locating} error={error} onSave={save} />
   </>;
 }

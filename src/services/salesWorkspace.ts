@@ -7,6 +7,7 @@ export type Rep = { id: string; owner_id: string; name: string; role: string };
 export type Access = {
   write: boolean;
   review: boolean;
+  review_losses?: boolean;
   manage: boolean;
   assign: boolean;
   capture: boolean;
@@ -27,6 +28,7 @@ export type Opportunity = {
   title?: string;
   due_at?: string;
   review_status?: string;
+  review_outcome?: string;
   next_demo?: string;
   quote_status?: string;
   approval?: string;
@@ -44,6 +46,9 @@ export type Pipeline = {
   attention: number;
   quotes: number;
   reviews: number;
+  team_reviews: number;
+  demos: number;
+  expiring: number;
   failed: number;
   value?: Record<string, string>;
   stages?: Record<string, number>;
@@ -86,6 +91,8 @@ export type Proposal = {
 };
 export type Fields = Record<string, string>;
 export type Review = {
+  can_decide?: boolean;
+  own_submission?: boolean;
   id: string;
   status: string;
   outcome: string;
@@ -99,7 +106,10 @@ export type Review = {
   failure_reason?: string;
   updated_at: string;
 };
+export type NextStep = { mode: 'keep' | 'plan' | 'pause'; task_id?: string; due_at?: string; reason?: string; title?: string };
 export type Deal = {
+  milestones?: { contacted: boolean; demo: boolean; sent: boolean };
+  history?: { to_code: string; event_kind: string }[];
   lead: Opportunity & {
     assigned_to?: string;
     account_id?: string;

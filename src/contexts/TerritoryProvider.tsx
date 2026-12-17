@@ -1,10 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import { PERMISSIONS } from '../constants/rbac';
+import { useCluster } from './ClusterContext';
 import { TerritoryContext } from './TerritoryContext';
 import { errorText, territoryApi, type Today } from '../services/territoryService';
 
 export function TerritoryProvider({ children }: { children: React.ReactNode }) {
+  const { selectedCluster } = useCluster();
+  const { user, role, can } = useAuth();
+  return <TerritorySession key={[user?.id, role, selectedCluster?.cluster_id, can(PERMISSIONS.TERRITORY_MANAGE)].join(':')}>{children}</TerritorySession>;
+}
+
+function TerritorySession({ children }: { children: React.ReactNode }) {
   const { user, role, isFounder, can } = useAuth();
   const enabled = Boolean(user && (isFounder || role === 'TERRITORY_SUPER_ADMIN' || can(PERMISSIONS.TERRITORY_MANAGE)));
   const [today, setToday] = useState<Today>();

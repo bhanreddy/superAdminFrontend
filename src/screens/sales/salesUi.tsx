@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
+import { FieldScene } from '../territory/FieldScene';
+import { useDashboardPalette } from '../dashboard/DashboardPrimitives';
 import { ArrowUpRight, type LucideIcon } from 'lucide-react-native';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
@@ -21,38 +22,45 @@ export function useSalesLayout() {
   const available = width - (width >= layout.mobileBreakpoint ? layout.sidebarWidth : 0);
   return {
     isDark,
-    palette: salesColors[isDark ? 'dark' : 'light'],
+    palette: useDashboardPalette(),
     compact: available < 600,
     wide: available >= 900,
   };
 }
 
-export function SalesHero({ title, context, subtitle, icon: Icon, action, children }: {
+export function SalesHero({ title, context, subtitle, icon: Icon, action, children, illustrated }: {
   title: string;
   context?: string;
   subtitle?: string;
   icon: LucideIcon;
+  illustrated?: boolean;
   action?: { label: string; onPress: () => void };
   children?: React.ReactNode;
 }) {
-  const { compact } = useSalesLayout();
-  return <MotionSection style={[salesStyles.hero, compact && salesStyles.heroCompact]}>
-    <LinearGradient pointerEvents="none" colors={[salesColors.heroHighlight, salesColors.heroStart, salesColors.heroEnd]} locations={[0, 0.56, 1]}
-      start={{ x: 0, y: 0 }} end={{ x: 1, y: 0.9 }} style={StyleSheet.absoluteFill} />
-    {!compact && <View pointerEvents="none" accessible={false} style={salesStyles.heroDecoration}>
-      <View style={salesStyles.heroReflection} /><View style={salesStyles.heroOrbit}><View style={salesStyles.heroInnerOrbit} /></View>
-    </View>}
-    <View style={salesStyles.heroMain}>
-      <View style={salesStyles.heroMark}><Icon size={22} color={salesColors.heroInk} /></View>
-      <View style={salesStyles.heroText}>
-        {context ? <Text style={salesStyles.heroContext}>{context}</Text> : null}
-        <Text accessibilityRole="header" style={[salesStyles.heroTitle, compact && salesStyles.heroTitleCompact]}>{title}</Text>
-        {subtitle ? <Text style={salesStyles.heroSubtitle}>{subtitle}</Text> : null}
+  const { palette:p } = useSalesLayout();
+  const [width, measure] = React.useState(0);
+  const narrow = width < 640;
+  const scenery = illustrated && width > 0;
+  return <MotionSection style={[salesStyles.hero,{backgroundColor:illustrated ? p.sky : p.surface,
+    borderColor:illustrated ? p.sky : p.line}]}>
+    <View onLayout={(e)=>measure(e.nativeEvent.layout.width)}>
+      {scenery && <FieldScene width={narrow ? Math.min(width,306) : Math.min(610,width*0.53)} />}
+      <View style={{padding:narrow?16:22,gap:12,paddingBottom:scenery && narrow?86:narrow?16:22,
+        minHeight:illustrated && !narrow?162:undefined,justifyContent:'center'}}>
+        <View style={[salesStyles.heroMain,scenery && !narrow && { maxWidth:'56%'}]}>
+          {!illustrated && !narrow && <SalesIcon icon={Icon} tone="crimson"/>}
+          <View style={salesStyles.heroText}>
+            {context ? <Text style={[salesStyles.heroContext,{color:p.muted}]}>{context}</Text> : null}
+            <Text accessibilityRole="header" style={[salesStyles.heroTitle, narrow && salesStyles.heroTitleCompact,{color:p.ink}]}>{title}</Text>
+            {subtitle ? <Text style={[salesStyles.heroSubtitle,{color:p.muted}]}>{subtitle}</Text> : null}
+          </View>
+          {!illustrated && action && <Button title={action.label} onPress={action.onPress} size="sm" style={salesStyles.heroButton}
+            rightIcon={<ArrowUpRight size={16} color={salesColors.heroInk} />} />}
+        </View>
+        {illustrated && action && <Button title={action.label} onPress={action.onPress} size="sm" style={salesStyles.heroButton}/>}
+        {children}
       </View>
-      {action && <Button {...salesFilledProps} title={action.label} onPress={action.onPress} size="sm" style={salesStyles.heroButton}
-        rightIcon={<ArrowUpRight size={16} color={salesColors.heroInk} />} />}
     </View>
-    {children}
   </MotionSection>;
 }
 
@@ -80,7 +88,7 @@ export function SalesPanel({ title, description, action, tone, style, children }
   children: React.ReactNode;
 }) {
   const { palette } = useSalesLayout();
-  return <Card variant="outlined" material="panel" tone={tone} {...salesSurfaceProps}
+  return <Card variant="outlined" accentEdge={false} material="neutral" tone={tone} {...salesSurfaceProps}
     style={[salesStyles.panel, { backgroundColor: palette.surface, borderColor: palette.line }, style]}>
     <SalesHeading title={title} description={description} action={action} />
     {children}
@@ -110,7 +118,7 @@ export type SalesMetricTile = {
   onPress?: () => void;
 };
 
-export function SalesMetrics({ items, columns, neutral = false }: {
+export function SalesMetrics({ items, columns, neutral = true }: {
   items: ReadonlyArray<SalesMetricTile>;
   columns?: 2;
   neutral?: boolean;
@@ -124,7 +132,15 @@ export function SalesMetrics({ items, columns, neutral = false }: {
           backgroundColor: neutral ? palette.surface : paint.surface,
           borderColor: neutral ? palette.line : paint.border,
         }];
-      const contents = <>
+      const contents = neutral ? <View style={{flexDirection:'row',alignItems:'flex-start',gap:10}}>
+        {Icon && !compact && <SalesIcon icon={Icon} tone={tone}/>}
+        <View style={{flex:1,gap:4}}>
+          <Text style={[salesStyles.metricLabelNeutral,{color:palette.muted}]}>{label}</Text>
+          <Text style={[salesStyles.metricValue,salesStyles.metricValueNeutral,{color:palette.ink}]}>{value}</Text>
+          {detail && <Text style={[salesStyles.caption,{color:palette.muted}]}>{detail}</Text>}
+        </View>
+        {onPress && <ArrowUpRight size={15} color={palette.muted}/>}
+      </View> : <>
         {(Icon || onPress) && <View style={salesStyles.metricTop}>
           {Icon ? <View style={[salesStyles.metricIcon, { backgroundColor: neutral ? paint.surface : paint.panel }]}><Icon size={18} color={paint.accent} /></View> : <View />}
           {onPress && <ArrowUpRight size={17} color={paint.accent} />}
@@ -185,41 +201,30 @@ export function SalesEmpty({ title, description, icon, action }: {
 }
 
 export const salesStyles = StyleSheet.create({
-  hero: { backgroundColor: salesColors.heroStart, overflow: 'hidden', borderRadius: borderRadius.xl,
-    borderBottomWidth: 2, borderBottomColor: salesColors.heroLine, padding: theme.spacing.xl, gap: theme.spacing.lg },
-  heroCompact: { padding: theme.spacing.md, gap: theme.spacing.md },
-  heroMain: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: theme.spacing.md },
-  heroMark: { width: 46, height: 46, borderRadius: borderRadius.md, borderColor: salesColors.heroLine,
-    borderWidth: 1, backgroundColor: salesColors.heroInset, alignItems: 'center', justifyContent: 'center' },
-  heroText: { flex: 1, flexBasis: 180, minWidth: 0, gap: theme.spacing.xs },
-  heroContext: { ...theme.typography.overline, color: salesColors.heroMuted },
-  heroTitle: { ...theme.typography.h1, fontSize: 40, lineHeight: 46, letterSpacing: -1.4, color: salesColors.heroInk },
-  heroTitleCompact: { fontSize: 29, lineHeight: 35, letterSpacing: -0.8 },
-  heroSubtitle: { ...theme.typography.bodySmall, lineHeight: 20, color: salesColors.heroMuted },
-  heroButton: { alignSelf: 'flex-start', backgroundColor: salesColors.actionFill, borderColor: salesColors.heroLine },
-  heroDecoration: { ...StyleSheet.absoluteFillObject, overflow: 'hidden' },
-  heroReflection: { position: 'absolute', right: '-6%', top: -180, width: '60%', height: 255,
-    borderRadius: borderRadius.full, transform: [{ rotate: '-12deg' }], borderBottomWidth: 1,
-    borderColor: salesColors.heroGlint, backgroundColor: '#B9B9FF22' },
-  heroOrbit: { position: 'absolute', right: -68, top: -116, width: 332, height: 332, borderRadius: 166,
-    borderWidth: 1, borderColor: salesColors.heroLine, alignItems: 'center', justifyContent: 'center' },
-  heroInnerOrbit: { width: 238, height: 238, borderRadius: 119, borderWidth: 1, borderColor: salesColors.heroLine },
+  hero: { overflow: 'hidden', borderRadius: borderRadius.lg,borderWidth:1 },
+  heroMain: { flexDirection:'row',flexWrap:'wrap',alignItems:'center',gap:14 },
+  heroText: { flex:1,flexBasis:180,minWidth:0,gap:4 },
+  heroContext: { fontSize:13,fontWeight:'500',lineHeight:19 },
+  heroTitle: { fontWeight:'700',fontSize:29,lineHeight:36,letterSpacing:-0.85 },
+  heroTitleCompact: { fontSize:24,lineHeight:30,letterSpacing:-0.55 },
+  heroSubtitle: { fontSize:14,lineHeight:20 },
+  heroButton: { alignSelf:'flex-start', backgroundColor:'#B52E35',borderRadius:12,minHeight:44 },
   headingRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: theme.spacing.sm },
   headingCopy: { flex: 1, minWidth: 120, gap: theme.spacing.xs },
   heading: { ...theme.typography.h3, fontWeight: '700' },
   caption: { ...theme.typography.caption, lineHeight: 18 },
   panel: { gap: theme.spacing.md, borderRadius: borderRadius.xl },
-  metrics: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.sm },
+  metrics: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   metric: { flex: 1, flexBasis: '22%', minWidth: 112, minHeight: 106, padding: theme.spacing.md,
     gap: theme.spacing.xs, borderWidth: 1, borderBottomWidth: 2, borderRadius: borderRadius.lg },
   metricCompact: { flexBasis: '45%', padding: theme.spacing.sm },
-  metricNeutral: { minHeight: 112, gap: 6, borderBottomWidth: 1, padding: 12 },
+  metricNeutral: { minHeight: 98, justifyContent:'center', borderBottomWidth: 1, padding: 14, borderRadius:16 },
   metricTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing.xs },
   metricIcon: { width: 32, height: 32, borderRadius: borderRadius.sm, alignItems: 'center', justifyContent: 'center' },
   metricValue: { ...theme.typography.h2, fontVariant: ['tabular-nums'] },
   metricValueNeutral: { fontSize: 29, lineHeight: 33, letterSpacing: -0.7 },
   metricLabel: { ...theme.typography.label, fontWeight: '700', lineHeight: 20 },
-  metricLabelNeutral: { fontSize: 13, lineHeight: 17, fontWeight: '600' },
+  metricLabelNeutral: { fontSize: 13, lineHeight: 18, fontWeight: '500' },
   icon: { width: 42, height: 42, borderRadius: borderRadius.md, alignItems: 'center', justifyContent: 'center' },
   badge: { borderRadius: borderRadius.full, alignSelf: 'flex-start', paddingHorizontal: theme.spacing.sm, paddingVertical: theme.spacing.xs },
   badgeLabel: { ...theme.typography.caption, fontWeight: '700', fontSize: 12, lineHeight: 17 },

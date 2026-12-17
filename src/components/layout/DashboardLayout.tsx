@@ -12,7 +12,7 @@ import { StatusBar } from 'expo-status-bar';
 import { Sidebar } from './Sidebar';
 import { TopBar } from './TopBar';
 import { useAuth } from '../../hooks/useAuth';
-import { isFounderOrSuperAdmin } from '../../constants/rbac';
+import { isFounderOrSuperAdmin, isSalesRole } from '../../constants/rbac';
 import { useTheme, WorkspaceThemeProvider } from '../../contexts/ThemeContext';
 import Animated, { FadeInLeft } from 'react-native-reanimated';
 import { animation, workspaceUi } from '../../constants/theme';
@@ -42,7 +42,8 @@ const DashboardShell = React.memo(function DashboardShell({
     (pathname === '/' || pathname === '/console') &&
     isFounderOrSuperAdmin(role);
   const isRevenueWorkspace = pathname === '/console/revenue-os';
-  const ownLayout = isRevenueWorkspace || workspaceModule === 'finance' || isConnect || isExecutive || /^\/territory(?:\/|$)/.test(pathname || '');
+  const salesHome = pathname === '/' && isSalesRole(role) && process.env.EXPO_PUBLIC_SALES_WORKSPACE !== 'false';
+  const ownLayout = salesHome || /^\/sales\/(home|pipeline|approvals|performance|operations|pricing|deal)(?:\/|$)/.test(pathname || '') || isRevenueWorkspace || workspaceModule === 'finance' || isConnect || isExecutive || /^\/territory(?:\/|$)/.test(pathname || '');
   const isMobile = screenWidth < layoutTokens.mobileBreakpoint;
 
   const [collapsed, setCollapsed] = useState(false);

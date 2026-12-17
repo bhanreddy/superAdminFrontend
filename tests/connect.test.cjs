@@ -798,6 +798,7 @@ test('each role can reach Connect from its navigation menu without gaining found
       },
       'expo-router': {
         usePathname: () => '/',
+        useGlobalSearchParams: () => ({}),
         useRouter: () => ({ push: (route) => (destination = route) }),
       },
       [path.join(frontend, 'assets/logo.png')]: {},

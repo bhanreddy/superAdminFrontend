@@ -14,6 +14,8 @@ interface Props {
   refreshing: boolean;
   onRefresh: () => void;
   onAdd?: () => void;
+  actionLabel?: string;
+  identity?: string;
 }
 
 export function DashboardHeader({
@@ -22,6 +24,8 @@ export function DashboardHeader({
   refreshing,
   onRefresh,
   onAdd,
+  actionLabel = "Add school",
+  identity,
 }: Props) {
   const p = useDashboardPalette();
   const phone = width < 600;
@@ -49,7 +53,7 @@ export function DashboardHeader({
       <View style={[styles.dateRow, { maxWidth: phone ? '100%' : '60%' }]}>
         <CalendarDays size={16} color={p.muted} />
         <Text style={[styles.date, { color: p.muted }]}>
-          {date.toLocaleDateString('en-IN', {
+          {identity ? identity + '  ·  ' : ''}{date.toLocaleDateString('en-IN', {
             weekday: 'long',
             day: 'numeric',
             month: 'long',
@@ -73,7 +77,7 @@ export function DashboardHeader({
       <View style={[styles.actions, phone && { marginTop: 12 }]}>
         {onAdd && (
           <Button
-            title="Add school"
+            title={actionLabel}
             leftIcon={<Plus size={18} color={brandColors.white} />}
             size="sm"
             style={styles.add}

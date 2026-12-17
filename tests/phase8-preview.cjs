@@ -28,8 +28,9 @@ const navigate=(p,replace=false)=>{const u=new URL(normalize(p),location.origin)
 const subscribe=fn=>{window.addEventListener('qa-location',fn);window.addEventListener('popstate',fn);return()=>{window.removeEventListener('qa-location',fn);window.removeEventListener('popstate',fn);};};
 export const usePathname=()=>React.useSyncExternalStore(subscribe,()=>location.pathname);
 export const useFocusEffect=fn=>React.useEffect(fn,[fn]);
+const navigation={addListener:()=>()=>{}};export const useNavigation=()=>navigation;
 export const useSegments=()=>usePathname().split('/').filter(Boolean);
-export const useLocalSearchParams=()=>{usePathname();return {id:'101',...Object.fromEntries(new URLSearchParams(location.search))};};
+export const useLocalSearchParams=()=>{React.useSyncExternalStore(subscribe,()=>location.href);return {id:'101',...Object.fromEntries(new URLSearchParams(location.search))};};
 export const useGlobalSearchParams=useLocalSearchParams;
 const currentRouter={push:navigate,navigate,replace:p=>navigate(p,true),back:()=>history.back(),canGoBack:()=>history.length>1,setParams:p=>navigate({pathname:location.pathname,params:{...Object.fromEntries(new URLSearchParams(location.search)),...p}},true)};export const useRouter=()=>currentRouter;
 export const Link=({href,children,style,asChild})=>asChild?<div onClick={()=>navigate(href)}>{children}</div>:<Text accessibilityRole="link" style={style} onPress={()=>navigate(href)}>{children}</Text>;
@@ -43,7 +44,7 @@ const auth = `${permissionSource}
 const role=new URLSearchParams(location.search).get('role')||'FOUNDER';
 const permissions=getRolePermissions(role);const isFounder=role==='FOUNDER'||role==='SUPER_ADMIN';
 const user={id:'10000000-0000-4000-8000-000000000001',full_name:'QA Demo User',fullName:'QA Demo User',email:'qa@example.invalid',role,employee_id:'QA-001',status:'ACTIVE'};
-const value={user,session:{access_token:'local-fixture-only'},currentAdmin:user,founder:isFounder?{...user,role:'FOUNDER'}:null,role,permissions,isFounder,isSuperAdmin:isFounder,roleLabel:role.replaceAll('_',' '),employeeId:'QA-001',assignedSchools:[101],status:'ACTIVE',loading:false,mustChangePassword:false,isSales:role.startsWith('SALES'),isImplementation:role.startsWith('IMPLEMENTATION'),isSupport:role.startsWith('SUPPORT'),can:p=>isFounder||permissions.includes(p),refreshSessionProfile:async()=>{},signOut:async()=>{},signIn:async()=>{}};
+const value={user,internalUser:user,session:{access_token:'local-fixture-only'},currentAdmin:user,founder:isFounder?{...user,role:'FOUNDER'}:null,role,permissions,isFounder,isSuperAdmin:isFounder,roleLabel:role.replaceAll('_',' '),employeeId:'QA-001',assignedSchools:[101],status:'ACTIVE',loading:false,mustChangePassword:false,isSales:role.startsWith('SALES'),isImplementation:role.startsWith('IMPLEMENTATION'),isSupport:role.startsWith('SUPPORT'),can:p=>isFounder||permissions.includes(p),refreshSessionProfile:async()=>{},signOut:async()=>{},signIn:async()=>{}};
 export const useAuth=()=>value;export const AuthProvider=({children})=>children;`;
 const mocks = new Map([
   ['src/api/superAdminClient.ts', client],
@@ -61,11 +62,11 @@ const mocks = new Map([
 ].map(([name, source]) => [path.join(root, name), source]));
 const entry = `import React from 'react';import {createRoot} from 'react-dom/client';import {View,Text} from 'react-native';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
-import {AppRouteGuard} from './src/components/auth/AppRouteGuard';import {ThemeProvider} from './src/contexts/ThemeContext';import {DashboardLayout} from './src/components/layout/DashboardLayout';import {ToastProvider} from './src/components/ui/Toast';import {usePathname} from 'expo-router';
+import {TerritoryProvider} from './src/contexts/TerritoryProvider';import {AppRouteGuard} from './src/components/auth/AppRouteGuard';import {ThemeProvider} from './src/contexts/ThemeContext';import {DashboardLayout} from './src/components/layout/DashboardLayout';import {ToastProvider} from './src/components/ui/Toast';import {usePathname} from 'expo-router';
 ${routes.map(r => `import Screen${r.index} from ${JSON.stringify('./' + r.source)};`).join('\n')}
 const routes=${JSON.stringify(routes.map(({ index, ...r }) => r))};const screens=[${routes.map(r => `Screen${r.index}`).join(',')}];
 class Boundary extends React.Component{state={error:null};static getDerivedStateFromError(error){return {error};}render(){return this.state.error?<View style={{padding:24}}><Text accessibilityRole="alert" style={{color:'#BF3547',fontSize:18}}>QA render failed: {String(this.state.error.message)}</Text></View>:this.props.children;}}
-function App(){const pathname=usePathname();React.useLayoutEffect(()=>{document.getElementById('app').setAttribute('data-qa-path',pathname);},[pathname]);const i=routes.findIndex(r=>r.url===(pathname.length>1&&pathname.endsWith('/')?pathname.slice(0,-1):pathname));const Screen=screens[i];const content=Screen?<Boundary key={pathname}><Screen/></Boundary>:<Text>Route not found in QA inventory: {pathname}</Text>;return <SafeAreaProvider><ThemeProvider><ToastProvider>{pathname==='/login'||pathname==='/ca-login'||pathname==='/cluster-selector'?content:<DashboardLayout><AppRouteGuard>{content}</AppRouteGuard></DashboardLayout>}</ToastProvider></ThemeProvider></SafeAreaProvider>;}
+function App(){const pathname=usePathname();React.useLayoutEffect(()=>{document.getElementById('app').setAttribute('data-qa-path',pathname);},[pathname]);const i=routes.findIndex(r=>r.url===(pathname.length>1&&pathname.endsWith('/')?pathname.slice(0,-1):pathname));const Screen=screens[i];const content=Screen?<Boundary key={pathname}><Screen/></Boundary>:<Text>Route not found in QA inventory: {pathname}</Text>;return <SafeAreaProvider><ThemeProvider><ToastProvider>{pathname==='/login'||pathname==='/ca-login'||pathname==='/cluster-selector'?content:<TerritoryProvider><DashboardLayout><AppRouteGuard>{content}</AppRouteGuard></DashboardLayout></TerritoryProvider>}</ToastProvider></ThemeProvider></SafeAreaProvider>;}
 localStorage.setItem('superadmin-theme',new URLSearchParams(location.search).has('dark')?'dark':'light');
 createRoot(document.getElementById('app')).render(<App/>);`;
 async function start() {
@@ -99,11 +100,15 @@ async function start() {
       }));
     } }],
   });
-  const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NexSyrus Phase 8 — local synthetic fixture</title><style>html,body{margin:0;height:100%;font-family:system-ui,sans-serif}#app{height:calc(100% - 22px);display:flex;flex-direction:column}*{box-sizing:border-box}#qa-label{height:22px;background:#17243A;color:#F1F5FC;font:11px/22px system-ui;padding:0 10px;overflow:hidden}</style></head><body><div id="qa-label">LOCAL QA · synthetic data · web rendering · no production requests</div><div id="qa-alert" role="alert" style="color:#BF3547;background:#FCEEF0;font:12px system-ui"></div><div id="app"></div><script>window.alert=message=>{document.getElementById('qa-alert').textContent=String(message)};</script><script src="/bundle.js"></script></body></html>`;
+  const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/bundle.css"><title>NexSyrus Phase 8 — local synthetic fixture</title><style>html,body{margin:0;height:100%;font-family:system-ui,sans-serif}#app{height:calc(100% - 22px);display:flex;flex-direction:column}*{box-sizing:border-box}#qa-label{height:22px;background:#17243A;color:#F1F5FC;font:11px/22px system-ui;padding:0 10px;overflow:hidden}</style></head><body><div id="qa-label">LOCAL QA · synthetic data · web rendering · no production requests</div><div id="qa-alert" role="alert" style="color:#BF3547;background:#FCEEF0;font:12px system-ui"></div><div id="app"></div><script>window.alert=message=>{document.getElementById('qa-alert').textContent=String(message)};</script><script src="/bundle.js"></script></body></html>`;
   const server = http.createServer((req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     // Any unmocked API request is blocked even if a screen uses native fetch.
     res.setHeader('Content-Security-Policy', "connect-src 'none'; img-src 'self' data: blob:; object-src 'none'");
+    if (req.url === '/bundle.css') {
+      res.setHeader('Content-Type','text/css');
+      return res.end(fs.readFileSync(path.join(output, 'bundle.css')));
+    }
     const isBundle = req.url === '/bundle.js';
     res.setHeader('Content-Type', isBundle ? 'application/javascript' : req.url === '/routes.json' ? 'application/json' : 'text/html');
     res.end(isBundle ? fs.readFileSync(path.join(output, 'bundle.js')) : req.url === '/routes.json' ? JSON.stringify(routes, null, 2) : html);

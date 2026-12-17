@@ -10,9 +10,12 @@ import { useAuth } from '../../hooks/useAuth';
 import { School, TerritoryReport, errorText, newTerritoryKey, pinLabel, territoryApi } from '../../services/territoryService';
 import { captureTerritoryLocation } from '../../services/territoryLocation';
 import { Busy, Choice, Copy, Page, Section, formatTime, indiaDate, indiaTime, territoryStyles, useTerritoryLayout } from './territoryUi';
+import { useRefreshOnReturn } from './SalesOverview';
 import { TerritoryVisit } from './TerritoryVisit';
 import { SchoolVisitSummary, visitOutcomeLabel } from '../visits/SchoolVisitForm';
 import { TerritoryOutreach } from './TerritoryOutreach';
+import { NextStepFields, resolveStep, type StepInput } from '../sales/NextStep';
+import { VisitDatePicker, visitDateOffset } from '../visits/VisitDatePicker';
 import { SalesBadge, SalesHero, SalesTabs } from '../sales/salesUi';
 
 type Panel = 'overview'|'visit'|'outreach'|'map';
@@ -39,6 +42,7 @@ export default function TerritorySchool() {
   },[id]);
   useEffect(()=>{ void load(); },[load]);
   useEffect(()=>{ setPanel(tabs.find(({ key })=>key===openPanel)?.key || 'overview'); },[id,openPanel]);
+  useRefreshOnReturn(load);
   if (!school) return <Page title="School">
     {error ? <><Copy tone="error">{error}</Copy><Button title="Retry school" onPress={load} /></> : <Busy />}
   </Page>;
@@ -57,13 +61,19 @@ export default function TerritorySchool() {
         </View>
       </SalesHero>
     </MotionSection>
-    {process.env.EXPO_PUBLIC_SALES_WORKSPACE!=='false'&&<Button title="View sales opportunities" variant="outline"
-      onPress={()=>router.push(('/(app)/sales/pipeline?account='+school.account_id) as never)}/>}
+    <View style={territoryStyles.row}>
+      {!!school.mobile && <Button title="Call school" onPress={()=>Linking.openURL('tel:'+school.mobile).catch(cause=>setError(errorText(cause)))}/>}
+      {process.env.EXPO_PUBLIC_SALES_WORKSPACE!=='false'&&<Button title={school.opportunity ? 'Open opportunity' : 'View sales opportunities'} variant="outline"
+        onPress={()=>router.push((school.opportunity ? {pathname:'/(app)/sales/deal/[id]',params:{id:school.opportunity.id}} :
+          {pathname:'/(app)/sales/pipeline',params:{account:school.account_id}}) as never)}/>}
+    </View>
+    {school.multiple_deals && <Copy tone="warning">Choose a specific opportunity in the pipeline for demo bookings and deal updates.</Copy>}
+    {!!error && <Copy tone="error">{error}</Copy>}
     <SalesTabs<Panel> items={tabs} value={panel} onChange={setPanel} accessibilityLabel="School record" />
     <MotionSection transitionKey={panel} style={{gap:16}}>
       {panel==='overview' && <SchoolOverview school={school} manager={manager} onChange={saved} wide={wide} />}
       {panel==='visit' && user?.id && <TerritoryVisit key={user.id + school.account_id} user={user.id} school={school.account_id}
-        principal={school.principal} contacts={school.contacts} onSaved={saved} />}
+        createsDeal={school.visit_creates_deal} opportunity={school.opportunity} principal={school.principal} contacts={school.contacts} onSaved={saved} />}
       {panel==='outreach' && <TerritoryOutreach school={school} sender={internalUser?.full_name || user?.user_metadata?.full_name || 'NexSyrus'} onSaved={saved} />}
       {panel==='map' && <SchoolLocation school={school} manager={manager} onChange={saved} />}
     </MotionSection>
@@ -77,6 +87,9 @@ function SchoolOverview({school,manager,onChange,wide}:{school:School;manager:bo
   const [showDemo,setShowDemo] = useState(false);
   const [demoDate,setDemoDate] = useState(indiaDate);
   const [demoTime,setDemoTime] = useState('11:00');
+  const [step,setStep] = useState<StepInput>();
+  const next_step = resolveStep(step,school.opportunity);
+  const confirm = process.env.EXPO_PUBLIC_SALES_WORKSPACE!=='false' && (!manager || !!school.opportunity || !!school.visit_creates_deal);
   const [agenda,setAgenda] = useState('');
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
@@ -114,21 +127,22 @@ function SchoolOverview({school,manager,onChange,wide}:{school:School;manager:bo
     <Section title="Follow-ups and activity" tone="lavender">
       {!school.followups.length && !school.visits.length && !school.events.length && <Copy>Activity will appear after a visit or outreach update.</Copy>}
       {school.demos.map((demo)=><Copy key={demo.id} tone="strong">SchoolIMS demo · {formatTime(demo.starts_at)}{demo.agenda?` · ${demo.agenda}`:''}</Copy>)}
-      <Button title={showDemo?'Close demo form':'Book 15-minute demo'} variant="outline" onPress={()=>setShowDemo(!showDemo)}/>
+      <Button disabled={school.multiple_deals} title={showDemo?'Close demo form':'Book 15-minute demo'} variant="outline" onPress={()=>setShowDemo(!showDemo)}/>
       {showDemo&&<>
         <View style={territoryStyles.row}>
-          <View style={territoryStyles.field}><Input label="Demo date (YYYY-MM-DD)" value={demoDate} onChangeText={setDemoDate}/></View>
+          <VisitDatePicker label="Demo date" value={demoDate} earliest={indiaDate()} latest={visitDateOffset(365)} onChange={date=>setDemoDate(date || indiaDate())}/>
           <View style={territoryStyles.field}><Input label="Demo time in India (HH:MM)" value={demoTime} onChangeText={setDemoTime}/></View>
         </View>
         <Input label="Demo agenda" value={agenda} onChangeText={setAgenda}/>
-        <Button title="Schedule SchoolIMS demo" loading={busy} onPress={()=>run(async()=>{
-          await territoryApi.demo(school.account_id,{starts_at:indiaTime(demoDate,demoTime),agenda,client_key:newTerritoryKey()});
-          setShowDemo(false);
+        {confirm && <NextStepFields current={school.opportunity} value={step} onChange={setStep}/>}
+        <Button title="Schedule SchoolIMS demo" disabled={confirm&&!next_step} loading={busy} onPress={()=>run(async()=>{
+          await territoryApi.demo(school.account_id,{starts_at:indiaTime(demoDate,demoTime),agenda,next_step,client_key:newTerritoryKey()});
+          setShowDemo(false);setStep(undefined);setAgenda('');
         })}/>
       </>}
       {school.followups.map((follow)=><View key={follow.id} style={territoryStyles.row}>
         <View style={territoryStyles.field}><Copy tone="strong">{follow.action} · {formatTime(follow.due_at)}</Copy></View>
-        {follow.crm_task_id && follow.lead_id?<Button title="Manage follow-up" variant="outline" onPress={()=>router.push({pathname:'/(app)/sales/deal/[id]',params:{id:follow.lead_id}} as never)}/>:<Button title="Mark follow-up done"  variant="outline" disabled={busy} onPress={()=>run(()=>territoryApi.followup(school.account_id,follow.id))} />}
+        {follow.crm_task_id && follow.lead_id?<Button title="Manage follow-up" variant="outline" onPress={()=>router.push({pathname:'/(app)/sales/deal/[id]',params:{id:follow.lead_id,task:follow.crm_task_id}} as never)}/>:<Button title="Mark follow-up done"  variant="outline" disabled={busy} onPress={()=>run(()=>territoryApi.followup(school.account_id,follow.id))} />}
       </View>)}
       {school.visits.map((visit)=><View key={visit.id} style={{ gap: 4 }}>
         <Copy>{formatTime(visit.checkin_at)} · {visitOutcomeLabel(visit.visit_form) ||

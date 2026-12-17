@@ -87,6 +87,13 @@ export const dashboardWorkspaces = [
     route: '/(app)/console/enquiries',
     icon: 'Inbox',
   },
+  ...(process.env.EXPO_PUBLIC_SALES_WORKSPACE === 'false' ? [] : [{
+    title: 'Sales dashboard',
+    detail: 'Open the pipeline, field work and reviews',
+    category: 'Growth',
+    route: '/(app)/sales/home',
+    icon: 'Target',
+  } as const]),
   {
     title: 'Sales command',
     detail: 'School sales and attribution',

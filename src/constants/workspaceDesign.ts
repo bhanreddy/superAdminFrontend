@@ -92,7 +92,7 @@ export const workspaceTones = {
 } as const satisfies Record<WorkspaceModule, CardTone>;
 
 export function getRoleWorkspaceModule(role?: string | null): WorkspaceModule {
-  if (role?.startsWith('SALES')) return 'sales';
+  if (role?.startsWith('SALES') || role === 'TERRITORY_SUPER_ADMIN') return 'sales';
   if (role?.startsWith('IMPLEMENTATION')) return 'schools';
   if (role?.startsWith('SUPPORT') || role === 'TECHNICAL_SUPPORT') return 'support';
   if (role === 'CA' || role === 'CA_LEAD' || role === 'ACCOUNTS_MANAGER') return 'finance';
@@ -133,6 +133,7 @@ export function getWorkspaceModule(path: string): WorkspaceModule {
     [
       'sales',
       'field',
+      'territory',
       'crm',
       'whatsapp',
       'lead',
@@ -191,10 +192,16 @@ export function getWorkspaceModule(path: string): WorkspaceModule {
 export function activeWorkspaceRoute(
   path: string,
   routes: string[],
+  params: Record<string,string | string[] | undefined> = {},
 ): string | undefined {
   const current = normalizeWorkspacePath(path);
   return routes
     .filter((route) => {
+      const query = route.split('?')[1];
+      if (query && !query.split('&').every(pair => {
+        const [key, value] = pair.split('=');
+        return params[key] === value;
+      })) return false;
       const candidate = normalizeWorkspacePath(route);
       return (
         current === candidate ||
@@ -203,6 +210,7 @@ export function activeWorkspaceRoute(
     })
     .sort(
       (a, b) =>
-        normalizeWorkspacePath(b).length - normalizeWorkspacePath(a).length,
+        normalizeWorkspacePath(b).length - normalizeWorkspacePath(a).length ||
+          Number(b.includes('?')) - Number(a.includes('?')),
     )[0];
 }

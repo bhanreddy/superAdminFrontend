@@ -11,7 +11,7 @@ import {
   Image,
   Platform,
 } from 'react-native';
-import { useRouter, usePathname } from 'expo-router';
+import { useRouter, usePathname, useGlobalSearchParams } from 'expo-router';
 import {
   Search,
   X,
@@ -66,6 +66,7 @@ import {
   isSupportRole,
 } from '../../constants/rbac';
 
+import { salesIcons, salesWorkspaces } from '../../screens/sales/salesWorkspaces';
 import { activeWorkspaceRoute } from '../../constants/workspaceDesign';
 import { brandColors } from '../../constants/experienceColors';
 import { borderRadius } from '../../constants/theme';
@@ -94,6 +95,20 @@ function getNavGroupsForRole(
   isSupport: boolean,
   can: (permission: string) => boolean
 ): NavGroup[] {
+  if (isSalesRole(role) && process.env.EXPO_PUBLIC_SALES_WORKSPACE !== 'false') {
+    const entries = salesWorkspaces(role, can);
+    const groups: NavGroup[] = [{ items: [
+      { key:'dashboard', label:'Sales dashboard', icon:(c,s)=><LayoutDashboard color={c} size={s}/>, route:'/(app)/' },
+    ] }];
+    for (const title of new Set(entries.map((entry) => entry.category))) {
+      groups.push({ title: title.toUpperCase(), items: entries.filter((entry) => entry.category === title).map((entry) => {
+        const Icon = salesIcons[entry.icon];
+        return { key:entry.route === '/(app)/territory' ? 'territory' : entry.route, label:entry.title,
+          icon:(c,s)=><Icon color={c} size={s}/>, route:entry.route };
+      }) });
+    }
+    return groups;
+  }
   if (role === 'TERRITORY_SUPER_ADMIN') {
     const items: NavItem[] = [
       { key: 'territory', label: 'My Territory', icon: (c,s) => <School color={c} size={s} />, route: '/(app)/territory' },
@@ -860,7 +875,7 @@ function organizeFounderNavigation(groups: NavGroup[], hasTerritory: boolean): N
       keys: [
         'enquiries',
         'school-prospects',
-        'sales-pipeline', 'sales-performance', 'sales-approvals',
+        'sales-home', 'sales-pipeline', 'sales-performance', 'sales-approvals',
         'sales-command',
         'territory',
         'field-board',
@@ -968,15 +983,16 @@ export const Sidebar = React.memo(function Sidebar({
           },
         ],
       });
-    if ((isFounder || isSales) && process.env.EXPO_PUBLIC_SALES_WORKSPACE !== 'false') {
+    if (isFounder && process.env.EXPO_PUBLIC_SALES_WORKSPACE !== 'false') {
       const items: NavItem[] = [
+        { key:'sales-home',label:'Sales dashboard',icon:(c,s)=><LayoutDashboard color={c} size={s}/>,route:'/(app)/sales/home' },
         { key:'sales-pipeline',label:'Deal pipeline',icon:(c,s)=><ContactRound color={c} size={s}/>,route:'/(app)/sales/pipeline' },
         { key:'sales-performance',label:'Sales performance',icon:(c,s)=><BarChart3 color={c} size={s}/>,route:'/(app)/sales/performance' },
       ];
       if (isFounder) items.push({key:'sales-approvals',label:'Sales approvals',icon:(c,s)=><CheckSquare color={c} size={s}/>,route:'/(app)/sales/approvals'});
       groups.splice(1,0,{title:'SALES',items});
     }
-    if (isFounder || isSales)
+    if (isFounder || (isSales && process.env.EXPO_PUBLIC_SALES_WORKSPACE === 'false'))
       groups.push({
         title: 'SALES ENABLEMENT',
         items: [
@@ -1018,9 +1034,11 @@ export const Sidebar = React.memo(function Sidebar({
     isSuperAdmin,
     hasTerritory,
   ]);
+  const routeParams = useGlobalSearchParams();
   const activeRoute = activeWorkspaceRoute(
     pathname,
-    navGroups.flatMap((group) => group.items.map((item) => item.route))
+    navGroups.flatMap((group) => group.items.map((item) => item.route)),
+    routeParams
   );
   const activeGroupTitle = navGroups.find(
     (group) =>

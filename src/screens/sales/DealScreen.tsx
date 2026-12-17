@@ -11,8 +11,17 @@ import { DealReview } from './DealReview';
 import { SalesBadge, SalesPanel, SalesTabs, useSalesLayout, SalesHero } from './salesUi';
 import { label, money, salesApi, salesError, type Deal, type Fields } from '../../services/salesWorkspace';
 
-const tabs = ['Overview', 'Contacts', 'Activity', 'Discovery', 'Commercials', 'Implementation'] as const;
-type Tab = (typeof tabs)[number];
+import { DealProgress, dealTabs as tabs, type DealTab as Tab } from './DealProgress';
+import { NextStepFields, resolveStep, type StepInput } from './NextStep';
+
+function needsStep(body: Record<string, unknown>) {
+  return (
+    (body.action === 'activity' && body.type !== 'NOTE') ||
+    ['demo', 'reschedule_demo', 'finish_demo'].includes(String(body.action)) ||
+    (body.action === 'quote_status' && body.status === 'SENT')
+  );
+}
+
 export const timestamp = (fields: Fields) => {
   try {
     return indiaTime(fields.date, fields.time ?? '10:00');
@@ -24,7 +33,7 @@ function useForm(initial: Fields = {}) {
   const [fields, update] = useState<Fields>(initial);
   return { fields, set: (k: string, v: string) => update((old) => ({ ...old, [k]: v })) };
 }
-function Overview({ deal, run, busy, editable }: PanelProps) {
+function Overview({ deal, run, busy, editable, intent, focusTask }: PanelProps) {
   const { lead, permissions } = deal;
   const form = useForm(),
     { fields, set } = form;
@@ -34,7 +43,11 @@ function Overview({ deal, run, busy, editable }: PanelProps) {
   const openTasks = deal.tasks
     .filter((t) => ['OPEN', 'IN_PROGRESS'].includes(t.status))
     .sort((a, b) =>
-      a.id === lead.next ? -1 : b.id === lead.next ? 1 : Date.parse(a.due_at) - Date.parse(b.due_at)
+      a.id === (focusTask || lead.next)
+        ? -1
+        : b.id === (focusTask || lead.next)
+        ? 1
+        : Date.parse(a.due_at) - Date.parse(b.due_at)
     );
   const task = openTasks.find((t) => t.id === taskId);
   const canWork = lead.outcome === 'OPEN' && permissions.write;
@@ -56,9 +69,14 @@ function Overview({ deal, run, busy, editable }: PanelProps) {
     set('date', '');
     set('title', name === 'reschedule_task' ? openTasks.find((t) => t.id === id)?.title || '' : '');
   };
+  useEffect(() => {
+    if (intent === 'Plan next action') choose('task');
+  }, [intent]);
   const eligible = deal.stages.filter((s) => {
     const r = s.entry_requirements;
     return (
+      !(lead.stage === 'NEW' && s.code === 'CONTACTED' && !deal.milestones?.contacted) &&
+      !(lead.stage === 'DEMO' && s.code === 'PROPOSAL' && !deal.milestones?.sent) &&
       !r.requires_active_pilot &&
       (!r.demo_status_any || deal.demos.some((d) => r.demo_status_any?.includes(d.status))) &&
       (!r.proposal_status_any || deal.proposals.some((p) => r.proposal_status_any?.includes(p.status)))
@@ -90,7 +108,9 @@ function Overview({ deal, run, busy, editable }: PanelProps) {
                 <Button variant="outline" title="Complete" onPress={() => show('complete', t.id)} />
                 <Button variant="ghost" title="Reschedule" onPress={() => show('reschedule_task', t.id)} />
                 <Button variant="ghost" title="Cancel" onPress={() => show('cancel', t.id)} />
-                {lead.next === t.id && <Button variant="ghost" title="Park" onPress={() => show('park', t.id)} />}
+                {lead.next === t.id && (
+                  <Button variant="ghost" title="Park" onPress={() => show('park', t.id)} />
+                )}
               </View>
             )}
           </Line>
@@ -328,18 +348,29 @@ function Discovery({ deal, run, busy, editable }: PanelProps) {
       <Day {...form} name="expected_close" title="Expected decision" />
       <Day {...form} name="renewal_date" title="Contract renewal" />
       {(editable || (deal.lead.outcome === 'WON' && deal.permissions.write)) && (
-        <Button title="Save discovery" disabled={busy} onPress={() => run({ ...fields, action: 'profile' })} />
+        <Button
+          title="Save discovery"
+          disabled={busy}
+          onPress={() => run({ ...fields, action: 'profile' })}
+        />
       )}
     </SalesPanel>
   );
 }
 
-function Activity({ deal, run, busy, editable }: PanelProps) {
-  const form = useForm({ type: 'CALL', result: 'CONNECTED' }),
+function Activity({ deal, run, busy, editable, intent }: PanelProps) {
+  const form = useForm({ type: 'CALL', result: 'UNKNOWN' }),
     { fields, set } = form;
   const [mode, change] = useState('activity'),
     [demo, select] = useState('');
   const due = timestamp(fields);
+  useEffect(() => {
+    if (intent === 'Book demo') change('demo');
+    if (intent === 'Update demo')
+      select(
+        deal.demos.find((d) => d.status === 'SCHEDULED' && Date.parse(d.starts_at) <= Date.now())?.id || ''
+      );
+  }, [intent, deal]);
   const canWork = deal.permissions.write && deal.lead.outcome === 'OPEN' && deal.lead.assigned_to;
   return (
     <View style={ui.group}>
@@ -376,7 +407,7 @@ function Activity({ deal, run, busy, editable }: PanelProps) {
                       ? 'NOT_APPLICABLE'
                       : v === 'EMAIL' || v === 'CUSTOMER_MESSAGE'
                       ? 'SENT'
-                      : 'CONNECTED'
+                      : 'UNKNOWN'
                   );
                 }}
               />
@@ -396,19 +427,18 @@ function Activity({ deal, run, busy, editable }: PanelProps) {
             items={[['note', mode === 'demo' ? 'Demo agenda' : 'Summary, objections or next steps', 'long']]}
           />
           {mode === 'demo' && <Form {...form} items={[['location', 'Meeting place or link']]} />}
-          {mode !== 'coach' && (
+          {mode === 'demo' && (
             <>
-              <Copy>{mode === 'demo' ? '45-minute demo' : 'Optional follow-up'}</Copy>
-              {mode === 'activity' && <Form {...form} items={[['title', 'Follow-up action']]} />}
+              <Copy>45-minute demo</Copy>
               <When {...form} />
             </>
           )}
           <Button
-            title={mode === 'demo' ? 'Schedule demo' : mode === 'coach' ? 'Save coaching note' : 'Log interaction'}
-            disabled={busy || !fields.note || (mode === 'demo' && !due) || !!(fields.date && !due)}
-            onPress={() =>
-              run({ ...fields, action: mode, due_at: mode === 'coach' ? undefined : due || undefined })
+            title={
+              mode === 'demo' ? 'Schedule demo' : mode === 'coach' ? 'Save coaching note' : 'Log interaction'
             }
+            disabled={busy || !fields.note || (mode === 'demo' && (!due || Date.parse(due) <= Date.now()))}
+            onPress={() => run({ ...fields, action: mode, due_at: mode === 'demo' ? due : undefined })}
           />
         </SalesPanel>
       )}
@@ -421,7 +451,11 @@ function Activity({ deal, run, busy, editable }: PanelProps) {
               </Copy>
               <Copy>{d.result || d.agenda || d.location}</Copy>
               {editable && d.status === 'SCHEDULED' && (
-                <Button title="Update demo" variant="outline" onPress={() => select(demo === d.id ? '' : d.id)} />
+                <Button
+                  title="Update demo"
+                  variant="outline"
+                  onPress={() => select(demo === d.id ? '' : d.id)}
+                />
               )}
               {editable && demo === d.id && (
                 <>
@@ -489,10 +523,12 @@ export function DealContent({
   id,
   onSaved,
   initialTab = 'Overview',
+  focusTask,
 }: {
   id: string;
   onSaved?: () => void;
   initialTab?: Tab;
+  focusTask?: string;
 }) {
   const [deal, update] = useState<Deal>(),
     [tab, choose] = useState<Tab>(initialTab);
@@ -500,6 +536,9 @@ export function DealContent({
     [busy, wait] = useState(false),
     [notice, notify] = useState(''),
     [password, secret] = useState('');
+  const [step, setStep] = useState<StepInput>();
+  const [intent, setIntent] = useState('');
+  const sections = useRef<View>(null);
   const [confirmation, confirm] = useState<{ body: Record<string, unknown>; text: string }>();
   const [conflict, mark] = useState(false),
     [epoch, reset] = useState(0);
@@ -527,8 +566,9 @@ export function DealContent({
   }, [load]);
   const run = async (body: Record<string, unknown>, message?: string) => {
     if (locked.current || !deal || conflict) return;
-    if (message) {
-      confirm({ body, text: message });
+    if (message || (needsStep(body) && !body.next_step)) {
+      setStep(undefined);
+      confirm({ body, text: message || 'Save this update and confirm what happens next.' });
       return;
     }
     locked.current = true;
@@ -549,6 +589,7 @@ export function DealContent({
       notify(message);
       showToast(message, result.status === 'FAILED' ? 'error' : 'success');
       await load();
+      setIntent('');
       reset((x) => x + 1);
       onSaved?.();
     } catch (e) {
@@ -575,7 +616,12 @@ export function DealContent({
       <SkeletonCard />
     );
   const { lead } = deal;
-  const editable = lead.outcome === 'OPEN' && deal.permissions.write && deal.reviews[0]?.status !== 'SUBMITTED';
+  const task = deal.tasks.find((t) => t.id === lead.next);
+  const current = { id: lead.id, task_id: task?.id, due_at: task?.due_at, title: task?.title };
+  const requiresStep = confirmation && needsStep(confirmation.body);
+  const nextStep = requiresStep ? resolveStep(step, current) : undefined;
+  const editable =
+    lead.outcome === 'OPEN' && deal.permissions.write && deal.reviews[0]?.status !== 'SUBMITTED';
   return (
     <View style={ui.group}>
       <SalesHero
@@ -588,22 +634,57 @@ export function DealContent({
       />
       <View style={ui.spread}>
         <Call phone={lead.phone} onError={fail} />
+        {task && (
+          <View style={{ flexShrink: 1 }}>
+            <Copy>
+              {task.title} · {formatTime(task.due_at)}
+            </Copy>
+          </View>
+        )}
         <Button variant="ghost" title="Refresh" disabled={busy} onPress={() => load()} />
       </View>
-      <SalesTabs<Tab>
-        accessibilityLabel="Opportunity sections"
-        items={tabs.map((key) => ({ key, label: key }))}
-        value={tab}
-        onChange={(v) => {
-          if (!busy) {
-            choose(v);
-            fail('');
-            notify('');
-            confirm(undefined);
-            mark(false);
+      <DealProgress
+        deal={deal}
+        busy={busy || conflict}
+        open={(target, action) => {
+          if (
+            action === 'Review qualification' &&
+            editable &&
+            deal.stages.some((s) => s.code === 'QUALIFIED')
+          ) {
+            void run(
+              { action: 'stage', stage: 'QUALIFIED' },
+              'Confirm the school is qualified? Recorded demos and delivered quotations will count toward the next stages.'
+            );
+            return;
           }
+          setIntent(editable ? action : '');
+          choose(target);
+          requestAnimationFrame(() =>
+            (sections.current as unknown as HTMLElement)?.scrollIntoView?.({
+              block: 'start',
+              behavior: 'smooth',
+            })
+          );
         }}
       />
+      <View ref={sections}>
+        <SalesTabs<Tab>
+          accessibilityLabel="Opportunity sections"
+          items={tabs.map((key) => ({ key, label: key }))}
+          value={tab}
+          onChange={(v) => {
+            if (!busy) {
+              setIntent('');
+              choose(v);
+              fail('');
+              notify('');
+              confirm(undefined);
+              mark(false);
+            }
+          }}
+        />
+      </View>
       {!!notice && <Copy tone="success">{notice}</Copy>}
       {!!error && <Copy tone="error">{error}</Copy>}
       {(!!confirmation || !!password || conflict) && (
@@ -617,7 +698,18 @@ export function DealContent({
               justifyContent: 'center',
             }}
           >
-            <View accessibilityViewIsModal style={{ width: '100%', maxWidth: 490 }}>
+            <ScrollView
+              accessibilityViewIsModal
+              keyboardShouldPersistTaps="handled"
+              style={{
+                width: '100%',
+                maxWidth: 490,
+                maxHeight: '90%',
+                flexGrow: 0,
+                backgroundColor: palette.surface,
+                borderRadius: 20,
+              }}
+            >
               {password ? (
                 <SalesPanel title="First admin temporary password" tone="honey">
                   <Text selectable style={[ui.body, { color: palette.ink }]}>
@@ -629,8 +721,8 @@ export function DealContent({
               ) : conflict ? (
                 <SalesPanel title="This deal changed" tone="honey">
                   <Copy>
-                    Review the latest details for {lead.name} before saving again. Your form still contains your
-                    edits.
+                    Review the latest details for {lead.name} before saving again. Your form still contains
+                    your edits.
                   </Copy>
                   <Button title="Keep editing" onPress={() => mark(false)} />
                   <Button
@@ -646,37 +738,59 @@ export function DealContent({
               ) : confirmation ? (
                 <SalesPanel title={lead.name} tone="honey">
                   <Copy>{confirmation.text}</Copy>
+                  {requiresStep && <NextStepFields current={current} value={step} onChange={setStep} />}
                   <View style={ui.row}>
-                    <Button title="Confirm" onPress={() => run(confirmation.body)} />
+                    <Button
+                      title="Confirm"
+                      disabled={requiresStep && !nextStep}
+                      onPress={() =>
+                        run(nextStep ? { ...confirmation.body, next_step: nextStep } : confirmation.body)
+                      }
+                    />
                     <Button title="Go back" variant="outline" onPress={() => confirm(undefined)} />
                   </View>
                 </SalesPanel>
               ) : null}
-            </View>
+            </ScrollView>
           </View>
         </Modal>
       )}
-      <Panel key={epoch} deal={deal} run={run} busy={busy || !!confirmation || conflict} editable={editable} />
+      <Panel
+        key={epoch}
+        intent={intent}
+        focusTask={focusTask}
+        deal={deal}
+        run={run}
+        busy={busy || !!confirmation || conflict}
+        editable={editable}
+      />
     </View>
   );
 }
 export default function DealScreen() {
-  const { id, tab } = useLocalSearchParams<{ id: string; tab?: Tab }>();
+  const { id, tab, task } = useLocalSearchParams<{ id: string; tab?: Tab; task?: string }>();
   const router = useRouter();
   const { palette } = useSalesLayout();
   return (
     <ScrollView
       keyboardShouldPersistTaps="handled"
       style={{ backgroundColor: palette.canvas }}
-      contentContainerStyle={ui.page}
+      contentContainerStyle={[ui.page, { gap: 12 }]}
     >
       <Button
         title="Back to pipeline"
         variant="ghost"
         leftIcon={<ArrowLeft size={16} color={palette.action} />}
-        onPress={() => (router.canGoBack() ? router.back() : router.replace('/(app)/sales/pipeline' as never))}
+        onPress={() =>
+          router.canGoBack() ? router.back() : router.replace('/(app)/sales/pipeline' as never)
+        }
       />
-      <DealContent key={id} id={id} initialTab={tab && tabs.includes(tab) ? tab : 'Overview'} />
+      <DealContent
+        focusTask={task}
+        key={id}
+        id={id}
+        initialTab={tab && tabs.includes(tab) ? tab : 'Overview'}
+      />
     </ScrollView>
   );
 }

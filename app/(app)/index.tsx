@@ -2,7 +2,7 @@ import React from 'react';
 import { Redirect } from 'expo-router';
 import { useAuth } from '../../src/hooks/useAuth';
 import { isFounderOrSuperAdmin } from '../../src/constants/rbac';
-import PipelineScreen from '../../src/screens/sales/PipelineScreen';
+import SalesHome from '../../src/screens/sales/SalesHome';
 import {workspaceEnabled} from '../../src/services/salesWorkspace';
 import ExecutiveDashboard from '../../src/screens/dashboard/ExecutiveDashboard';
 import SalesManagerDashboard from '../../src/screens/dashboards/SalesManagerDashboard';
@@ -26,13 +26,14 @@ export default function DashboardScreen() {
         }
       />
     );
+  if (workspaceEnabled && (role === 'SALES_EXECUTIVE' || role === 'SALES_MANAGER' || role === 'TERRITORY_SUPER_ADMIN'))
+    return <SalesHome />;
   if (role === 'TERRITORY_SUPER_ADMIN') return <Redirect href={'/(app)/territory' as never} />;
   if (isFounderOrSuperAdmin(role)) {
-    if (today?.label) return <FounderSalesDashboard />;
+    if (today?.label) return workspaceEnabled ? <SalesHome /> : <FounderSalesDashboard />;
     if (loading && !today) return <Page title="Dashboard"><Busy /></Page>;
     return <ExecutiveDashboard />;
   }
-  if (workspaceEnabled && (role === 'SALES_MANAGER' || role === 'SALES_EXECUTIVE')) return <PipelineScreen home/>;
   if (role === 'SALES_MANAGER') return <SalesManagerDashboard />;
   if (role === 'SALES_EXECUTIVE') return <SalesExecutiveDashboard />;
   if (role === 'IMPLEMENTATION_MANAGER' || role === 'IMPLEMENTATION_EXECUTIVE')

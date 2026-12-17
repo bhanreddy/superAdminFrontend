@@ -24,6 +24,9 @@ export interface Contact { id: string; full_name?: string; role_title?: string; 
 export interface Event { id: string; kind: string; created_at: string; details: Record<string, string | number | null> }
 export interface Followup { id: string; lead_id?: string; crm_task_id?: string; action: string; due_at: string; contact_name?: string }
 export interface School extends SchoolRow {
+  opportunity?: { id: string; task_id?: string; due_at?: string; title?: string } | null;
+  multiple_deals?: boolean;
+  visit_creates_deal?: boolean;
   lat?: number; lng?: number; address_line_1?: string; postal_code?: string; udise_code?: string; principal?: string;
   mobile?: string; email?: string; phone?: string; sources: string[]; contact_evidence?: string; open_research?: string;
   pin_source?: string; pin_accuracy_m?: string; pin_reviewed_at?: string;
@@ -38,7 +41,7 @@ export interface Today {
   workload?: { overdue: number; appointments: number; first_contacts: number };
   next_field_day?: { id: string; date: string; hub?: string; stops: number; released: boolean } | null;
   rows: (Pick<SchoolRow,'account_id'|'school_name'|'mandal'|'cluster'|'priority'> &
-    { kind: 'OVERDUE'|'APPOINTMENT'|'FIRST_CONTACT'; id?: string; at?: string; detail?: string })[];
+    { kind: 'OVERDUE'|'APPOINTMENT'|'FIRST_CONTACT'; id?: string; at?: string; detail?: string; lead_id?: string; crm_task_id?: string })[];
 }
 export interface Day {
   id: string; date: string; source_label: string; status: string; territory_activity?: 'FIELD'|'OFFICE';
@@ -129,7 +132,7 @@ export async function shareBrochure(asset: Asset) {
 }
 
 export const territoryApi = {
-  today: () => get<Today>('/today'),
+  today: (params?: { kind?: string; offset?: number }, signal?: AbortSignal) => get<Today>('/today', params, signal),
   schools: (params: object, signal?: AbortSignal) => get<{rows: SchoolRow[]; next: string|null}>('/schools', params, signal),
   schoolMandals: (signal?: AbortSignal) => get<string[]>('/schools/mandals', undefined, signal),
   school: (id: string) => get<School>(`/schools/${id}`),

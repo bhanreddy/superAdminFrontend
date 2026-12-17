@@ -151,9 +151,10 @@ function uiLoader(overrides = {}) {
   const colors = { primary: '#1765B2', textPrimary: '#111111', textSecondary: '#555555', border: '#DDDDDD', background: '#F5F7FA' };
   const mocks = {
     'react-native': native,
+    'react-native-svg': new Proxy({}, { get: (_, key) => key === '__esModule' ? true : 'Svg' + String(key) }),
     'expo-clipboard': { setStringAsync: async () => true },
     'lucide-react-native': new Proxy({}, { get: (_, key) => key === '__esModule' ? true : () => null }),
-    'expo-router': { useLocalSearchParams: () => ({}), useRouter: () => ({ push: () => {} }), usePathname: () => '/sales/playbook' },
+    'expo-router': { useGlobalSearchParams: () => ({}), useLocalSearchParams: () => ({}), useRouter: () => ({ push: () => {} }), usePathname: () => '/sales/playbook' },
     [path.join(frontend, 'src/contexts/ThemeContext.tsx')]: { useTheme: () => ({ colors, isDark: false, clayShadows: {} }), clayStyle: () => ({}) },
     [path.join(frontend, 'src/hooks/useAuth.ts')]: { useAuth: () => ({ user: { id: 'employee-a' }, can: () => true, role: 'SALES_EXECUTIVE', isFounder: false }) },
     [path.join(frontend, 'src/screens/founder/founderUi.tsx')]: { bottomTabPad: 80 },

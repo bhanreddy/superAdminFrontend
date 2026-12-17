@@ -10,6 +10,9 @@ import { Busy, Choice, Copy, Page, Section, formatDay, formatTime, indiaDate, in
 import { useTerritory } from '../../contexts/TerritoryContext';
 import { SalesBadge, SalesHero, SalesMetrics } from '../sales/salesUi';
 
+import { useRefreshOnReturn, SalesProgress } from './SalesOverview';
+import { VisitDatePicker, visitDateOffset } from '../visits/VisitDatePicker';
+
 const vehicles: ReadonlyArray<readonly [Vehicle,string]> = [['MOTORCYCLE','Motorcycle'],['CAR','Petrol car']];
 const pendingLabel:Record<string,string> = {
   PIN_REQUIRED:'Campus or Maddur pin pending', ROUTER_UNCONFIGURED:'Private road router unavailable',
@@ -35,6 +38,7 @@ export default function TerritoryTrip() {
     }catch(cause){setError(errorText(cause));}
   },[id]);
   useEffect(()=>{void load();},[load]);
+  useRefreshOnReturn(load);
   const route=async(release:boolean)=>{
     if (!id) return;
     setBusy(true);
@@ -60,6 +64,8 @@ export default function TerritoryTrip() {
   if(!data)return <Page title="Field day">
     {error?<><Copy tone="error">{error}</Copy><Button title="Retry field day" onPress={load}/></>:<Busy/>}
   </Page>;
+  const visited=data.stops.filter(stop=>stop.status==='COMPLETED').length;
+  const pending=data.stops.filter(stop=>stop.status==='PLANNED' && !stop.territory_confirmed_at).length;
   const finished=data.day.status==='COMPLETED';
   const planned=data.day.status==='PLANNED';
   const coordinates = (stop:Stop|null) => stop
@@ -89,7 +95,13 @@ export default function TerritoryTrip() {
     <View style={wide?{flex:1,minWidth:0}:undefined}>
     <Section title="School stops" tone="blue">
       {!data.stops.length&&<Copy>Add an assigned school in Planner to calculate the route.</Copy>}
-      {data.stops.map((stop)=><Appointment key={stop.id} stop={stop} day={data.day} onChange={load}/>)}
+      {!!data.stops.length && <>
+        <SalesProgress label={visited+' of '+data.stops.length+' schools visited'} value={visited/data.stops.length*100}/>
+        {planned && <Copy>{pending ? pending+' appointments to confirm before departure.' :
+          !routeMatches || !trip || trip.stale ? 'Calculate road legs to check the trip budget.' :
+          !trip.released_at ? 'Review the estimate and budget holds before departure.' : 'Budget approved. Start on the scheduled date.'}</Copy>}
+      </>}
+      {data.stops.map((stop,index)=><Appointment sequence={index+1} key={stop.id} stop={stop} day={data.day} onChange={load}/>)}
     </Section>
     </View>
     <View style={wide?{flex:1.2,minWidth:0}:undefined}>
@@ -138,7 +150,7 @@ export default function TerritoryTrip() {
   </Page>;
 }
 
-function Appointment({stop,day,onChange}:{stop:Stop;day:TripDetails['day'];onChange:()=>Promise<void>}) {
+function Appointment({sequence,stop,day,onChange}:{sequence:number;stop:Stop;day:TripDetails['day'];onChange:()=>Promise<void>}) {
   const router=useRouter();
   const [time,setTime]=useState(stop.appointment_at?new Date(Date.parse(stop.appointment_at)+330*60000).toISOString().slice(11,16):'10:00');
   const [error,setError]=useState('');
@@ -152,9 +164,11 @@ function Appointment({stop,day,onChange}:{stop:Stop;day:TripDetails['day'];onCha
   return <View>
     <View style={territoryStyles.row}>
       <View style={territoryStyles.field}>
-        <Copy tone="strong">{stop.school_name}</Copy>
+        <Copy tone="strong">{sequence}. {stop.school_name}</Copy>
         <Copy>{pinLabel[stop.pin_state]} · {stop.status==='COMPLETED'?'Visited':stop.territory_confirmed_at?`Confirmed ${formatTime(stop.appointment_at)}`:'Appointment pending'}</Copy>
       </View>
+      {day.status==='ACTIVE' && stop.status==='PLANNED' && <Button title="Record visit"
+        onPress={()=>router.push({pathname:'/(app)/territory/school/[id]', params:{id:stop.school_account_id,panel:'visit'}} as never)}/>}
       <Button title="Open school" variant="ghost" onPress={()=>router.push(`/(app)/territory/school/${stop.school_account_id}` as never)}/>
       {stop.status==='PLANNED'&&day.status!=='COMPLETED'&&<>
         <View style={territoryStyles.field}><Input label="Time in India (HH:MM)" value={time} onChangeText={setTime}/></View>
@@ -247,7 +261,8 @@ export function TerritoryMileage() {
     <Choice items={vehicles} value={mode} onChange={(value)=>{setMode(value);setData(undefined);}}/>
     <Input label="Vehicle label" value={label} onChangeText={(value)=>{setLabel(value);setData(undefined);}} placeholder="Use the same label for each refill"/>
     <View style={territoryStyles.row}>
-      {([[date,setDate,'Date (YYYY-MM-DD)'],[time,setTime,'Time in India (HH:MM)'],[odo,setOdo,'Odometer (km)'],[liters,setLiters,'Litres purchased']] as const)
+      <VisitDatePicker label="Refill date" value={date} earliest={visitDateOffset(-365)} latest={indiaDate()} onChange={day=>setDate(day || indiaDate())}/>
+      {([[time,setTime,'Time in India (HH:MM)'],[odo,setOdo,'Odometer (km)'],[liters,setLiters,'Litres purchased']] as const)
         .map(([value,change,name])=><View key={name} style={territoryStyles.field}><Input label={name} value={value} onChangeText={change}/></View>)}
     </View>
     <Choice items={[[ 'full','Full tank'],['partial','Partial refill']]} value={full} onChange={setFull}/>
@@ -255,7 +270,11 @@ export function TerritoryMileage() {
       <Button title="Save refill" loading={busy} disabled={!label.trim()||!odo||!liters} onPress={()=>run(true)}/>
       <Button title="View mileage" variant="outline" disabled={!label.trim()||busy} onPress={()=>run(false)}/>
     </View>
-    {data&&<Copy tone="strong">{data.kmpl==null?'Two full-tank readings are required':`${data.kmpl} km/L · ${data.intervals} completed intervals`}</Copy>}
+    {data && <SalesMetrics items={[
+      {label:'Measured mileage',value:data.kmpl==null?'Pending':data.kmpl+' km/L',icon:Fuel,tone:'mint'},
+      {label:'Full-tank intervals',value:String(data.intervals),icon:Route,tone:'blue'},
+    ]}/>}
+    {data && data.kmpl==null && <Copy>Record two full tanks for this vehicle to calculate mileage.</Copy>}
     {data?.refills.map((refill)=><Copy key={refill.id}>{formatTime(refill.filled_at)} · {refill.odometer} km · {refill.liters} L · {refill.full_tank?'Full tank':'Partial refill'}</Copy>)}
     {error&&<Copy tone="error">{error}</Copy>}
   </Section>;
