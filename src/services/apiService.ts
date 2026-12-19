@@ -486,7 +486,7 @@ export const founderApi = {
   },
 
   // --- Collections ---
-  listCollections: async (params: { period?: string; status?: string; business_unit_id?: string; page?: number; pageSize?: number }) => {
+  listCollections: async (params: { period?: string; status?: string; business_unit_id?: string; client_kind?: string; client_cluster_id?: string; client_id?: string; q?: string; page?: number; pageSize?: number }) => {
     const response = await superAdminClient.get('/api/super-admin/founder/collections', { params });
     return response.data;
   },
@@ -498,12 +498,12 @@ export const founderApi = {
     const response = await superAdminClient.post('/api/super-admin/founder/collections', payload);
     return response.data;
   },
-  approveCollection: async (id: string, approverFounderId: string) => {
-    const response = await superAdminClient.post(`/api/super-admin/founder/collections/${id}/approve`, { approver_founder_id: approverFounderId });
+  approveCollection: async (id: string) => {
+    const response = await superAdminClient.post(`/api/super-admin/founder/collections/${id}/approve`);
     return response.data;
   },
-  rejectCollection: async (id: string, approverFounderId: string, reason: string) => {
-    const response = await superAdminClient.post(`/api/super-admin/founder/collections/${id}/reject`, { approver_founder_id: approverFounderId, reason });
+  rejectCollection: async (id: string, reason: string) => {
+    const response = await superAdminClient.post(`/api/super-admin/founder/collections/${id}/reject`, { reason });
     return response.data;
   },
 

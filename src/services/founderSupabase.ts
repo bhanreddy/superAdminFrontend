@@ -8,6 +8,8 @@ import { currentMonthPrefix, pickSeriesRowForMonthPrefix } from '../utils/founde
 import type {
   ActivityLogRow,
   BusinessUnitRow,
+  CollectionClient,
+  CollectionSummary,
   CollectionPaymentMode,
   CollectionRow,
   CollectionStatus,
@@ -238,27 +240,33 @@ export type CollectionPeriodFilter =
   | 'THIS_YEAR'
   | 'ALL';
 
-export type CollectionStatusFilter = CollectionStatus | 'PENDING' | 'APPROVED' | 'ALL';
+export type CollectionStatusFilter = CollectionStatus | 'ALL';
 
 export interface CollectionListParams {
   period: CollectionPeriodFilter;
   status: CollectionStatusFilter;
   business_unit_id?: string;
+  client?: CollectionClient;
+  q?: string;
   page: number;
   pageSize: number;
 }
 
 export async function listCollections(
   params: CollectionListParams,
-): Promise<{ rows: CollectionRow[]; total: number }> {
+): Promise<{ rows: CollectionRow[]; total: number; summary: CollectionSummary | null }> {
   const data = await founderApi.listCollections({
     period: params.period,
     status: params.status,
     business_unit_id: params.business_unit_id,
+    client_id: params.client?.id,
+    client_kind: params.client?.kind,
+    client_cluster_id: params.client?.cluster_id,
+    q: params.q,
     page: params.page,
     pageSize: params.pageSize,
   });
-  return { rows: (data.rows || []) as CollectionRow[], total: data.total ?? 0 };
+  return { rows: (data.rows || []) as CollectionRow[], total: data.total ?? 0, summary: data.summary ?? null };
 }
 
 export interface FinancialSummary {
@@ -278,30 +286,24 @@ export async function getFinancialSummary(params: { period: CollectionPeriodFilt
 }
 
 export async function createCollection(payload: {
-  business_unit_id: string;
+  request_id: string;
+  business_unit_id: string | null;
+  client?: CollectionClient;
   amount: number;
   month: number;
   year: number;
   payment_mode: CollectionPaymentMode;
-  created_by_founder_id: string;
   notes?: string | null;
 }): Promise<CollectionRow> {
   return await founderApi.createCollection(payload) as CollectionRow;
 }
 
-export async function approveCollection(
-  id: string,
-  approverFounderId: string,
-): Promise<void> {
-  await founderApi.approveCollection(id, approverFounderId);
+export async function approveCollection(id: string): Promise<void> {
+  await founderApi.approveCollection(id);
 }
 
-export async function rejectCollection(
-  id: string,
-  approverFounderId: string,
-  reason: string,
-): Promise<void> {
-  await founderApi.rejectCollection(id, approverFounderId, reason);
+export async function rejectCollection(id: string, reason: string): Promise<void> {
+  await founderApi.rejectCollection(id, reason);
 }
 
 // ─── Enquiries ──────────────────────────────────────────────────────────────

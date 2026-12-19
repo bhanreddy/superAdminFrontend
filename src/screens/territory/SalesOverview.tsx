@@ -3,7 +3,7 @@ import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import {
-  ArrowRight, CalendarDays, ChevronRight, CircleCheck, Clock3, LayoutDashboard, MapPin,
+  ArrowRight, CalendarDays, ChevronRight, CircleCheck, Clock3, MapPin, Search,
   RefreshCw, Route, School, Target,
 } from 'lucide-react-native';
 import { Button } from '../../components/ui/Button';
@@ -16,8 +16,9 @@ import { useTheme } from '../../contexts/ThemeContext';
 import { type Today, territoryApi, errorText } from '../../services/territoryService';
 import { workspaceEnabled } from '../../services/salesWorkspace';
 import {
-  SalesBadge, SalesEmpty, SalesHero, SalesIcon, SalesMetrics, SalesPanel, SalesTabs, salesStyles, useSalesLayout, salesFilledProps,
+  SalesBadge, SalesEmpty, SalesIcon, SalesMetrics, SalesPanel, SalesTabs, salesStyles, useSalesLayout, salesFilledProps,
 } from '../sales/salesUi';
+import { FieldAction, FieldHeader } from '../field/fieldUi';
 import { FounderSalesHero } from './FounderSalesHero';
 import { Busy, Copy, Page, formatDay, formatTime } from './territoryUi';
 
@@ -97,7 +98,7 @@ export function SalesOverview({ dashboard = false, initialQueue, onSchools, onDa
   const [page, setPage] = useState<{ rows: QueueRow[]; next: number; loading: boolean; error: string }>({
     rows: [], next: 0, loading: false, error: '',
   });
-  const request = useRef<AbortController>();
+  const request = useRef<AbortController | undefined>(undefined);
   const loadPage = useCallback(async (offset: number) => {
     request.current?.abort();
     const controller = new AbortController();
@@ -160,9 +161,14 @@ export function SalesOverview({ dashboard = false, initialQueue, onSchools, onDa
         title: queue[current.kind].action, onPress: () => openSchool(current),
       }} />
     ) : (
-      <SalesHero illustrated title={today?.manager ? 'SchoolIMS territories' : 'My Territory'} icon={LayoutDashboard}
-        context={date || 'Field sales'} subtitle="Find a school, plan a visit or pick up a conversation."
-        action={{label:'Find a school',onPress:()=>onSchools()}} />
+      <FieldHeader title={today?.manager ? 'SchoolIMS territories' : 'My Territory'} context={date || 'Field sales'}
+        subtitle={nextDay ? [nextDay.status === 'ACTIVE' ? 'In progress' : formatDay(nextDay.date), nextDay.hub,
+          `${nextDay.stops} ${nextDay.stops === 1 ? 'stop' : 'stops'}`].filter(Boolean).join(' · ') : undefined}
+        actions={<>
+          <FieldAction icon={Search} title="Find a school" onPress={()=>onSchools()}/>
+          {nextDay ? <FieldAction secondary icon={Route} title={nextDay.status === 'ACTIVE' ? 'Resume route' : 'View route'} onPress={fieldDayAction}/> :
+            !today?.manager && <FieldAction secondary icon={CalendarDays} title="Plan visits" onPress={()=>router.push('/(app)/field/planner')}/>}
+        </>} />
     )}
     {navigation}
     {dashboard && <Button title="Pricing calculator" variant="outline" size="sm" onPress={()=>router.push('/(app)/sales/pricing' as never)}/>}
@@ -233,17 +239,18 @@ export function SalesOverview({ dashboard = false, initialQueue, onSchools, onDa
         </View>
       </MotionSection>
       <MotionSection index={3} style={[styles.aside, wide && styles.asideWide]}>
-        <SalesPanel title="Next field day" style={compact && styles.panelCompact}>
+        <SalesPanel title={nextDay?.status === 'ACTIVE' ? 'Active field day' : 'Next field day'} style={compact && styles.panelCompact}>
           {nextDay ? <View style={styles.summary}>
             <SalesIcon icon={Route} tone="blue" />
             <View style={styles.queueText}>
               <Text style={[salesStyles.metricLabel, { color: palette.ink }]}>{formatDay(nextDay.date)}{nextDay.hub ? ` · ${nextDay.hub}` : ''}</Text>
               <Copy>{nextDay.stops} {nextDay.stops === 1 ? 'stop' : 'stops'}</Copy>
             </View>
-            <SalesBadge label={nextDay.released ? 'Ready' : 'On hold'} tone={nextDay.released ? 'mint' : 'honey'} />
+            <SalesBadge label={nextDay.status === 'ACTIVE' ? 'In progress' : nextDay.released ? 'Ready' : 'On hold'} tone={nextDay.status === 'ACTIVE' ? 'blue' : nextDay.released ? 'mint' : 'honey'} />
           </View> : <Copy>{today?.manager ? 'Review the team’s planned visits and office days.' : 'Upcoming field visits will appear here.'}</Copy>}
           <Button title={nextDay ? 'View route' : 'View field days'} size="sm" variant="outline"
             rightIcon={<ArrowRight size={16} color={palette.action} />} onPress={fieldDayAction} />
+          {!dashboard && !today?.manager && nextDay && <Button title="Plan another stop" size="sm" variant="ghost" onPress={()=>router.push({pathname:'/(app)/field/planner',params:{date:nextDay.date}} as never)}/>}
           {onReviewBudgets && <Button {...salesFilledProps} title="Review trip budgets" size="sm" style={salesStyles.heroButton} onPress={onReviewBudgets} />}
         </SalesPanel>
         {campus && <SalesPanel title="Campus readiness" style={compact && styles.panelCompact}>

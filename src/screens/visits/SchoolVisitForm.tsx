@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { FieldSteps } from '../field/fieldUi';
 import { Button } from '../../components/ui/Button';
 import { MotionPressable } from '../../components/ui/MotionPressable';
 import { salesStyles, useSalesLayout } from '../sales/salesUi';
-import { Choice, Copy, Section, formatDay, indiaDate, territoryStyles } from '../territory/territoryUi';
+import { Choice, Copy, Section, formatDay, formatTime, indiaDate, territoryStyles } from '../territory/territoryUi';
 import { VisitDatePicker, visitDateOffset } from './VisitDatePicker';
 
 import { NextStepFields, resolveStep, type StepInput } from '../sales/NextStep';
@@ -102,12 +103,12 @@ function Multiple({ label, items, values = [], onChange, max = items.length }: {
         const disabled = !checked && values.length >= max;
         return <MotionPressable key={key} accessibilityRole="checkbox" accessibilityState={{ checked, disabled }} disabled={disabled}
           onPress={() => onChange(checked ? values.filter((value) => value !== key) : [...values, key])}
-          style={({ hovered, focused }) => [salesStyles.tab, {
+          style={({ hovered, focused }) => [salesStyles.tab, {maxWidth:'100%',
             backgroundColor: checked || hovered ? palette.inset : palette.surface,
             borderColor: checked || focused ? palette.action : palette.line,
             opacity: disabled ? 0.5 : 1,
           }]}>
-          <Text style={[salesStyles.tabLabel, { color: checked ? palette.action : palette.ink }]}>{title}</Text>
+          <Text style={[salesStyles.tabLabel, { flexShrink:1, color: checked ? palette.action : palette.ink }]}>{title}</Text>
         </MotionPressable>;
       })}
     </View>
@@ -129,6 +130,7 @@ export function SchoolVisitSummary({ form, contacts = [], contactName }: {
     ? contact(form.approver_contact_id) || label(contactRoles, form.approver_role) || 'Approver was not met'
     : form.approval === 'UNKNOWN' ? 'Unknown' : null;
   const erp = form.erp === 'YES' ? label(vendors, form.vendor) || 'Yes' : form.erp === 'NO' ? 'No' : form.erp ? 'Unknown' : null;
+  const dealStep = form.next_step;
   const fields = [
     ['Outcome', visitOutcomeLabel(form)], ['Reason', label(noMeetingReasons, form.reason) || label(blockers, form.reason)],
     ['Person met', who], ['Purchase approval', approver], ['Main needs', selections(needs, form.needs)],
@@ -137,12 +139,16 @@ export function SchoolVisitSummary({ form, contacts = [], contactName }: {
     ['Decision timing', label(timings, form.timing)], ['Next action', form.next_action !== 'NONE' ? label(actions, form.next_action) : null],
     ['Follow-up date', form.followup_date && formatDay(form.followup_date)],
     ['Next visit date', form.next_visit_date && formatDay(form.next_visit_date)],
+    ['Deal action', dealStep && (dealStep.mode === 'keep' ? 'Keep current action' :
+      [dealStep.mode === 'pause' ? 'Pause · ' + dealStep.reason : dealStep.title, formatTime(dealStep.due_at)].filter(Boolean).join(' · '))],
   ];
   return <View style={styles.group}>{fields.filter(([, value]) => !!value).map(([key, value]) =>
     <Copy key={key}><Text style={styles.label}>{key} · </Text>{value}</Copy>)}</View>;
 }
 
-export function SchoolVisitForm({ value, opportunity, createsDeal, onChange, contacts, principal, canSchedule, busy, error, onSave }: {
+export function SchoolVisitForm({ value, opportunity, createsDeal, onChange, contacts, principal, canSchedule, busy, error, onSave, location, onStepChange }: {
+  location?: { content: React.ReactNode; summary: string; ready: boolean };
+  onStepChange?: () => void;
   opportunity?: School['opportunity'];
   createsDeal?: boolean;
   value: SchoolVisitAnswers;
@@ -154,6 +160,11 @@ export function SchoolVisitForm({ value, opportunity, createsDeal, onChange, con
   error?: string;
   onSave: () => void;
 }) {
+  const [step, setStep] = useState(location ? 0 : 1);
+  const go = (index: number) => {
+    setStep(index);
+    onStepChange?.();
+  };
   const [showDetails, setShowDetails] = useState(Boolean(value.erp || value.approval || value.timing));
   const today = indiaDate();
   const latest = visitDateOffset(90, today);
@@ -167,19 +178,34 @@ export function SchoolVisitForm({ value, opportunity, createsDeal, onChange, con
     [key,key === 'NONE' && linked ? 'Manage deal action' : label] as const);
   const followup = action !== 'NONE' && action !== 'REVISIT';
   const confirm = linked && !followup && !value.next_visit_date;
-  const canSave = Boolean(value.outcome && (!confirm || (value.next_step && resolveStep(value.step_input, opportunity))) &&
-    (!['NO_MEETING', 'DECLINED'].includes(value.outcome) || value.reason) &&
-    (!followup || value.followup_date) && (action !== 'REVISIT' || value.next_visit_date));
+  const meetingIssue = !value.outcome ? 'Choose what happened at the school.' :
+    ['NO_MEETING', 'DECLINED'].includes(value.outcome) && !value.reason ? 'Choose a reason to continue.' : '';
+  const nextIssue = followup && (!value.followup_date || value.followup_date < today || value.followup_date > latest)
+    ? 'Choose a follow-up date within 90 days.' :
+    (action === 'REVISIT' && !value.next_visit_date) || (value.next_visit_date && (value.next_visit_date <= today || value.next_visit_date > latest))
+      ? 'Choose a return date in the next 90 days.' :
+    confirm && !(value.next_step && resolveStep(value.step_input, opportunity)) ? 'Confirm a next step for this opportunity.' : '';
+  const locationIssue = location && !location.ready;
+  const issue = locationIssue || (step >= 1 && meetingIssue) || (step >= 2 && nextIssue);
+  const titles = ['Visit location', 'Meeting details', 'Follow-up plan', 'Review visit'];
+  const changeOutcome = (outcome: string) => {
+    if (outcome === value.outcome) return;
+    if (outcome === 'NO_MEETING') {
+      const {next_action, next_visit_date, followup_date, next_step, step_input} = value;
+      onChange({outcome, next_action, next_visit_date, followup_date, next_step, step_input});
+    } else patch({outcome, reason: undefined});
+  };
   const people = [...contacts.map((person) => [person.id,
     [person.full_name, person.role_title].filter(Boolean).join(' · ')] as const),
     ['ROLE', 'Choose by role'] as const];
   const namedRoles = contactRoles.map(([key, label]) => [key, key === 'PRINCIPAL' && principal ? `Principal · ${principal}` : label] as const);
   const reasons = value.outcome === 'NO_MEETING' ? noMeetingReasons : blockers;
 
-  return <>
-    <Section title="Record school visit" tone="blue">
-      <Single label="What happened?" items={visitOutcomes} value={value.outcome}
-        onChange={(outcome) => patch({ outcome, reason: undefined })} />
+  return <Section title={titles[step]}>
+    <FieldSteps labels={['Location','Meeting','Follow-up','Review']} current={step}/>
+    {step === 0 && location?.content}
+    {step === 1 && <>
+      <Single label="What happened?" items={visitOutcomes} value={value.outcome} onChange={changeOutcome} />
       {!!value.outcome && (value.outcome === 'NO_MEETING' || value.outcome === 'DECLINED') &&
         <Single label="Reason" items={reasons} value={value.reason} onChange={(reason) => patch({ reason })} />}
       {!!met && <>
@@ -188,15 +214,15 @@ export function SchoolVisitForm({ value, opportunity, createsDeal, onChange, con
           onChange={(id) => patch({ met_contact_id: id === 'ROLE' ? undefined : id, met_role: id === 'ROLE' ? 'UNKNOWN' : undefined })} />}
         {!value.met_contact_id && <Single label={contacts.length ? 'Role of person met' : 'Who did you meet?'} items={namedRoles}
           value={value.met_role} onChange={(met_role) => patch({ met_role })} />}
-        <Multiple label="Main needs · up to 2" items={needs} values={value.needs} max={2} onChange={(needs) => patch({ needs })} />
-        <Multiple label="Which brochure features excited them most?" items={features} values={value.brochure_interests}
+        <Multiple label={`Main needs · ${value.needs?.length || 0} of 2 selected`} items={needs} values={value.needs} max={2} onChange={(needs) => patch({ needs })} />
+        <Multiple label="Features of interest" items={features} values={value.brochure_interests}
           onChange={(brochure_interests) => patch({ brochure_interests })} />
         <Button title={showDetails ? 'Hide purchase and ERP details' : 'Purchase and ERP details'} size="sm" variant="outline"
           accessibilityState={{ expanded: showDetails }} onPress={() => setShowDetails(!showDetails)} />
         {showDetails && <>
           <Single label="Did you meet the person who approves the purchase?"
             items={[[ 'MET_APPROVER', 'Yes'], ['NOT_MET', 'No'], ['UNKNOWN', 'Unknown']]} value={value.approval}
-            onChange={(approval) => patch({ approval })} />
+            onChange={(approval) => patch({ approval, ...(approval !== 'NOT_MET' && {approver_contact_id:undefined,approver_role:undefined}) })} />
           {value.approval === 'NOT_MET' && <>
             {!!contacts.length && <Single label="Who approves the purchase?" items={people}
               value={value.approver_contact_id || (value.approver_role ? 'ROLE' : undefined)}
@@ -205,7 +231,7 @@ export function SchoolVisitForm({ value, opportunity, createsDeal, onChange, con
               onChange={(approver_role) => patch({ approver_role })} />}
           </>}
           <Single label="Do they use a school ERP?" items={[[ 'YES', 'Yes'], ['NO', 'No'], ['UNKNOWN', 'Unknown']]}
-            value={value.erp} onChange={(erp) => patch({ erp })} />
+            value={value.erp} onChange={(erp) => patch({ erp, ...(erp !== 'YES' && {vendor:undefined, improvement:undefined}) })} />
           {value.erp === 'YES' && <>
             <Single label="Current ERP" items={vendors} value={value.vendor} onChange={(vendor) => patch({ vendor })} />
             <Single label="What do they want to improve?" items={improvements}
@@ -216,27 +242,51 @@ export function SchoolVisitForm({ value, opportunity, createsDeal, onChange, con
             <Single label="Main blocker, if any" items={[[ '', 'None'], ...blockers]} value={value.reason} onChange={(reason) => patch({ reason: reason || undefined })} />}
         </>}
       </>}
-    </Section>
-    {!!value.outcome && <Section title="Next steps" tone="lavender">
+    </>}
+    {step === 2 && <>
+      <Copy tone="strong">What happens next?</Copy>
       {linked && createsDeal && <Copy>This visit will open a school opportunity.</Copy>}
       <Choice items={nextActions} value={action}
-        onChange={(next_action) => patch({ next_action, next_step: undefined, step_input: undefined })} />
-      {followup && <VisitDatePicker label="Choose follow-up date" value={value.followup_date} earliest={today} latest={latest}
-        onChange={(followup_date) => patch({ followup_date: followup_date || undefined })} />}
+        onChange={(next_action) => {
+          if (next_action !== action) patch({ next_action, next_step: undefined, step_input: undefined,
+            followup_date: ['NONE','REVISIT'].includes(next_action) ? undefined : value.followup_date,
+            next_visit_date: action === 'REVISIT' ? undefined : value.next_visit_date });
+        }} />
+      {followup && <>
+        <Copy tone="strong">Follow-up date</Copy>
+        <Choice items={[[today,'Today'],[visitDateOffset(1,today),'Tomorrow'],[visitDateOffset(7,today),'In a week']]}
+          value={value.followup_date || ''} onChange={followup_date=>patch({followup_date})}/>
+        <VisitDatePicker label="Choose follow-up date" value={value.followup_date} earliest={today} latest={latest}
+          onChange={(followup_date) => patch({ followup_date: followup_date || undefined })}/>
+      </>}
       {canSchedule && <>
+        <Copy tone="strong">{action === 'REVISIT' ? 'Return visit' : 'Return visit (optional)'}</Copy>
         <VisitDatePicker label="Choose next visit date" value={value.next_visit_date} earliest={visitDateOffset(1, today)} latest={latest}
           onChange={(next_visit_date) => patch({ next_visit_date: next_visit_date || undefined, next_step: undefined, step_input: undefined })} />
         {!!value.next_visit_date && <Copy>Schedules a visit with a reminder at 8:00 AM India time.</Copy>}
       </>}
       {confirm && <NextStepFields current={opportunity} value={value.step_input}
         onChange={(step_input) => patch({ step_input, next_step: resolveStep(step_input, opportunity) })} />}
-      {!!error && <Copy tone="error">{error}</Copy>}
-      <Button title="Save visit" onPress={onSave} disabled={!canSave} loading={busy} />
-    </Section>}
-  </>;
+    </>}
+    {step === 3 && <>
+      {location && <Copy tone="strong">{location.summary}</Copy>}
+      <SchoolVisitSummary form={value} contacts={contacts}/>
+      {!followup && !value.next_visit_date && !confirm && <Copy>No new follow-up scheduled.</Copy>}
+      {linked && createsDeal && <Copy>This visit will open a school opportunity.</Copy>}
+    </>}
+    {typeof issue === 'string' && !!issue && <Copy>{issue}</Copy>}
+    {!!error && <Copy tone="error">{error}</Copy>}
+    <View style={territoryStyles.row}>
+      {step > (location ? 0 : 1) && <Button title="Back" variant="outline" disabled={busy} onPress={()=>go(step-1)}/>}
+      {step < 3 ? <Button title={step === 2 ? 'Review visit' : 'Continue'} style={styles.continue}
+        disabled={busy || !!issue} onPress={()=>go(step+1)}/> :
+        <Button title="Save visit" style={styles.continue} onPress={onSave} disabled={!!issue} loading={busy} />}
+    </View>
+  </Section>;
 }
 
 const styles = StyleSheet.create({
-  group: { gap: 6 },
+  group: { gap: 9 },
+  continue: {flexGrow:1, minWidth:112},
   label: { fontWeight: '700' },
 });

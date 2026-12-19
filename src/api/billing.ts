@@ -161,7 +161,7 @@ export async function updateConfig(patch: Partial<BillingConfig>): Promise<Billi
   return res.data;
 }
 
-export async function listClients(): Promise<{ data: BillingClient[]; cluster_unreachable: boolean }> {
+export async function listClients(): Promise<{ data: BillingClient[]; cluster_unreachable: boolean; subscriptions_unavailable?: boolean }> {
   return (await superAdminClient.get(`${BASE}/clients`)).data;
 }
 

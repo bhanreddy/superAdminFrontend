@@ -16,7 +16,7 @@ export function useProfilePhoto(accountId: string) {
   const [photo, setPhoto] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null);
-  const controller = useRef<AbortController>();
+  const controller = useRef<AbortController | undefined>(undefined);
   const uploading = useRef(false);
 
   useEffect(() => {

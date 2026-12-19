@@ -14,7 +14,7 @@ function setup(){
   const theme={colors:{textPrimary:'#111',textSecondary:'#555',primary:'#900',background:'#eee',card:'#fff',border:'#ddd',errorDim:'#fee',successDim:'#efe',skeleton:'#eee'},spacing:{md:16,xl:24},typography:{h1:{},h3:{},h4:{}}};
   const load=uiLoader({'react-native':{Switch:'Switch',Image:'Image',FlatList:({data,renderItem,ListEmptyComponent,...props})=>React.createElement('FlatList',props,data.length?data.map(item=>React.createElement(React.Fragment,{key:item.id},renderItem({item}))):ListEmptyComponent)},
     'expo-router':{useNavigation:()=>({addListener:()=>()=>{}})},'@react-native-picker/picker':{Picker:Object.assign(p=>React.createElement('Picker',p),{Item:'PickerItem'})},
-    'expo-document-picker':{getDocumentAsync:async()=>({canceled:true})},'expo-file-system':{},'expo-sharing':{},'@react-native-async-storage/async-storage':{getItem:async()=>null,setItem:async()=>{}},
+    'expo-document-picker':{getDocumentAsync:async()=>({canceled:true})},'expo-file-system/legacy':{},'expo-sharing':{},'@react-native-async-storage/async-storage':{getItem:async()=>null,setItem:async()=>{}},
     [path.join(frontend,'src/hooks/useAuth.ts')]:{useAuth:()=>actor},[path.join(frontend,'src/contexts/ThemeContext.tsx')]:{useTheme:()=>theme},
     [path.join(frontend,'src/api/books.ts')]:{requestKey:()=>crypto.randomUUID()},[path.join(frontend,'src/api/superAdminClient.ts')]:{superAdminClient:{defaults:{baseURL:'http://isolated.test'}}},
     [path.join(frontend,'src/api/questionBank.ts')]:api,

@@ -40,7 +40,7 @@ export const CommandCenterAlert: React.FC<CommandCenterAlertProps> = ({
   onRetry,
 }) => {
   const getAlertConfig = (): {
-    icon: React.ReactElement;
+    icon: React.ReactElement<{ color?: string }>;
     bgColor: string;
     borderColor: string;
     textColor: string;

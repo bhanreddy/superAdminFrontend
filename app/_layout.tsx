@@ -34,7 +34,7 @@ function RootLayoutInner() {
     return { ...base, colors: { ...base.colors, background: 'transparent', card: 'transparent' } };
   }, [isDark]);
   const { isClusterReady, selectedCluster } = useCluster();
-  const segments = useSegments();
+  const segments: readonly string[] = useSegments();
   const router = useRouter();
   const [splashDone, setSplashDone] = useState(false);
 

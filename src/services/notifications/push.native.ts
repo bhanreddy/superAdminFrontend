@@ -111,7 +111,7 @@ export function watchDevicePush(
       // The OS receives only generic previews. Data paths are never navigated.
       notifications.setNotificationHandler({
         handleNotification: async () => ({
-          shouldShowAlert: true,
+          shouldShowBanner: true, shouldShowList: true,
           shouldPlaySound: false,
           shouldSetBadge: false,
         }),

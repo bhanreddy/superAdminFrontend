@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as DocumentPicker from 'expo-document-picker';
 import { Platform, Linking } from 'react-native';
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { crmClient, getCrmBaseUrl } from '../api/crmClient';
 import type { SchoolVisitAnswers } from '../screens/visits/SchoolVisitForm';
@@ -39,7 +39,7 @@ export interface Today {
   target?: number; conversions?: Array<{rep:string; won:number}>; budget_approver?: boolean;
   campus?: { schools: number; verified: number; candidates: number };
   workload?: { overdue: number; appointments: number; first_contacts: number };
-  next_field_day?: { id: string; date: string; hub?: string; stops: number; released: boolean } | null;
+  next_field_day?: { id: string; date: string; hub?: string; stops: number; status?: 'PLANNED'|'ACTIVE'; released: boolean } | null;
   rows: (Pick<SchoolRow,'account_id'|'school_name'|'mandal'|'cluster'|'priority'> &
     { kind: 'OVERDUE'|'APPOINTMENT'|'FIRST_CONTACT'; id?: string; at?: string; detail?: string; lead_id?: string; crm_task_id?: string })[];
 }
@@ -134,7 +134,9 @@ export async function shareBrochure(asset: Asset) {
 export const territoryApi = {
   today: (params?: { kind?: string; offset?: number }, signal?: AbortSignal) => get<Today>('/today', params, signal),
   schools: (params: object, signal?: AbortSignal) => get<{rows: SchoolRow[]; next: string|null}>('/schools', params, signal),
-  schoolMandals: (signal?: AbortSignal) => get<string[]>('/schools/mandals', undefined, signal),
+  schoolDistricts: (signal?: AbortSignal) => get<string[]>('/schools/districts', undefined, signal),
+  schoolMandals: (signal?: AbortSignal, district?: string) =>
+    get<string[]>('/schools/mandals', district ? { district } : undefined, signal),
   school: (id: string) => get<School>(`/schools/${id}`),
   schoolEvent: (id: string, payload: object) => post(`/schools/${id}/events`,payload),
   pin: (id: string, payload: object) => put(`/schools/${id}/pin`,payload),

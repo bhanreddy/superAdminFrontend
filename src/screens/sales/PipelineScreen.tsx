@@ -286,7 +286,7 @@ export default function PipelineScreen({ approval = false }: { approval?: boolea
     showCallbacks(!approval && params.callbacks === '1');
     setCreate(!approval && params.create === '1');
   }, [initialView, params.stage, params.owner, params.callbacks, params.create, approval]);
-  const request = useRef<AbortController>();
+  const request = useRef<AbortController | undefined>(undefined);
   const list = useRef<FlatList<Opportunity>>(null);
   const boardMode = wide && board && !approval;
   React.useEffect(() => {

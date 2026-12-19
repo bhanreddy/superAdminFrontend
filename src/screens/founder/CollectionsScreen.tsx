@@ -1,349 +1,329 @@
-import React, { useEffect, useState, useRef, useMemo } from 'react';
-import { View, Text, StyleSheet, StatusBar } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ScrollView, StatusBar, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Check, X, ChevronLeft, ChevronRight, Plus, TrendingUp, Clock3, RefreshCw, Mailbox, IndianRupee, Wallet } from 'lucide-react-native';
-import { FinanceAction, FinanceEmpty, FinanceHeader, FinanceMetrics, FinanceScroll } from '../finance/FinanceUi';
-import { Action, Dialog, Field, FormRow, Notice, Select } from '../books/BooksUi';
-import { MotionSection } from '../../components/ui/MotionSection';
+import {
+  ArrowUpRight, CheckCircle2, ChevronRight, CircleX, Clock3, History, Inbox,
+  Plus, RefreshCw, Users, Wallet, X,
+} from 'lucide-react-native';
+import { FinanceAction, FinanceEmpty, FinanceHeader, FinanceScroll } from '../finance/FinanceUi';
+import { Select } from '../books/BooksUi';
+import { MotionPressable } from '../../components/ui/MotionPressable';
 import { Skeleton } from '../../components/ui/Skeleton';
-import { Input } from '../../components/ui/Input';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useFounderAuth } from '../../hooks/useFounderAuth';
 import { useCollections } from '../../hooks/useCollections';
-import * as founderDb from '../../services/founderSupabase';
-import type { CollectionPaymentMode, CollectionRow } from '../../types/founder';
-import type { CollectionPeriodFilter, CollectionStatusFilter } from '../../services/founderSupabase';
+import { formatInr, listBusinessUnits, type CollectionPeriodFilter } from '../../services/founderSupabase';
+import type { CollectionRow, CollectionStatus } from '../../types/founder';
+import type { BillingClient } from '../../api/billing';
+import { ClientDirectory, LoadWarning, Pager, SearchBox, type DirectoryProps } from './CollectionDirectory';
+import { CollectionDetails, NewCollectionDialog } from './CollectionDialogs';
+import { clientRef, clientType, collectionName, collectionPeriod, paymentLabels } from './collectionModel';
 
-const PERIOD_OPTS: { value: CollectionPeriodFilter; label: string }[] = [
-  { value: 'THIS_MONTH', label: 'This month' },
-  { value: 'LAST_MONTH', label: 'Last month' },
-  { value: 'THIS_YEAR', label: 'This year' },
-  { value: 'ALL', label: 'All time' },
+const periods = [
+  { value: 'THIS_MONTH', label: 'This month' }, { value: 'LAST_MONTH', label: 'Last month' },
+  { value: 'THIS_YEAR', label: 'This year' }, { value: 'ALL', label: 'All time' },
 ];
+const statuses = {
+  APPROVED: { label: 'Approved', icon: CheckCircle2, color: 'success', tint: 'successDim' },
+  PENDING: { label: 'Pending', icon: Clock3, color: 'warning', tint: 'warningDim' },
+  REJECTED: { label: 'Rejected', icon: CircleX, color: 'error', tint: 'errorDim' },
+} as const;
+const views = [
+  { key: 'clients', label: 'Clients', icon: Users },
+  { key: 'history', label: 'History', icon: History },
+] as const;
 
-const STATUS_OPTS: { value: CollectionStatusFilter; label: string }[] = [
-  { value: 'ALL', label: 'All statuses' },
-  { value: 'PENDING', label: 'Pending' },
-  { value: 'APPROVED', label: 'Approved' },
-];
+type Ledger = ReturnType<typeof useCollections>;
+type TabProps = DirectoryProps & { navigation: React.ReactNode; settings: React.ReactNode };
 
-const PAYMENT: { value: CollectionPaymentMode; label: string }[] = [
-  { value: 'CASH', label: 'Cash' },
-  { value: 'UPI', label: 'UPI' },
-  { value: 'BANK', label: 'Bank transfer' },
-  { value: 'CHEQUE', label: 'Cheque' },
-  { value: 'OTHER', label: 'Other' },
-];
-
-interface CollectionCardProps {
-  r: CollectionRow;
-  canApprove: boolean;
-  busy: boolean;
-  onApprove: (id: string) => void;
-  onReject: (id: string) => void;
-}
-
-function CollectionCard({ r, canApprove, busy, onApprove, onReject }: CollectionCardProps) {
+function PaymentSummary({ ledger, approvalsOnly, onSelect, compact }: {
+  ledger: Ledger; approvalsOnly: boolean; onSelect: (key: CollectionStatus) => void; compact: boolean;
+}) {
   const { colors } = useTheme();
-  const approved = r.status === 'APPROVED';
-  const rejected = r.status === 'REJECTED';
-  const tone = approved ? colors.success : rejected ? colors.error : colors.warning;
-  const tint = approved ? colors.successDim : rejected ? colors.errorDim : colors.warningDim;
-  const unitName = r.business_unit_name || r.business_units?.name || r.business_unit_id.slice(0, 8);
-  const payInfo = PAYMENT.find((p) => p.value === r.payment_mode);
-  const date = new Date(r.year, r.month - 1, 1).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' });
-
-  return (
-    <View style={[styles.collectionRow, { borderTopColor: colors.border }]}>
-      <View style={[styles.collectionIcon, { backgroundColor: colors.primaryMuted }]}>
-        <IndianRupee size={19} color={colors.primary} />
-      </View>
-      <View style={styles.collectionMain}>
-        <View style={styles.cardLine1}>
-          <Text style={[styles.cardUnit, { color: colors.textPrimary }]} numberOfLines={2}>{unitName}</Text>
-          <Text style={[styles.cardAmount, { color: colors.textPrimary }]}>{founderDb.formatInr(Number(r.amount), 2)}</Text>
-        </View>
-        <View style={styles.cardLine2}>
-          <Text style={{ color: colors.textSecondary, fontSize: 12, flexShrink: 1 }}>{payInfo?.label || r.payment_mode} · {date}</Text>
-          <View style={[styles.statusBadge, { backgroundColor: tint, borderColor: tint }]}>
-            <View style={[styles.statusDot, { backgroundColor: tone }]} />
-            <Text style={[styles.statusTxt, { color: tone }]}>{r.status.charAt(0) + r.status.slice(1).toLowerCase()}</Text>
-          </View>
-        </View>
-
-        {canApprove && r.status === 'PENDING' && (
-          <View style={styles.actionRow}>
-            <FinanceAction secondary label="Approve" icon={Check} onPress={() => onApprove(r.id)} disabled={busy} />
-            <FinanceAction secondary label="Reject" icon={X} onPress={() => onReject(r.id)} disabled={busy} />
-          </View>
-        )}
+  const { filters, filter, summary, loading } = ledger;
+  const horizontal = compact && !approvalsOnly && (!summary || Object.values(summary).every(stat => stat.amount < 100000 && stat.count < 100));
+  const scoped = filters.client || filters.business_unit_id || filters.q;
+  const title = approvalsOnly ? 'Awaiting review' : scoped ? 'Filtered payments' : 'Payment summary';
+  const keys: CollectionStatus[] = approvalsOnly ? ['PENDING'] : ['APPROVED', 'PENDING', 'REJECTED'];
+  return <View style={[s.panel, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+    <View style={[s.toolbar, { paddingVertical: 10 }]}>
+      <Text accessibilityRole="header" style={[s.title, { color: colors.textPrimary }]}>{title}</Text>
+      <View style={{ flexBasis: compact ? 133 : 155, flexShrink: 1 }}>
+        <Select compact label="Billing period" value={filters.period} options={periods} onChange={period => filter({ period: period as CollectionPeriodFilter })} />
       </View>
     </View>
-  );
+    <View style={[compact && !horizontal ? s.column : s.line, { padding: 10, paddingTop: 0, gap: horizontal ? 4 : 8 }]}>
+      {keys.map(key => {
+        const { icon: Icon, color, tint, label } = statuses[key];
+        const stat = summary?.[key];
+        const selected = filters.status === key;
+        const tone = colors[color];
+        return <MotionPressable key={key} accessibilityRole="button" accessibilityState={{ selected }}
+          accessibilityLabel={`${label} collections, ${stat?.count ?? '—'}, ${stat ? formatInr(stat.amount, 2) : '—'}`}
+          disabled={approvalsOnly} onPress={() => onSelect(key)}
+          style={({ hovered }) => [s.metric, (!compact || horizontal) && s.flex, horizontal && { paddingHorizontal: 3, paddingVertical: 10 }, {
+            borderColor: selected && !approvalsOnly ? tone : colors.border,
+            backgroundColor: selected || hovered || horizontal ? colors[tint] : colors.surface,
+          }]}>
+          {!compact && <View style={[s.metricIcon, { backgroundColor: colors[tint] }]}><Icon size={18} color={tone} /></View>}
+          <View style={[s.flex, compact && !horizontal ? s.line : s.column, { gap: 5 }]}>
+            <View style={[s.line, { gap: 6 }, horizontal && { justifyContent: 'center', gap: 3 }]}>
+              <Text style={[s.label, { color: colors.textSecondary }, horizontal && { color: tone, fontSize: 11 }]}>{label}</Text>
+              <Text style={[s.count, { color: tone, backgroundColor: colors[tint] }, horizontal && { paddingHorizontal: 1 }]}>{loading ? '…' : stat?.count ?? '—'}</Text>
+            </View>
+            <Text style={[s.metricValue, compact && !horizontal && s.smallValue, horizontal && { fontSize: 14, textAlign: 'center' }, { color: colors.textPrimary }]}>
+              {loading || !stat ? '—' : formatInr(stat.amount, horizontal && Number.isInteger(stat.amount) ? 0 : 2)}
+            </Text>
+          </View>
+          {!approvalsOnly && !compact && <ArrowUpRight size={15} color={colors.textSecondary} />}
+        </MotionPressable>;
+      })}
+    </View>
+  </View>;
 }
 
-export default function CollectionsScreen({ approvalsOnly = false, embedded = false }: { approvalsOnly?: boolean; embedded?: boolean }) {
-  const router = useRouter();
+function LedgerRow({ row, compact, onOpen, canReview }: {
+  row: CollectionRow; compact: boolean; onOpen: () => void; canReview: boolean;
+}) {
+  const { colors } = useTheme();
+  const { color, tint, label } = statuses[row.status];
+  const name = collectionName(row);
+  const amount = formatInr(Number(row.amount), 2);
+  const meta = row.client_kind ? [clientType(row.client_kind), row.client_code, row.client_cluster_id, row.business_unit_name] : ['Business unit', row.business_unit_code];
+  const badge = <View style={[s.badge, { backgroundColor: colors[tint] }]}>
+    <View style={[s.dot, { backgroundColor: colors[color] }]} />
+    <Text style={{ color: colors[color], fontSize: 12, fontWeight: '700' }}>{label}</Text>
+  </View>;
+  return <MotionPressable accessibilityRole="button" onPress={onOpen}
+    accessibilityLabel={`${canReview && row.status === 'PENDING' ? 'Review' : 'View'} ${name}, ${label}, ${amount}, ${collectionPeriod(row)}`}
+    style={({ hovered }) => [s.row, compact && s.column, { borderColor: colors.border, backgroundColor: hovered ? colors.hover : colors.surface }]}>
+    <View style={[s.line, !compact && s.flex]}>
+      <View style={[s.flex, { gap: 4 }]}>
+        <Text numberOfLines={2} style={[s.name, { color: colors.textPrimary }]}>{name}</Text>
+        <Text numberOfLines={1} style={[s.small, { color: colors.textSecondary }]}>{meta.filter(Boolean).join(' · ')}</Text>
+      </View>
+      {compact && <Text style={[s.amount, { color: colors.textPrimary, maxWidth: '48%' }]}>{amount}</Text>}
+    </View>
+    {compact ? <View style={s.line}>
+      <Text style={[s.flex, s.small, { color: colors.textSecondary }]}>{collectionPeriod(row)} · {paymentLabels[row.payment_mode]}</Text>
+      {badge}
+      <ChevronRight color={colors.textSecondary} size={16} />
+    </View> : <>
+      <Text style={[s.detail, { color: colors.textSecondary }]}>{collectionPeriod(row)}</Text>
+      <Text style={[s.detail, { color: colors.textSecondary }]}>{paymentLabels[row.payment_mode]}</Text>
+      <View style={s.detail}>{badge}</View>
+      <Text style={[s.sum, s.amount, { color: colors.textPrimary }]}>{amount}</Text>
+      <ChevronRight color={colors.textSecondary} size={17} />
+    </>}
+  </MotionPressable>;
+}
+
+function CollectionWorkspace({ tab, approvalsOnly = false }: { tab?: TabProps; approvalsOnly?: boolean }) {
   const { colors, isDark } = useTheme();
-  const { founder, canApproveReject } = useFounderAuth();
-  const {
-    rows,
-    total,
-    page,
-    totalPages,
-    loading,
-    error,
-    period,
-    setPeriod,
-    status,
-    setStatus,
-    unitId: filterUnitId,
-    setUnitId: setFilterUnitId,
-    setPage,
-    refresh,
-  } = useCollections(approvalsOnly ? { period: 'ALL', status: 'PENDING' } : undefined);
-
-  useEffect(() => {
-    if (approvalsOnly && !canApproveReject) {
-      router.replace('/(app)/console/billing?tab=collections' as any);
-    }
-  }, [approvalsOnly, canApproveReject, router]);
-
-  const [units, setUnits] = useState<{ id: string; name: string }[]>([]);
-  const [modalOpen, setModalOpen] = useState(false);
-  const [unitId, setUnitId] = useState('');
-  const [amount, setAmount] = useState('');
-  const [month, setMonth] = useState(String(new Date().getMonth() + 1));
-  const [year, setYear] = useState(String(new Date().getFullYear()));
-  const [payMode, setPayMode] = useState<CollectionPaymentMode>('UPI');
-  const [busy, setBusy] = useState(false);
-  const [dialogError, setDialogError] = useState('');
-  const [actionError, setActionError] = useState('');
-  const lock = useRef(false);
-
-  const [rejectId, setRejectId] = useState<string | null>(null);
-  const [rejectReason, setRejectReason] = useState('');
-
-  useEffect(() => {
-    (async () => {
-      try {
-        const list = await founderDb.listBusinessUnits(true);
-        setUnits(list.map((u) => ({ id: u.id, name: u.name })));
-        if (list[0] && !unitId) setUnitId(list[0].id);
-      } catch {
-        setUnits([]);
-      }
-    })();
-  }, []);
-
-  const runAction = async (action: () => Promise<void>, onError: (message: string) => void) => {
-    if (lock.current) return;
-    lock.current = true;
-    setBusy(true);
-    onError('');
+  const { width } = useWindowDimensions();
+  const [available, setAvailable] = useState(width);
+  const compact = available < 760;
+  const { canApproveReject, canRecordCollection } = useFounderAuth();
+  const canCreate = !!tab && canRecordCollection;
+  const ledger = useCollections(approvalsOnly);
+  const { filter, filters, rows, total, loading, error, refresh } = ledger;
+  const [view, setView] = useState<'clients' | 'history'>(tab ? 'clients' : 'history');
+  const [client, setClient] = useState<BillingClient>();
+  const [search, setSearch] = useState('');
+  const [notice, setNotice] = useState('');
+  const [create, setCreate] = useState<{ client?: BillingClient }>();
+  const [selected, setSelected] = useState<CollectionRow>();
+  const [units, setUnits] = useState<{ value: string; label: string }[]>([]);
+  const [unitsLoading, setUnitsLoading] = useState(true);
+  const [unitsError, setUnitsError] = useState('');
+  const scrollRef = useRef<ScrollView>(null);
+  const listTop = useRef(0);
+  const scrollToList = () => scrollRef.current?.scrollTo({ y: Math.max(0, listTop.current - 10), animated: false });
+  const unitRequest = useRef(0);
+  const reloadUnits = useCallback(async () => {
+    const request = ++unitRequest.current;
+    setUnitsLoading(true);
+    setUnitsError('');
     try {
-      await action();
-      refresh();
-    } catch (error) {
-      onError(error instanceof Error ? error.message : 'The collection could not be updated.');
+      const result = await listBusinessUnits(true);
+      if (request === unitRequest.current) setUnits(result.map(u => ({ value: u.id, label: u.name + (u.is_active ? '' : ' (inactive)') })));
+    } catch {
+      if (request === unitRequest.current) setUnitsError('Business units could not load.');
     } finally {
-      lock.current = false;
-      setBusy(false);
+      if (request === unitRequest.current) setUnitsLoading(false);
+    }
+  }, []);
+  useEffect(() => {
+    void reloadUnits();
+    return () => { unitRequest.current += 1; };
+  }, [reloadUnits]);
+  useEffect(() => {
+    const q = search.trim();
+    if (q === (filters.q || '')) return;
+    const timer = setTimeout(() => filter({ q }), 250);
+    return () => clearTimeout(timer);
+  }, [search, filter, filters.q]);
+
+  const refreshAll = () => {
+    refresh();
+    void reloadUnits();
+    tab?.reloadClients();
+  };
+  const reset = (nextView: typeof view, target?: BillingClient, period: CollectionPeriodFilter = 'THIS_MONTH') => {
+    setSearch('');
+    setClient(target);
+    setView(nextView);
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+    filter({
+      q: undefined, client: target && clientRef(target), business_unit_id: undefined,
+      status: approvalsOnly ? 'PENDING' : 'ALL', period: approvalsOnly || target ? 'ALL' : period,
+    });
+  };
+  const saved = (message: string, target?: BillingClient) => {
+    setNotice(message);
+    setSelected(undefined);
+    if (create) {
+      setCreate(undefined);
+      reset('history', target, 'ALL');
+    } else {
+      refresh();
+      scrollRef.current?.scrollTo({ y: 0, animated: false });
     }
   };
-
-  const submit = () => {
-    if (!founder?.id) {
-      setDialogError('A founder profile is required to record collections.');
-      return;
-    }
-    const amountValue = Number(amount.replace(/,/g, ''));
-    const monthValue = Number(month);
-    const yearValue = Number(year);
-    if (!unitId || !Number.isFinite(amountValue) || amountValue <= 0 || !Number.isInteger(monthValue) || monthValue < 1 || monthValue > 12 || !Number.isInteger(yearValue) || yearValue < 2000) {
-      setDialogError('Choose a business unit and enter a valid amount, month and year.');
-      return;
-    }
-    const founderId = founder.id;
-    void runAction(async () => {
-      await founderDb.createCollection({
-        business_unit_id: unitId,
-        amount: amountValue,
-        month: monthValue,
-        year: yearValue,
-        payment_mode: payMode,
-        created_by_founder_id: founderId,
-      });
-      setModalOpen(false);
-      setAmount('');
-    }, setDialogError);
+  const statusFilter = filters.status !== 'ALL' && !approvalsOnly;
+  const filtered = !!(search || client || filters.business_unit_id || statusFilter || filters.period !== (approvalsOnly ? 'ALL' : 'THIS_MONTH'));
+  const unitOptions = useMemo(() => [{ value: 'ALL', label: 'All business units' }, ...units], [units]);
+  const openCreate = (target?: BillingClient) => {
+    setNotice('');
+    setCreate({ client: target });
   };
 
-  const onApprove = (id: string) => {
-    if (!founder?.id) return;
-    const founderId = founder.id;
-    void runAction(() => founderDb.approveCollection(id, founderId), setActionError);
-  };
-
-  const closeReject = () => {
-    setRejectId(null);
-    setRejectReason('');
-  };
-  const confirmReject = () => {
-    if (!rejectId || !founder?.id || !rejectReason.trim()) return;
-    const founderId = founder.id;
-    void runAction(async () => {
-      await founderDb.rejectCollection(rejectId, founderId, rejectReason.trim());
-      closeReject();
-    }, setDialogError);
-  };
-
-  const pageMetrics = useMemo(() => [
-    { label: 'Amount on this page', value: founderDb.formatInr(rows.reduce((sum, row) => sum + Number(row.amount), 0), 2), icon: TrendingUp },
-    { label: 'Pending on this page', value: String(rows.filter((row) => row.status === 'PENDING').length), icon: Clock3, color: colors.warning },
-    { label: 'Approved on this page', value: String(rows.filter((row) => row.status === 'APPROVED').length), icon: Check },
-  ], [rows, colors.warning]);
-
-  const filtersActive = !approvalsOnly &&
-    (period !== 'THIS_MONTH' || status !== 'ALL' || (filterUnitId !== 'ALL' && filterUnitId !== ''));
-  const clearFilters = () => {
-    setPeriod('THIS_MONTH');
-    setStatus('ALL');
-    setFilterUnitId('ALL');
-    setPage(0);
-  };
-
-  const openCreate = () => {
-    setDialogError('');
-    setModalOpen(true);
-  };
-  const openReject = (id: string) => {
-    setDialogError('');
-    setRejectId(id);
-  };
-  const title = approvalsOnly ? 'Collection approvals' : 'Collections';
-  const createAction = <FinanceAction label="New collection" onHero={!embedded} icon={Plus} onPress={openCreate} disabled={busy} />;
-  const content = <>
-    {!embedded && <FinanceHeader
-      title={title}
-      icon={Wallet}
-      description={approvalsOnly ? 'Review and approve incoming collections.' : 'Record incoming payments and review collection history.'}
-      actions={approvalsOnly ? undefined : createAction}
-    />}
-    <View style={[styles.ledger, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-      <View style={styles.ledgerToolbar}>
-        <View style={{ flex: 1, minWidth: 106, gap: 4 }}>
-          <Text accessibilityRole="header" style={{ color: colors.textPrimary, fontSize: 18, fontWeight: '800' }}>{embedded ? 'Collections' : 'Collection records'}</Text>
-          <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
-            {loading ? 'Loading collections…' : `${total} ${total === 1 ? 'record' : 'records'}`}
-          </Text>
-        </View>
-        <View style={styles.toolbarActions}>
-          <FinanceAction secondary label="Refresh" icon={RefreshCw} onPress={refresh} disabled={loading} />
-          {embedded && !approvalsOnly && createAction}
-        </View>
+  return <View style={s.flex}>
+    <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
+    <FinanceScroll scrollRef={scrollRef} onLayout={event => setAvailable(event.nativeEvent.layout.width)}>
+      <FinanceHeader title={approvalsOnly ? 'Collection approvals' : 'Collections'} icon={Wallet} category={approvalsOnly ? 'Finance' : 'Client billing'}
+        description={available < 600 ? undefined : approvalsOnly ? 'Review pending payments before they post to Books.' : 'Record a payment or check a client’s collection history.'}
+        actions={<>
+          {tab?.settings}
+          {canCreate && <FinanceAction onHero label="New collection" icon={Plus} onPress={() => openCreate(client)} />}
+          {approvalsOnly && <FinanceAction onHero secondary label="Refresh" icon={RefreshCw} onPress={refreshAll} disabled={loading} />}
+        </>} />
+      {tab?.navigation}
+      {!!notice && <View style={[s.feedback, { backgroundColor: colors.successDim }]}>
+        <CheckCircle2 color={colors.success} size={18} />
+        <Text accessibilityLiveRegion="polite" style={[s.flex, s.label, { color: colors.success }]}>{notice}</Text>
+        <MotionPressable accessibilityRole="button" accessibilityLabel="Dismiss" hitSlop={10} onPress={() => setNotice('')}>
+          <X color={colors.success} size={18} />
+        </MotionPressable>
+      </View>}
+      {error ? <LoadWarning text={error} retry={refresh} loading={loading} /> :
+        <PaymentSummary ledger={ledger} approvalsOnly={approvalsOnly} compact={available < 690} onSelect={status => {
+          setView('history');
+          filter({ status: filters.status === status ? 'ALL' : status });
+        }} />}
+      <View onLayout={event => { listTop.current = event.nativeEvent.layout.y; }} style={[s.panel, { borderColor: colors.border, backgroundColor: colors.surface }]}>
+        {!!tab && <View style={[s.toolbar, { borderBottomWidth: 1, borderColor: colors.border }]}>
+          <View style={s.line}>
+            {views.map(({ key, label, icon: Icon }) => {
+              const active = view === key;
+              const ink = active ? colors.primary : colors.textSecondary;
+              return <MotionPressable key={key} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: active }}
+                style={({ hovered }) => [s.viewButton, { backgroundColor: active ? colors.primaryMuted : hovered ? colors.hover : colors.surface }]}
+                onPress={() => { if (!active) reset(key, undefined, filters.period); }}>
+                <Icon size={16} color={ink} />
+                <Text style={[s.label, { color: ink }]}>{label}</Text>
+              </MotionPressable>;
+            })}
+          </View>
+          <MotionPressable accessibilityRole="button" accessibilityLabel="Refresh" disabled={loading || tab.clientsLoading}
+            style={({ hovered }) => [s.viewButton, { backgroundColor: hovered ? colors.hover : colors.surface }]} onPress={refreshAll}>
+            <RefreshCw size={16} color={colors.textSecondary} />
+            {available >= 480 && <Text style={[s.label, { color: colors.textSecondary }]}>{loading || tab.clientsLoading ? 'Refreshing…' : 'Refresh'}</Text>}
+          </MotionPressable>
+        </View>}
+        {view === 'clients' && tab ? <ClientDirectory directory={tab} compact={compact}
+          onPageChange={scrollToList} onRecord={canCreate ? openCreate : undefined} onHistory={target => reset('history', target)} />
+          : <>
+            <View style={s.toolbar}>
+              <SearchBox value={search} onChange={setSearch} label="Search names, codes or notes" />
+              <View style={{ minWidth: 0, flexGrow: 1, flexShrink: 1, flexBasis: 180 }}>
+                <Select label="Filter by business unit" compact value={filters.business_unit_id || 'ALL'} options={unitOptions}
+                  onChange={id => filter({ business_unit_id: id === 'ALL' ? undefined : id })} />
+              </View>
+            </View>
+            {!!unitsError && <LoadWarning text={unitsError} loading={unitsLoading} retry={reloadUnits} />}
+            <View style={[s.toolbar, { paddingTop: 0 }]}>
+              <Text style={[s.label, { color: colors.textSecondary }]} accessibilityLiveRegion="polite">
+                {loading ? 'Loading…' : error ? 'History unavailable' : `${total} ${total === 1 ? 'collection' : 'collections'}`}
+                {filters.status !== 'ALL' && ` · ${statuses[filters.status].label}`}
+              </Text>
+              {client && <MotionPressable accessibilityRole="button" accessibilityLabel="Clear client" style={[s.viewButton, { backgroundColor: colors.infoDim, maxWidth: '100%' }]}
+                onPress={() => { setClient(undefined); filter({ client: undefined }); }}>
+                <Text numberOfLines={1} style={[s.label, { color: colors.info, flexShrink: 1 }]}>{client.name} · {client.cluster_id}</Text>
+                <X size={14} color={colors.info} />
+              </MotionPressable>}
+              {filtered && <FinanceAction secondary label="Reset filters" onPress={() => reset('history')} />}
+            </View>
+            {loading ? <View accessibilityLabel="Loading collections" accessibilityRole="progressbar" style={{ padding: 14 }}><Skeleton height={150} borderRadius={10} /></View>
+              : error ? null : !rows.length ? <FinanceEmpty icon={Inbox}
+                title={approvalsOnly ? 'No pending collections' : filtered ? 'No matching collections' : 'No collections this month'}
+                description={filtered ? 'Change the filters to see more payments.' : approvalsOnly ? 'New submissions will appear here.' : 'Choose another period or record a payment.'}
+                action={canCreate ? <FinanceAction secondary label="Record payment" icon={Plus} onPress={() => openCreate(client)} /> : undefined} />
+              : <>
+                {!compact && <View style={[s.row, { backgroundColor: colors.background, borderColor: colors.border, paddingVertical: 9 }]}>
+                  {['Client or unit', 'Period', 'Method', 'Status', 'Amount'].map((title, i) =>
+                    <Text key={title} style={[i === 0 ? s.flex : i === 4 ? s.sum : s.detail, s.head, { color: colors.textSecondary }]}>{title}</Text>)}
+                  <View style={{ width: 17 }} />
+                </View>}
+                {rows.map(row => <LedgerRow key={row.id} row={row} compact={compact} canReview={canApproveReject} onOpen={() => setSelected(row)} />)}
+                <Pager page={ledger.page} size={ledger.pageSize} total={total} setPage={page => { ledger.setPage(page); scrollToList(); }} />
+              </>}
+          </>}
       </View>
-      {!approvalsOnly && (
-        <View style={[styles.filterBar, { backgroundColor: colors.background, borderColor: colors.border }]}>
-          <View style={styles.filter}><Select compact label="Period" value={period} options={PERIOD_OPTS} onChange={(value) => { setPage(0); setPeriod(value as CollectionPeriodFilter); }} /></View>
-          <View style={styles.filter}><Select compact label="Collection status" value={status} options={STATUS_OPTS} onChange={(value) => { setPage(0); setStatus(value as CollectionStatusFilter); }} /></View>
-          <View style={styles.filter}><Select compact label="Business unit" value={filterUnitId} options={[{ value: 'ALL', label: 'All business units' }, ...units.map((unit) => ({ value: unit.id, label: unit.name }))]} onChange={(value) => { setPage(0); setFilterUnitId(value); }} /></View>
-          {filtersActive && <FinanceAction secondary label="Reset filters" onPress={clearFilters} />}
-        </View>
-      )}
-      {!!(error || actionError) && <View style={{ padding: 12 }}><Notice error text={error || actionError} /></View>}
-      {loading ? (
-        <View accessibilityLabel="Loading collections" accessibilityRole="progressbar" style={{ padding: 12 }}>
-          <Skeleton height={172} borderRadius={12} />
-        </View>
-      ) : error ? (
-        <FinanceEmpty icon={Mailbox} title="Collections could not load" action={<FinanceAction secondary label="Retry" onPress={refresh} />} />
-      ) : !rows.length ? (
-        <FinanceEmpty
-          icon={Mailbox}
-          title={approvalsOnly ? 'No pending collections' : filtersActive ? 'No matching collections' : 'No collections this month'}
-          description={approvalsOnly ? 'New collections appear here when they’re ready for review.' : filtersActive ? 'Change the period, status or business unit to broaden your search.' : 'Record a payment or choose a different period.'}
-        />
-      ) : (
-        <>
-          <View style={{ padding: 10 }}><FinanceMetrics metrics={pageMetrics} /></View>
-          <MotionSection transitionKey={`${period}:${status}:${filterUnitId}:${page}`}>
-            {rows.map((r) => <CollectionCard key={r.id} r={r} canApprove={canApproveReject} busy={busy} onApprove={onApprove} onReject={openReject} />)}
-          </MotionSection>
-          {totalPages > 1 && (
-            <View style={[styles.filterBar, { borderColor: colors.border, alignItems: 'center', justifyContent: 'flex-end' }]}>
-              <FinanceAction secondary label="Previous" icon={ChevronLeft} onPress={() => setPage(page - 1)} disabled={page === 0} />
-              <Text accessibilityLiveRegion="polite" style={{ color: colors.textSecondary, fontSize: 12 }}>{page + 1} / {totalPages}</Text>
-              <FinanceAction secondary label="Next" icon={ChevronRight} onPress={() => setPage(page + 1)} disabled={page + 1 >= totalPages} />
-            </View>
-          )}
-        </>
-      )}
-    </View>
-  </>;
-
-  return (
-    <View style={embedded ? undefined : { flex: 1, minHeight: 0 }}>
-      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
-      {embedded ? content : <FinanceScroll>{content}</FinanceScroll>}
-
-      {modalOpen && (
-        <Dialog title="New collection" maxWidth={540} busy={busy} onClose={() => setModalOpen(false)} footer={<>
-          <Action secondary label="Cancel" disabled={busy} onPress={() => setModalOpen(false)} />
-          <Action label="Save collection" disabled={busy || !unitId} onPress={submit} />
-        </>}>
-          {!!dialogError && <Notice error text={dialogError} />}
-          {units.length ? <Select label="Business unit" value={unitId} options={units.map((unit) => ({ value: unit.id, label: unit.name }))} onChange={setUnitId} />
-            : <Notice text="Add a business unit before recording a collection." />}
-          <Input label="Amount (₹)" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="0.00" containerStyle={{ marginBottom: 0 }} />
-          <FormRow>
-            <Select label="Month" value={month} options={Array.from({ length: 12 }, (_, index) => ({
-              value: String(index + 1),
-              label: new Date(2000, index, 1).toLocaleDateString('en-IN', { month: 'long' }),
-            }))} onChange={setMonth} />
-            <View style={{ flexGrow: 1, flexBasis: 150, minWidth: 0 }}>
-              <Input label="Year" value={year} onChangeText={setYear} keyboardType="number-pad" placeholder="YYYY" containerStyle={{ marginBottom: 0 }} />
-            </View>
-          </FormRow>
-          <Select label="Payment mode" value={payMode} options={PAYMENT} onChange={(value) => setPayMode(value as CollectionPaymentMode)} />
-        </Dialog>
-      )}
-
-      {rejectId && (
-        <Dialog title="Reject collection" maxWidth={480} busy={busy} onClose={closeReject} footer={<>
-          <Action secondary label="Cancel" disabled={busy} onPress={closeReject} />
-          <Action danger label="Reject collection" disabled={busy || !rejectReason.trim()} onPress={confirmReject} />
-        </>}>
-          {!!dialogError && <Notice error text={dialogError} />}
-          <Field label="Reason" value={rejectReason} onChange={setRejectReason} placeholder="Explain what needs to be corrected" multiline />
-        </Dialog>
-      )}
-    </View>
-  );
+    </FinanceScroll>
+    {create && tab && <NewCollectionDialog initialClient={create.client} directory={tab}
+      units={{ options: units, loading: unitsLoading, error: unitsError, retry: reloadUnits }}
+      onClose={() => setCreate(undefined)} onSaved={saved} />}
+    {selected && <CollectionDetails row={selected} canReview={canApproveReject} onClose={() => setSelected(undefined)} onSaved={saved} />}
+  </View>;
 }
 
-/** Collections ledger embedded in Billing. */
-export function CollectionsTab() {
-  return <CollectionsScreen embedded />;
+export function CollectionsTab(props: TabProps) {
+  return <CollectionWorkspace tab={props} />;
 }
 
-// ─── Styles ───────────────────────────────────────────────────────────────────
+export default function CollectionsScreen({ approvalsOnly = false }: { approvalsOnly?: boolean }) {
+  const router = useRouter();
+  const { canApproveReject } = useFounderAuth();
+  const redirect = !approvalsOnly || !canApproveReject;
+  useEffect(() => {
+    if (redirect) router.replace({ pathname: '/(app)/console/billing', params: { tab: 'collections' } });
+  }, [redirect, router]);
+  return redirect ? null : <CollectionWorkspace approvalsOnly />;
+}
 
-const styles = StyleSheet.create({
-  ledger: { borderWidth: 1, borderRadius: 16 },
-  ledgerToolbar: { padding: 13, gap: 10, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' },
-  toolbarActions: { gap: 8, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' },
-  filterBar: { flexDirection: 'row', flexWrap: 'wrap', borderTopWidth: 1, padding: 10, gap: 8 },
-  filter: { flexGrow: 1, flexShrink: 1, flexBasis: 150, minWidth: 0 },
-  collectionRow: { paddingHorizontal: 14, paddingVertical: 10, borderTopWidth: 1, flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
-  collectionIcon: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 10 },
-  collectionMain: { flex: 1, minWidth: 0 },
-  cardLine1: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 5 },
-  cardLine2: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  cardUnit: { flex: 1, fontSize: 14, fontWeight: '700' },
-  cardAmount: { fontSize: 16, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  statusBadge: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 7 },
-  statusDot: { width: 6, height: 6, borderRadius: 3 },
-  statusTxt: { fontSize: 11, fontWeight: '700' },
-  actionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
+const s = StyleSheet.create({
+  flex: { flex: 1, minWidth: 0, minHeight: 0 },
+  panel: { borderWidth: 1, borderRadius: 16, overflow: 'hidden' },
+  line: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  column: { flexDirection: 'column', alignItems: 'stretch' },
+  title: { fontSize: 16, fontWeight: '700', flexShrink: 1 },
+  toolbar: { padding: 14, gap: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' },
+  viewButton: { flexDirection: 'row', gap: 7, minHeight: 40, borderRadius: 9, paddingHorizontal: 11, alignItems: 'center', justifyContent: 'center' },
+  metric: { padding: 12, borderRadius: 12, borderWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  metricIcon: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  metricValue: { fontSize: 21, fontWeight: '800', letterSpacing: -0.5, fontVariant: ['tabular-nums'] },
+  smallValue: { fontSize: 16, flex: 1, textAlign: 'right' },
+  count: { paddingVertical: 2, paddingHorizontal: 6, fontSize: 11, fontWeight: '700', borderRadius: 6 },
+  feedback: { padding: 14, flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 10 },
+  row: { paddingHorizontal: 15, paddingVertical: 14, borderTopWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  label: { fontSize: 13, fontWeight: '600', lineHeight: 18 },
+  head: { textTransform: 'uppercase', fontSize: 11, fontWeight: '700', letterSpacing: 0.6 },
+  name: { fontSize: 14, fontWeight: '700' },
+  small: { fontSize: 12, lineHeight: 16 },
+  detail: { width: 100, fontSize: 13 },
+  sum: { width: 140, textAlign: 'right' },
+  amount: { fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  badge: { alignItems: 'center', gap: 6, flexDirection: 'row', paddingVertical: 5, paddingHorizontal: 9, alignSelf: 'flex-start', borderRadius: 8 },
+  dot: { height: 6, width: 6, borderRadius: 3 },
 });

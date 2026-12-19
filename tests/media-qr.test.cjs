@@ -39,7 +39,7 @@ function setup(width = 1200) {
         'react-native':native,
         'react-native-svg':{__esModule:true,default:'Svg',G:'G',Rect:'Rect',Path:'Path',Image:'SvgImage'},
         'expo-clipboard':{setStringAsync:async()=>{}},
-        'expo-file-system':{cacheDirectory:'/cache/',EncodingType:{Base64:'base64'},writeAsStringAsync:async(...args)=>files.push(args)},
+        'expo-file-system/legacy':{cacheDirectory:'/cache/',EncodingType:{Base64:'base64'},writeAsStringAsync:async(...args)=>files.push(args)},
         'expo-sharing':{isAvailableAsync:async()=>true,shareAsync:async file=>shares.push(file)},
         [p('assets/logo.png')]:1,
         [p('src/contexts/ThemeContext.tsx')]:{useTheme:()=>({colors:{primary:'#123',textPrimary:'#123',textSecondary:'#456',border:'#ccc',error:'#c00'}})},

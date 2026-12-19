@@ -1,263 +1,559 @@
-import { workspaceUi } from '../../constants/layout';
-import React, { useCallback, useEffect, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, Alert } from 'react-native';
-import { useRouter } from 'expo-router';
-import { Calendar, Search, X } from 'lucide-react-native';
-import { useTheme } from '../../contexts/ThemeContext';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { CalendarDays, ChevronRight, Search, Trash2 } from 'lucide-react-native';
 import { useAuth } from '../../hooks/useAuth';
 import { useTerritory } from '../../contexts/TerritoryContext';
 import { fieldVisitApi } from '../../services/fieldVisitService';
-import { GlassCard, SkeletonActionList } from '../founder/founderUi';
-import { salesFilledProps, SalesBadge, SalesEmpty, SalesHero, SalesPanel, SalesTabs, salesStyles, useSalesLayout } from '../sales/salesUi';
+import { errorText, territoryApi } from '../../services/territoryService';
 import { Button } from '../../components/ui/Button';
+import { Input } from '../../components/ui/Input';
+import { MotionPressable } from '../../components/ui/MotionPressable';
+import { SalesBadge, SalesEmpty, SalesPanel, useSalesLayout } from '../sales/salesUi';
+import { Busy, Choice, Copy, Page, formatDay, indiaDate, territoryStyles } from '../territory/territoryUi';
+import { VisitDatePicker, visitDateOffset } from '../visits/VisitDatePicker';
+import { FieldHeader, FieldNumber } from './fieldUi';
 
-import { VisitDatePicker, visitDateOffset as localDate } from '../visits/VisitDatePicker';
-
-function labelFor(date: string) {
-  const tomorrow = localDate(1);
-  const today = localDate(0);
-  const pretty = new Date(`${date}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
-  if (date === tomorrow) return `Tomorrow · ${pretty}`;
-  if (date === today) return `Today · ${pretty}`;
-  return pretty;
-}
-
-const TIMES = ['09:00', '10:30', '12:00', '14:00', '16:00'];
+type SchoolOption = {
+  id: string;
+  name: string;
+  locality_raw?: string;
+  district_raw?: string;
+  phone?: string;
+  contact_name?: string;
+  contact_phone?: string;
+  sales_stage?: string;
+  total_students?: number;
+};
+type Plan = {
+  day?: { id: string; status: string; territory_activity?: string };
+  stops: {
+    id: string;
+    school_account_id: string;
+    school_name: string;
+    status: string;
+    area?: string;
+    appointment_at?: string;
+    research_note?: string;
+    priority: string;
+  }[];
+};
+const times = ['09:00', '10:30', '12:00', '14:00', '16:00'].map((time) => [time, time] as const);
+const priorities = [
+  ['HIGH', 'High'],
+  ['MEDIUM', 'Medium'],
+  ['LOW', 'Low'],
+] as const;
 
 export default function FieldPlannerScreen() {
-  const { colors } = useTheme();
   const { palette, wide } = useSalesLayout();
   const router = useRouter();
   const { role } = useAuth();
-  const { today } = useTerritory();
-  const personalTerritory = role === 'TERRITORY_SUPER_ADMIN' || Boolean(today?.label);
-  const [date, setDate] = useState(localDate(1));
+  const { today, refresh } = useTerritory();
+  const params = useLocalSearchParams<{ date?: string; school?: string }>();
+  const personal = role === 'TERRITORY_SUPER_ADMIN' || !!today?.label;
+  const now = indiaDate();
+  const latest = visitDateOffset(90, now);
+  const [date, setDate] = useState(() =>
+    params.date &&
+    /^\d{4}-\d\d-\d\d$/.test(params.date) &&
+    params.date >= now &&
+    params.date <= latest &&
+    Number.isFinite(Date.parse(params.date)) &&
+    visitDateOffset(0, params.date) === params.date
+      ? params.date
+      : visitDateOffset(1, now),
+  );
+  const [plan, setPlan] = useState<Plan>();
+  const [loadError, setLoadError] = useState('');
   const [query, setQuery] = useState('');
-  const [results, setResults] = useState<any[]>([]);
+  const [results, setResults] = useState<SchoolOption[]>();
+  const [selected, setSelected] = useState<SchoolOption>();
+  const [duplicateReason, setDuplicateReason] = useState<string>();
+  const [studentRange, setStudentRange] = useState('');
   const [searching, setSearching] = useState(false);
-  const [searched, setSearched] = useState(false);
-  const [plan, setPlan] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
   const [priority, setPriority] = useState('MEDIUM');
   const [time, setTime] = useState('10:30');
   const [note, setNote] = useState('');
-  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [formMessage, setFormMessage] = useState('');
+  const [removing, setRemoving] = useState('');
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  const planRequest = useRef(0);
+  const searchRequest = useRef(0);
 
-  const load = useCallback(async (planDate: string) => {
-    setLoading(true);
+  const load = useCallback(async () => {
+    const request = ++planRequest.current;
+    setLoadError('');
+    setPlan(undefined);
     try {
-      const res: any = await fieldVisitApi.getPlan(planDate);
-      setPlan(res?.data ?? res);
-    } catch {
-      setPlan(null);
-    } finally { setLoading(false); }
-  }, []);
+      const res = await fieldVisitApi.getPlan(date);
+      if (request === planRequest.current) setPlan(res?.data ?? res);
+    } catch (cause) {
+      if (request === planRequest.current) setLoadError(errorText(cause));
+    }
+  }, [date]);
+  useEffect(() => {
+    void load();
+    return () => {
+      planRequest.current++;
+    };
+  }, [load]);
 
-  useEffect(() => { load(date); }, [date, load]);
-
-  const search = async () => {
-    if (query.trim().length < 2) { setResults([]); return; }
+  useEffect(() => {
+    if (!params.school) return;
+    const request = ++searchRequest.current;
     setSearching(true);
-    try {
-      const res: any = await fieldVisitApi.searchSchools(query.trim());
-      const rows = res?.data ?? res;
-      const list = Array.isArray(rows) ? rows : [];
-      setResults(list);
-      setSearched(true);
-      return list;
-    } catch {
-      Alert.alert('Search failed', 'School search needs a connection. Try again when you are online.');
-      return [];
-    } finally { setSearching(false); }
-  };
-
-  const add = async (school: any) => {
-    try {
-      await fieldVisitApi.addPlanStop({
-        date,
-        school_account_id: school.id,
-        priority,
-        appointment_time: time,
-        research_note: note,
-        contact_name: school.contact_name,
-        contact_phone: school.contact_phone || school.phone,
+    territoryApi
+      .school(params.school)
+      .then((school) => {
+        if (request !== searchRequest.current) return;
+        setSelected({
+          id: school.account_id,
+          name: school.school_name,
+          phone: school.mobile,
+          district_raw: school.district,
+          locality_raw: school.mandal,
+        });
+      })
+      .catch((cause) => {
+        if (request === searchRequest.current) setError(errorText(cause));
+      })
+      .finally(() => {
+        if (request === searchRequest.current) setSearching(false);
       });
-      setNote('');
-      setQuery('');
-      setResults([]);
-      setSearched(false);
-      setSelectedId(null);
-      setFormMessage('');
-      load(date);
-    } catch (e: any) {
-      const message = e?.response?.data?.error || 'This school may already be on the plan.';
-      setFormMessage(message);
-      Alert.alert('Could not add school', message);
+    return () => {
+      searchRequest.current++;
+    };
+  }, [params.school]);
+
+  const editSearch = (text: string) => {
+    searchRequest.current++;
+    setSearching(false);
+    setQuery(text);
+    setNote('');
+    setStudentRange('');
+    setDuplicateReason(undefined);
+    setResults(undefined);
+    setSelected(undefined);
+    setError('');
+    setMessage('');
+  };
+  const search = async () => {
+    if (query.trim().length < 2 || saving) return;
+    const request = ++searchRequest.current;
+    setSearching(true);
+    setDuplicateReason(undefined);
+    setResults(undefined);
+    setError('');
+    try {
+      const res = await fieldVisitApi.searchSchools(query.trim());
+      if (request === searchRequest.current) setResults(res?.data ?? res);
+    } catch (cause) {
+      if (request === searchRequest.current) setError(errorText(cause));
+    } finally {
+      if (request === searchRequest.current) setSearching(false);
     }
   };
 
-  const save = async () => {
-    const name = query.trim();
-    if (name.length < 2 && !selectedId) {
-      setFormMessage('Enter the school name, then save.');
-      return;
-    }
+  const create = async () => {
     setSaving(true);
-    setFormMessage('');
+    setError('');
     try {
-      let school = results.find((row) => row.id === selectedId) || null;
-      if (!school && name.length >= 2) {
-        const list = await search();
-        const wanted = name.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-        school = (list || []).find((row) => row.name?.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() === wanted) || null;
+      const res = await fieldVisitApi.createSchool({
+        name: query.trim(),
+        create_anyway_reason: duplicateReason || undefined,
+        student_range: studentRange.trim() ? studentRange.trim() + '+' : null,
+      });
+      const school = res?.data?.account ?? res?.account ?? res;
+      if (!school?.id) throw new Error('Could not create the school.');
+      setSelected(school);
+    } catch (cause: any) {
+      const matches = cause?.response?.data?.details?.matches;
+      if (matches?.length) {
+        setDuplicateReason('');
+        setResults(
+          matches.map((school: SchoolOption & { district?: string }) => ({
+            ...school,
+            district_raw: school.district,
+          })),
+        );
       }
-      if (!school) {
-        const range = note.match(/(\d[\d,]*)\s*\+/)?.[1]?.replace(/,/g, '');
-        try {
-          const created: any = await fieldVisitApi.createSchool({
-            name,
-            student_range: range ? `${range}+` : null,
-            create_anyway_reason: 'Researched and added from the day planner',
-          });
-          const account = created?.account || created;
-          school = { id: account.id, name: account.name, phone: account.phone };
-        } catch (createError: any) {
-          const matches = createError?.response?.data?.details?.matches;
-          if (createError?.response?.status === 409 && matches?.[0]?.id) {
-            school = matches[0];
-          } else {
-            throw createError;
-          }
-        }
-      }
-      await add(school);
-    } catch (e: any) {
-      setFormMessage(e?.response?.data?.error || 'Could not save this plan. Try again.');
+      setError(errorText(cause));
     } finally {
       setSaving(false);
     }
   };
+  const stops = plan?.stops ?? [];
+  const locked = plan?.day?.status === 'COMPLETED' || (personal && plan?.day?.territory_activity === 'OFFICE');
+  const duplicate = selected && stops.some((s) => s.school_account_id === selected.id);
 
-  const remove = async (id: string) => {
+  const update = async (removeId?: string) => {
+    if (saving || !plan || locked) return;
+    setSaving(true);
+    setError('');
+    setMessage('');
     try {
-      await fieldVisitApi.removePlanStop(id);
-      load(date);
-    } catch (e: any) {
-      Alert.alert('Could not remove', e?.response?.data?.error || 'Visited stops stay on the day.');
+      if (removeId) {
+        await fieldVisitApi.removePlanStop(removeId);
+        setRemoving('');
+        setMessage('Stop removed from the plan.');
+      } else if (selected && !duplicate) {
+        await fieldVisitApi.addPlanStop({
+          date,
+          school_account_id: selected.id,
+          priority,
+          appointment_time: time,
+          research_note: note.trim(),
+          contact_name: selected.contact_name,
+          contact_phone: selected.contact_phone || selected.phone,
+        });
+        editSearch('');
+        setMessage(`${selected.name} added for ${formatDay(date)} at ${time}.`);
+      }
+      if (personal) void refresh();
+      await load();
+    } catch (cause) {
+      setError(errorText(cause));
+    } finally {
+      setSaving(false);
     }
   };
-
-  const stops = plan?.stops || [];
+  const changeDay = (day: string) => {
+    if (saving || day === date) return;
+    setPlan(undefined);
+    setDate(day);
+    setRemoving('');
+    setMessage('');
+    setError('');
+  };
+  const column = wide ? styles.panel : undefined;
+  const dayId = plan?.day?.id;
+  const schoolInfo = (s: SchoolOption) =>
+    [
+      s.locality_raw,
+      s.district_raw,
+      s.contact_name,
+      s.sales_stage,
+      s.total_students && `${s.total_students} students`,
+    ]
+      .filter(Boolean)
+      .join(' · ');
 
   return (
-    <ScrollView style={{ backgroundColor: palette.canvas }} keyboardShouldPersistTaps="handled"
-      contentContainerStyle={{ padding: 16, paddingBottom: 120, gap: 16 }}>
-      <SalesHero title="Plan school visits" icon={Calendar} subtitle="Choose a date, find a school, and set an appointment and priority." />
-      <SalesTabs items={[1, 0, 2].map((offset) => {
-        const key = localDate(offset);
-        return { key, label: labelFor(key) };
-      })} value={date} onChange={setDate} accessibilityLabel="Plan date" />
-      <VisitDatePicker label="Choose plan date" value={date} earliest={localDate(0)} latest={localDate(90)}
-        onChange={setDate} allowClear={false} />
-      <View style={{ flexDirection: wide ? 'row' : 'column', alignItems: wide ? 'flex-start' : 'stretch', gap: 16 }}>
-        <SalesPanel title="Add a school stop" tone="blue" style={wide ? { flex: 1, minWidth: 0 } : undefined}>
-          <View style={styles.searchRow}>
-            <TextInput accessibilityLabel="School name, area, or district" value={query} onChangeText={(value) => { setQuery(value); setSelectedId(null); }} onSubmitEditing={search}
-              placeholder="Name, area, or district" placeholderTextColor="rgba(150,150,160,0.7)"
-              style={[styles.input, { color: colors.textPrimary, borderColor: colors.glassBorder }]} />
-            <Pressable {...salesFilledProps} accessibilityLabel="Search" accessibilityRole="button" onPress={search} style={[styles.searchBtn, salesStyles.heroButton]}>
-              <Search size={16} color="#fff" />
-            </Pressable>
-          </View>
-          {searching ? <SkeletonActionList count={2} /> : null}
-          {!searching && searched && results.length === 0 ? (
-            <Text style={[styles.meta, { color: colors.textSecondary, marginTop: 12 }]}>No school matches that search. Try a shorter name or a district.</Text>
-          ) : null}
-          {!searching && results.map((school) => (
-            <Pressable accessibilityRole="button" key={school.id} accessibilityState={{ selected: selectedId === school.id }} onPress={() => { setSelectedId(school.id); setQuery(school.name); }}
-              style={[styles.result, { borderColor: selectedId === school.id ? colors.primary : colors.glassBorder, borderWidth: selectedId === school.id ? 1.5 : 0, borderTopWidth: 1 }]}>
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.name, { color: colors.textPrimary }]}>{school.name}</Text>
-                <Text style={[styles.meta, { color: colors.textSecondary }]}>
-                  {[school.locality_raw, school.district_raw].filter(Boolean).join(' · ') || 'Area not on file'}
-                  {school.contact_name ? ` · ${school.contact_name}` : ''}
-                  {school.sales_stage ? ` · ${school.sales_stage}` : ''}
-                  {school.total_students ? ` · ${school.total_students} students` : ''}
-                </Text>
-              </View>
-            </Pressable>
-          ))}
-          <Text style={[styles.label, { color: colors.textSecondary }]}>Appointment</Text>
-          <View style={styles.chips}>
-            {TIMES.map((slot) => (
-              <Pressable accessibilityRole="button" key={slot} onPress={() => setTime(slot)}
-                style={[styles.chip, { borderColor: time === slot ? palette.action : 'rgba(150,150,160,0.35)' }]}>
-                <Text style={{ color: time === slot ? palette.action : colors.textSecondary, fontWeight: '700', fontSize: 12 }}>{slot}</Text>
-              </Pressable>
-            ))}
-          </View>
-          <Text style={[styles.label, { color: colors.textSecondary }]}>Priority</Text>
-          <View style={styles.chips}>
-            {['HIGH', 'MEDIUM', 'LOW'].map((level) => (
-              <Pressable accessibilityRole="button" key={level} onPress={() => setPriority(level)}
-                style={[styles.chip, { borderColor: priority === level ? colors.warning : 'rgba(150,150,160,0.35)' }]}>
-                <Text style={{ color: priority === level ? colors.warning : colors.textSecondary, fontWeight: '700', fontSize: 12 }}>{level}</Text>
-              </Pressable>
-            ))}
-          </View>
-          <TextInput accessibilityLabel="Visit research note" value={note} onChangeText={setNote} placeholder="Why this school — renewal, size, who to meet"
-            placeholderTextColor="rgba(150,150,160,0.7)"
-            style={[styles.input, { color: colors.textPrimary, borderColor: colors.glassBorder, marginTop: 8 }]} />
-          <Button {...salesFilledProps} title="Save to plan" onPress={save} loading={saving} style={salesStyles.heroButton} />
-          {formMessage ? <Text accessibilityRole="alert" style={[styles.meta, { color: colors.error }]}>{formMessage}</Text> : null}
+    <Page>
+      <FieldHeader
+        title="Plan school visits"
+        context={personal ? 'My Territory' : 'Field sales'}
+        subtitle={`${formatDay(date)}  ·  ${plan ? stops.length + (stops.length === 1 ? ' stop' : ' stops') : 'Day plan'}  ·  India time`}
+      />
+      <View style={territoryStyles.row}>
+        <Choice
+          items={[0, 1, 2].map((offset) => {
+            const day = visitDateOffset(offset, now);
+            return [day, offset === 0 ? 'Today' : offset === 1 ? 'Tomorrow' : formatDay(day)] as const;
+          })}
+          value={date}
+          onChange={changeDay}
+        />
+        <VisitDatePicker
+          label="Choose plan date"
+          value={date}
+          earliest={now}
+          latest={latest}
+          onChange={changeDay}
+          allowClear={false}
+        />
+      </View>
+      {!!loadError && (
+        <SalesPanel title="Couldn’t load this plan">
+          <Copy tone="error">{loadError}</Copy>
+          <Button title="Retry" onPress={load} />
         </SalesPanel>
-
-        <SalesPanel title="Planned school stops" description={`${labelFor(date)} · ${stops.length} ${stops.length === 1 ? 'school' : 'schools'}`}
-          style={wide ? { flex: 1, minWidth: 0 } : undefined}>
-        {loading ? <SkeletonActionList count={2} /> : stops.length === 0 ? (
-          <SalesEmpty icon={Calendar} title="No stops planned" description="Add the first school for this day." />
-        ) : stops.map((stop: any, index: number) => (
-          <GlassCard key={stop.id} style={styles.stop}>
-            <View style={styles.stopTop}>
-              <Text style={[styles.index, { color: colors.primary }]}>{index + 1}</Text>
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.name, { color: colors.textPrimary }]}>{stop.school_name}</Text>
-                <Text style={[styles.meta, { color: colors.textSecondary }]}>
-                  {stop.appointment_at ? new Date(stop.appointment_at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) : 'Time open'}
-                  {stop.area ? ` · ${stop.area}` : ''}
-                </Text>
-                <SalesBadge label={`${stop.priority || 'MEDIUM'} priority`} tone={stop.priority === 'HIGH' ? 'honey' : 'blue'} />
-                {stop.research_note ? <Text style={[styles.meta, { color: colors.textPrimary }]}>{stop.research_note}</Text> : null}
+      )}
+      {!!message && (
+        <Text
+          accessibilityLiveRegion="polite"
+          style={[styles.success, { color: palette.ink, backgroundColor: palette.surface }]}
+        >
+          {message}
+        </Text>
+      )}
+      {locked && (
+        <Copy tone="warning">
+          This day is closed or reserved for office work. Choose another day to add a stop.
+        </Copy>
+      )}
+      <View style={[styles.columns, wide && styles.wide]}>
+        {!locked && (
+          <SalesPanel
+            title={selected ? 'Set the appointment' : 'Choose a school'}
+            style={column}
+            description={
+              selected
+                ? formatDay(date) + ' · India time'
+                : personal
+                  ? 'Search your assigned schools.'
+                  : 'Search before adding a new school.'
+            }
+          >
+            {selected ? (
+              <>
+                <View style={[styles.selection, { backgroundColor: palette.canvas }]}>
+                  <View style={styles.column}>
+                    <Copy tone="strong">{selected.name}</Copy>
+                    {!!schoolInfo(selected) && <Copy>{schoolInfo(selected)}</Copy>}
+                  </View>
+                  <Button
+                    title="Change"
+                    variant="ghost"
+                    size="sm"
+                    disabled={saving}
+                    onPress={() => editSearch('')}
+                  />
+                </View>
+                <View pointerEvents={saving ? 'none' : 'auto'} style={styles.form}>
+                  <Copy tone="strong">Time</Copy>
+                  <Choice items={times} value={time} onChange={setTime} />
+                  <Copy tone="strong">Priority</Copy>
+                  <Choice items={priorities} value={priority} onChange={setPriority} />
+                  <Input
+                    label="Preparation note"
+                    accessibilityLabel="Visit research note"
+                    value={note}
+                    onChangeText={setNote}
+                    placeholder="Who to meet or what to discuss"
+                    multiline
+                    maxLength={500}
+                    containerStyle={styles.input}
+                  />
+                </View>
+                {duplicate && (
+                  <Copy tone="warning">This school is already on the plan. Choose a different day or school.</Copy>
+                )}
+                {personal && stops.length > 0 && !duplicate && (
+                  <Copy>Changing stops resets the route estimate and budget approval.</Copy>
+                )}
+                <Button
+                  title="Save to plan"
+                  loading={saving}
+                  disabled={!plan || !!duplicate}
+                  onPress={() => update()}
+                />
+              </>
+            ) : (
+              <>
+                <View style={styles.row}>
+                  <Input
+                    accessibilityLabel="School name, area, or district"
+                    value={query}
+                    onChangeText={editSearch}
+                    editable={!saving}
+                    onSubmitEditing={search}
+                    returnKeyType="search"
+                    placeholder="Name, area or district"
+                    containerStyle={styles.search}
+                  />
+                  <Button
+                    accessibilityLabel="Search"
+                    disabled={saving || query.trim().length < 2}
+                    loading={searching}
+                    onPress={search}
+                    icon={<Search size={18} color="#fff" />}
+                  />
+                </View>
+                {searching && <Busy />}
+                {results?.length === 0 && <Copy>No matching schools. Try another name or district.</Copy>}
+                {results?.map((school) => (
+                  <MotionPressable
+                    key={school.id}
+                    accessibilityRole="button"
+                    disabled={saving}
+                    onPress={() => {
+                      setSelected(school);
+                      setError('');
+                    }}
+                    style={({ hovered, focused }) => [
+                      styles.option,
+                      {
+                        borderColor: palette.line,
+                        backgroundColor: hovered || focused ? palette.inset : palette.surface,
+                      },
+                    ]}
+                  >
+                    <View style={styles.column}>
+                      <Copy tone="strong">{school.name}</Copy>
+                      <Copy>{schoolInfo(school)}</Copy>
+                    </View>
+                    <ChevronRight size={18} color={palette.muted} />
+                  </MotionPressable>
+                ))}
+                {!!results && !personal && (
+                  <>
+                    {duplicateReason !== undefined && (
+                      <>
+                        <Copy tone="strong">
+                          Choose an existing school above or explain why this one is different.
+                        </Copy>
+                        <Choice
+                          items={[
+                            ['Different branch', 'Different branch'],
+                            ['New campus', 'New campus'],
+                            ['Different school', 'Different school'],
+                          ]}
+                          value={duplicateReason}
+                          onChange={setDuplicateReason}
+                        />
+                      </>
+                    )}
+                    <Input
+                      label="New school enrolment (optional)"
+                      keyboardType="number-pad"
+                      placeholder="Minimum student count"
+                      value={studentRange}
+                      onChangeText={(text) => setStudentRange(text.replace(/[^0-9]/g, ''))}
+                      maxLength={6}
+                      editable={!saving}
+                      containerStyle={styles.input}
+                    />
+                    <Button
+                      title={`Create school “${query.trim()}”`}
+                      variant="outline"
+                      loading={saving}
+                      disabled={duplicateReason === ''}
+                      onPress={create}
+                    />
+                  </>
+                )}
+              </>
+            )}
+            {!!error && !removing && <Copy tone="error">{error}</Copy>}
+          </SalesPanel>
+        )}
+        <SalesPanel title="Day plan" description={formatDay(date)} style={column}>
+          {!plan ? (
+            !loadError && <Busy />
+          ) : !stops.length ? (
+            <SalesEmpty
+              icon={CalendarDays}
+              title="No stops planned"
+              description={locked ? undefined : 'Select a school to add your first appointment.'}
+            />
+          ) : (
+            stops.map((stop, i) => (
+              <View key={stop.id} style={[styles.stop, { borderColor: palette.line }]}>
+                <View style={styles.row}>
+                  <FieldNumber index={i + 1} done={stop.status === 'COMPLETED'} />
+                  <View style={styles.column}>
+                    <Copy tone="strong">{stop.school_name}</Copy>
+                    <Copy>
+                      {[
+                        stop.appointment_at
+                          ? new Date(stop.appointment_at).toLocaleTimeString('en-IN', {
+                              timeZone: 'Asia/Kolkata',
+                              hour: 'numeric',
+                              minute: '2-digit',
+                            })
+                          : 'Time open',
+                        stop.area,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </Copy>
+                    <SalesBadge
+                      label={
+                        stop.status === 'PLANNED'
+                          ? (stop.priority || 'MEDIUM').toLowerCase() + ' priority'
+                          : stop.status.toLowerCase().replace(/_/g, ' ')
+                      }
+                      tone={stop.priority === 'HIGH' ? 'honey' : 'blue'}
+                    />
+                    {!!stop.research_note && <Copy>{stop.research_note}</Copy>}
+                  </View>
+                  {!locked && stop.status === 'PLANNED' && (
+                    <Button
+                      accessibilityLabel={`Remove ${stop.school_name}`}
+                      variant="ghost"
+                      disabled={saving}
+                      icon={<Trash2 size={17} color={palette.action} />}
+                      onPress={() => {
+                        setRemoving(stop.id);
+                        setError('');
+                      }}
+                    />
+                  )}
+                </View>
+                {removing === stop.id && (
+                  <>
+                    <Copy>
+                      Remove this stop from {formatDay(date)}?{personal ? ' This resets route approval.' : ''}
+                    </Copy>
+                    <View style={territoryStyles.row}>
+                      <Button
+                        title="Keep stop"
+                        variant="outline"
+                        disabled={saving}
+                        onPress={() => {
+                          setRemoving('');
+                          setError('');
+                        }}
+                      />
+                      <Button
+                        title="Remove stop"
+                        variant="danger"
+                        loading={saving}
+                        onPress={() => update(stop.id)}
+                      />
+                    </View>
+                    {!!error && <Copy tone="error">{error}</Copy>}
+                  </>
+                )}
               </View>
-              <Pressable accessibilityLabel="Remove planned stop" accessibilityRole="button" onPress={() => remove(stop.id)} style={styles.removeBtn}>
-                <X size={16} color={colors.error} />
-              </Pressable>
-            </View>
-          </GlassCard>
-        ))}
-
-          <Button title={personalTerritory ? 'Open My Territory' : 'Open today’s visits'} variant="outline"
-            onPress={() => router.push((personalTerritory ? { pathname: '/(app)/territory', params: { tab: 'days' } } : '/(app)/field/today') as never)} />
+            ))
+          )}
+          {personal && dayId && stops.length > 0 && plan?.day?.territory_activity !== 'OFFICE' && (
+            <Button
+              title="Review route"
+              onPress={() =>
+                router.push({ pathname: '/(app)/territory/day/[id]', params: { id: dayId } } as never)
+              }
+            />
+          )}
+          <Button
+            title={personal ? 'Open field days' : 'Open today’s visits'}
+            variant="outline"
+            onPress={() =>
+              router.push(
+                (personal
+                  ? { pathname: '/(app)/territory', params: { tab: 'days' } }
+                  : '/(app)/field/today') as never,
+              )
+            }
+          />
         </SalesPanel>
       </View>
-    </ScrollView>
+    </Page>
   );
 }
 
 const styles = StyleSheet.create({
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 8 },
-  chip: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 8, borderRadius: workspaceUi.chipRadius, borderWidth: 1.5 },
-  label: { fontSize: 12, fontWeight: '600', marginTop: 10, marginBottom: 6 },
-  searchRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
-  input: { flex: 1, borderWidth: 1, borderRadius: workspaceUi.controlRadius, paddingHorizontal: 12, paddingVertical: 12, fontSize: 16 },
-  searchBtn: { width: 46, minHeight: 44, borderRadius: workspaceUi.controlRadius, alignItems: 'center', justifyContent: 'center' },
-  result: { flexDirection: 'row', alignItems: 'center', gap: 10, borderTopWidth: 1, paddingTop: 12, marginTop: 12 },
-  name: { fontSize: 14.5, fontWeight: '700' },
-  meta: { fontSize: 12, marginTop: 2, lineHeight: 16 },
-  stop: { padding: 14, marginBottom: 10 },
-  stopTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
-  index: { fontSize: 16, fontWeight: '800', width: 18 },
-  removeBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  columns: { gap: 16 },
+  wide: { flexDirection: 'row', alignItems: 'flex-start' },
+  column: { flex: 1, minWidth: 0, gap: 4 },
+  panel: { flex: 1, minWidth: 0 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  search: { flex: 1, marginBottom: 0 },
+  input: { marginBottom: 0 },
+  selection: { flexDirection: 'row', alignItems: 'center', padding: 12, borderRadius: 14, gap: 6 },
+  option: { flexDirection: 'row', gap: 10, alignItems: 'center', padding: 12, borderRadius: 12, borderWidth: 1 },
+  form: { gap: 12 },
+  stop: { gap: 8, paddingVertical: 12, borderTopWidth: 1 },
+  success: {
+    padding: 14,
+    borderRadius: 14,
+    fontSize: 14,
+    fontWeight: '600',
+    borderLeftWidth: 4,
+    borderLeftColor: '#36927C',
+  },
 });

@@ -214,20 +214,27 @@ export default function BillingScreen() {
     return () => { documentRequest.current += 1; };
   }, [loadList]);
 
+  const clientRequest = useRef(0);
   const loadClients = useCallback(async () => {
+    const request = ++clientRequest.current;
     setClientsLoading(true);
     try {
       const result = await billing.listClients();
+      if (request !== clientRequest.current) return;
       setClients(result.data);
-      setClientsWarning(result.cluster_unreachable ? 'Some clusters could not be reached. The visible list may be incomplete.' : null);
+      setClientsWarning(result.cluster_unreachable ? 'Some client lists are unavailable. Results may be incomplete.'
+        : result.subscriptions_unavailable ? 'Some subscription amounts may be out of date.' : null);
     } catch (err) {
-      setClientsWarning(billing.toBillingError(err).message);
+      if (request === clientRequest.current) setClientsWarning(billing.toBillingError(err).message);
     } finally {
-      setClientsLoading(false);
+      if (request === clientRequest.current) setClientsLoading(false);
     }
   }, []);
 
-  useEffect(() => { loadClients(); }, [loadClients]);
+  useEffect(() => {
+    void loadClients();
+    return () => { clientRequest.current += 1; };
+  }, [loadClients]);
 
   useEffect(() => {
     setSection(billingSection(tab));
@@ -285,6 +292,22 @@ export default function BillingScreen() {
   const filtersActive = typeFilter !== 'all' || statusFilter !== 'all';
   const clientsUnavailable = !clients.length && (clientsLoading || Boolean(clientsWarning));
   const panelStyle = { backgroundColor: colors.surface, borderColor: colors.border };
+  const navigation = <>
+    {Platform.OS === 'web' && process.env.EXPO_PUBLIC_NEX_COINS_FINANCE_SANDBOX_PREVIEW === 'true' && <NexCoinsSandboxRefunds />}
+    <FinanceTabs items={BILLING_TABS} value={section} onChange={changeSection} label="Billing sections" />
+  </>;
+  const settings = <FinanceAction onHero secondary label={width < 370 ? 'Settings' : 'Billing settings'}
+    icon={width < 370 ? undefined : Settings2} onPress={() => setShowConfig(true)} />;
+  const configDialog = showConfig && <ConfigModal config={config} onClose={() => setShowConfig(false)} onSaved={onConfigSaved} />;
+  if (section === 'collections') {
+    return <>
+      <CollectionsTab
+        clients={clients} clientsLoading={clientsLoading} clientsWarning={clientsWarning} reloadClients={loadClients}
+        navigation={navigation} settings={settings}
+      />
+      {configDialog}
+    </>;
+  }
   const createAction = <FinanceAction onHero label="New document" icon={Plus} onPress={() => setShowCreate(true)} />;
 
   return (
@@ -292,24 +315,22 @@ export default function BillingScreen() {
       <FinanceScroll onLayout={(event) => setContentWidth(event.nativeEvent.layout.width)}>
         <FinanceHeader
           title="Client Billing"
-          description={section === 'collections' ? 'Record incoming payments and review collection history.' : 'Manage subscription plans, issue invoices and track collections.'}
+          description="Manage subscription plans, issue invoices and track collections."
           icon={WalletCards}
           actions={<>
-            <FinanceAction onHero secondary label="Billing settings" icon={Settings2} onPress={() => setShowConfig(true)} />
-            {section !== 'collections' && createAction}
+            {settings}
+            {createAction}
           </>}
         />
 
-        {section !== 'collections' && <FinanceMetrics metrics={[
+        <FinanceMetrics metrics={[
           { label: 'Active clients', value: clientsUnavailable ? '—' : String(activeClients.length), icon: Building2 },
           { label: 'Monthly recurring', value: clientsUnavailable ? '—' : money(monthlyRevenue), icon: IndianRupee },
           { label: 'Plans configured', value: clientsUnavailable ? '—' : `${configuredClients.length} / ${clients.length}`, icon: CheckCircle2 },
           { label: 'Issued value in view', value: loading || listError ? '—' : money(issuedRevenue), icon: ReceiptText, color: colors.info },
-        ]} />}
+        ]} />
 
-        {Platform.OS === 'web' && process.env.EXPO_PUBLIC_NEX_COINS_FINANCE_SANDBOX_PREVIEW === 'true' && <NexCoinsSandboxRefunds />}
-
-        <FinanceTabs items={BILLING_TABS} value={section} onChange={changeSection} label="Billing sections" />
+        {navigation}
 
         <MotionSection transitionKey={section} style={{ gap: 12 }}>
           {section === 'subscriptions' && (
@@ -358,7 +379,7 @@ export default function BillingScreen() {
                   action={clientSearch.trim() ? <FinanceAction secondary label="Clear search" onPress={() => setClientSearch('')} /> : undefined}
                 />
               ) : visibleClients.map((client) => (
-                <SubscriptionClientCard key={`${client.cluster_id}:${client.id}`} client={client} onChanged={loadClients} compact={compact} />
+                <SubscriptionClientCard key={`${client.kind}:${client.cluster_id}:${client.id}`} client={client} onChanged={loadClients} compact={compact} />
               ))}
             </View>
           )}
@@ -413,8 +434,6 @@ export default function BillingScreen() {
               ))}
             </View>
           </>}
-
-          {section === 'collections' && <CollectionsTab />}
         </MotionSection>
       </FinanceScroll>
 
@@ -437,13 +456,7 @@ export default function BillingScreen() {
         />
       )}
 
-      {showConfig && (
-        <ConfigModal
-          config={config}
-          onClose={() => setShowConfig(false)}
-          onSaved={onConfigSaved}
-        />
-      )}
+      {configDialog}
     </View>
   );
 }

@@ -11,7 +11,7 @@ function setup(width=1200){
     Platform:{OS:'web'},useWindowDimensions:()=>({width,height:900}),Modal:({visible,children})=>visible?React.createElement('Modal',null,children):null,
     FlatList:({data,renderItem,ListEmptyComponent,ListFooterComponent})=>React.createElement('FlatList',null,data.length?data.map((item,index)=>React.createElement(React.Fragment,{key:item.id},renderItem({item,index}))):ListEmptyComponent,ListFooterComponent)};
   const mocks={
-    'react-native':native,'expo-router':{useRouter:()=>({push:()=>{}})},'expo-file-system':{},'expo-document-picker':{getDocumentAsync:async()=>({canceled:true})},
+    'react-native':native,'expo-router':{useRouter:()=>({push:()=>{}})},'expo-file-system/legacy':{},'expo-document-picker':{getDocumentAsync:async()=>({canceled:true})},
     '@react-native-picker/picker':{Picker:Object.assign('Picker',{Item:'PickerItem'})},
     '@react-native-async-storage/async-storage':{getItem:async k=>memory.get(k)||null,setItem:async(k,v)=>memory.set(k,v),removeItem:async k=>memory.delete(k)},
     'lucide-react-native':new Proxy({},{get:(_,key)=>key==='__esModule'?true:()=>null}),

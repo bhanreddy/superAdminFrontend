@@ -105,7 +105,11 @@ function isRetryable(error: unknown) {
 export const fieldVisitApi = {
   async startDay(payload: any) {
     try { return (await crmClient.post('/api/super-admin/field/day/start', payload)).data; }
-    catch (e) { await enqueueOp('DAY_START', payload); throw e; }
+    catch (e) {
+      if (!isRetryable(e)) throw e;
+      await enqueueOp('DAY_START', payload);
+      throw new FieldVisitQueuedError('Day start saved on this device. Refresh when connected to sync.');
+    }
   },
   async endDay(payload?: any) {
     return (await crmClient.post('/api/super-admin/field/day/end', payload || {})).data;

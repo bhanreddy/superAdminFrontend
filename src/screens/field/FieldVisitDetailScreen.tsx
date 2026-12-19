@@ -1,14 +1,14 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Linking, View } from 'react-native';
+import { Linking, ScrollView, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Building2, MapPin } from 'lucide-react-native';
+import { FieldHeader, FieldSteps } from './fieldUi';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { useAuth } from '../../hooks/useAuth';
 import { FieldVisitQueuedError, fieldVisitApi, loadDraft, newClientKey, saveDraft } from '../../services/fieldVisitService';
 import { errorText, type LocationFix } from '../../services/territoryService';
 import { captureTerritoryLocation } from '../../services/territoryLocation';
-import { SalesBadge, SalesHero } from '../sales/salesUi';
+import { SalesBadge } from '../sales/salesUi';
 import { Busy, Choice, Copy, Page, Section, formatTime, territoryStyles } from '../territory/territoryUi';
 import { locationReasons, SchoolVisitForm, SchoolVisitSummary, type SchoolVisitAnswers } from '../visits/SchoolVisitForm';
 
@@ -19,16 +19,19 @@ export default function FieldVisitDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { user } = useAuth();
+  const scroll = useRef<ScrollView>(null);
+  const offset = useRef(0);
   const back = () => router.replace('/(app)/field/today' as any);
 
-  return <Page>
+  return <Page scrollRef={scroll}>
     <View style={territoryStyles.row}><Button title="Back to today’s visits" variant="ghost" size="sm" onPress={back} /></View>
     {id === 'new' ? <UnplannedSchool onOpen={(id) => router.replace(`/(app)/field/visit/${id}` as any)} />
-      : id && user?.id ? <FieldVisit key={id + user.id} id={id} user={user.id} onSaved={back} /> : <Busy />}
+      : id && user?.id ? <FieldVisit key={id + user.id} id={id} user={user.id} onSaved={back}
+        onPosition={(y)=>{offset.current=y;}} onStepChange={()=>scroll.current?.scrollTo({y:Math.max(0,offset.current-12),animated:false})} /> : <Busy />}
   </Page>;
 }
 
-function FieldVisit({ id, user, onSaved }: { id: string; user: string; onSaved: () => void }) {
+function FieldVisit({ id, user, onSaved, onPosition, onStepChange }: { onPosition:(y:number)=>void;onStepChange:()=>void;id: string; user: string; onSaved: () => void }) {
   const [visit, setVisit] = useState<any>();
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -96,12 +99,12 @@ function FieldVisit({ id, user, onSaved }: { id: string; user: string; onSaved: 
   const skipped = visit.status === 'SKIPPED';
   const directions = [visit.school_name, visit.school_locality, visit.city_raw].filter(Boolean).join(' ');
   return <>
-    <SalesHero title={visit.school_name || 'School visit'} icon={MapPin}
-      context={[visit.school_board, visit.total_students ? `${visit.total_students} students` : ''].filter(Boolean).join(' · ')}
+    <FieldHeader title={visit.school_name || 'School visit'}
+      context={['Field visit',visit.school_board, visit.total_students ? `${visit.total_students} students` : ''].filter(Boolean).join(' · ')}
       subtitle={[visit.school_locality, visit.city_raw].filter(Boolean).join(' · ')}>
       <SalesBadge label={completed ? 'Completed' : skipped ? 'Skipped' : planned ? 'Planned' : 'Checked in'}
         tone={completed ? 'mint' : 'blue'} />
-    </SalesHero>
+    </FieldHeader>
     {(visit.school_phone || directions || visit.research_note) && <Section title="School contact and directions">
       <View style={territoryStyles.row}>
         {!!visit.school_phone && <Button title="Call school" variant="outline" onPress={() => Linking.openURL(`tel:${visit.school_phone}`)} />}
@@ -115,15 +118,17 @@ function FieldVisit({ id, user, onSaved }: { id: string; user: string; onSaved: 
       school_account_id: visit.school_account_id, lead_id: visit.lead_id,
       checkin_lat: gps?.lat, checkin_lng: gps?.lng, gps_accuracy: gps?.accuracy, remote_reason, planned: true,
     }).then(load)} />}
+    <View onLayout={event=>onPosition(event.nativeEvent.layout.y)}>
     {!planned && !completed && !skipped && (queued
       ? <Section title="Visit pending sync">
         <Copy tone="warning">{error}</Copy>
         <Button title="Retry visit sync" loading={saving} onPress={save} />
       </Section>
-      : <SchoolVisitForm createsDeal={visit.visit_creates_deal} opportunity={visit.opportunity} value={value} onChange={(answers) => {
+      : <SchoolVisitForm onStepChange={onStepChange} createsDeal={visit.visit_creates_deal} opportunity={visit.opportunity} value={value} onChange={(answers) => {
         setValue(answers);
         void saveDraft(id, draftKey, { value: answers });
       }} contacts={visit.contacts || []} canSchedule={Boolean(visit.school_account_id)} busy={saving} error={error} onSave={save} />)}
+    </View>
     {(completed || skipped) && <Section title="Visit details">
       {visit.visit_form ? <SchoolVisitSummary form={visit.visit_form} contacts={visit.contacts} contactName={visit.contact_name} />
         : <>
@@ -170,6 +175,7 @@ function VisitCheckIn({ onCheckIn }: { onCheckIn: (gps: LocationFix | null, reas
   };
 
   return <Section title="Check in at school" tone="blue">
+    <FieldSteps labels={['Location','Meeting','Follow-up','Review']} current={0}/>
     {!!error && <Copy tone="warning">{error}</Copy>}
     {needsReason && <Choice items={locationReasons} value={reason} onChange={setReason} />}
     <View style={territoryStyles.row}>
@@ -200,7 +206,8 @@ function UnplannedSchool({ onOpen }: { onOpen: (id: string) => void }) {
       if (!account?.id) throw new Error('School was not created.');
       setSchool(account);
     } catch (cause: any) {
-      if (cause?.response?.data?.code === 'POSSIBLE_DUPLICATE') setMatches(cause.response.data.details?.matches || []);
+      const matches = cause?.response?.data?.details?.matches;
+      if (cause?.response?.data?.code === 'POSSIBLE_DUPLICATE' && matches?.length) setMatches(matches);
       else setError(errorText(cause));
     } finally {
       setBusy(false);
@@ -208,7 +215,7 @@ function UnplannedSchool({ onOpen }: { onOpen: (id: string) => void }) {
   };
 
   if (school) return <>
-    <SalesHero title={school.name} icon={Building2} />
+    <FieldHeader title={school.name} context="Unplanned visit" />
     <VisitCheckIn onCheckIn={async (gps, remote_reason) => {
       const response = await fieldVisitApi.checkIn({
         client_key: newClientKey('unplanned'), expected_actor_id: user?.id,
@@ -222,7 +229,7 @@ function UnplannedSchool({ onOpen }: { onOpen: (id: string) => void }) {
   </>;
 
   return <>
-    <SalesHero title="Add an unplanned school" icon={Building2} />
+    <FieldHeader title="Add an unplanned school" context="Field visit" />
     <Section title="School record">
       <Input label="School name" value={name} onChangeText={(text) => { setName(text); setMatches([]); setOverride(''); }} required />
       <Input label="School phone" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />

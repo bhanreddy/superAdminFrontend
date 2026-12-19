@@ -53,7 +53,7 @@ export function Copy({children,tone='default'}: {children:React.ReactNode;tone?:
   const {palette} = useSalesLayout();
   const color = tone === 'default' ? palette.muted : tone === 'strong' ? palette.ink :
     tone === 'success' ? getCardTone('mint', isDark).accent : colors[tone];
-  return <Text accessibilityLiveRegion={tone === 'error' ? 'polite' : undefined} style={[territoryStyles.info,{color}]}>{children}</Text>;
+  return <Text accessibilityLiveRegion={tone === 'error' ? 'polite' : undefined} style={[territoryStyles.info,{color},tone === 'strong' && {fontWeight:'700'}]}>{children}</Text>;
 }
 
 export function Busy() {
@@ -72,11 +72,11 @@ export function Choice<T extends string>({items,value,onChange}: {
     {items.map(([key,label]) => {
       const selected = value === key;
       return <MotionPressable key={key} accessibilityRole="button" accessibilityState={{selected}}
-        onPress={() => onChange(key)} style={({hovered,focused}) => [salesStyles.tab,{
+        onPress={() => onChange(key)} style={({hovered,focused}) => [salesStyles.tab,{maxWidth:'100%',
           backgroundColor:selected || hovered ? palette.inset : palette.surface,
           borderColor:selected || focused ? palette.action : palette.line,
         }]}>
-        <Text style={[salesStyles.tabLabel,{color:selected ? palette.action : palette.ink}]}>{label}</Text>
+        <Text style={[salesStyles.tabLabel,{flexShrink:1,color:selected ? palette.action : palette.ink}]}>{label}</Text>
       </MotionPressable>;
     })}
   </View>;

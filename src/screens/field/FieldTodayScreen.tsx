@@ -1,54 +1,70 @@
-import { workspaceUi } from '../../constants/layout';
-import { brandColors, experienceColors } from '../../constants/experienceColors';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
+import { Linking, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
 import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  Pressable,
-  RefreshControl,
-  Platform,
-  ActivityIndicator,
-  Modal,
-  Linking,
-} from 'react-native';
-import { useRouter } from 'expo-router';
-import {
-  MapPin,
-  Navigation,
-  PlusCircle,
-  PlayCircle,
-  WifiOff,
+  CalendarDays,
   CheckCircle2,
-  Route as RouteIcon,
-  Calendar,
-  Clock,
-  Phone,
+  MapPin,
   MessageCircle,
-  AlertCircle,
-  Sparkles,
-  ChevronRight,
+  Navigation,
+  Phone,
+  Plus,
+  RefreshCw,
+  Route,
   Target,
-  Award,
-  Car,
-  Check,
-  StopCircle,
-  RotateCcw,
-  Building2,
-  UserCheck,
-  X,
 } from 'lucide-react-native';
-import { useTheme } from '../../contexts/ThemeContext';
+import { Button } from '../../components/ui/Button';
+import { fieldVisitApi, FieldVisitQueuedError, newClientKey, syncQueue } from '../../services/fieldVisitService';
+import { errorText, whatsappNumber } from '../../services/territoryService';
+import { SalesBadge, SalesEmpty, SalesMetrics, SalesPanel, useSalesLayout } from '../sales/salesUi';
 import {
-  fieldVisitApi,
-  syncQueue,
-  getQueue,
-  newClientKey,
-} from '../../services/fieldVisitService';
-import { GlassCard, SkeletonKpiGrid } from '../founder/founderUi';
+  Busy,
+  Choice,
+  Copy,
+  formatDay,
+  indiaDate,
+  territoryStyles,
+  useTerritoryPageStyle,
+} from '../territory/territoryUi';
+import { SalesProgress } from '../territory/SalesOverview';
+import { FieldAction, FieldHeader, FieldNumber } from './fieldUi';
 
-import { SalesHero, SalesBadge, useSalesLayout } from '../sales/salesUi';
+type Visit = {
+  id: string;
+  school_name?: string;
+  school_locality?: string;
+  district_raw?: string;
+  city_raw?: string;
+  contact_phone?: string;
+  school_phone?: string;
+  status: string;
+  visit_outcome?: string;
+  planned?: boolean;
+  unplanned?: boolean;
+  research_note?: string;
+  notes?: string;
+  priority?: string;
+  appointment_at?: string;
+  route_distance_km?: number;
+  straight_distance_km?: number;
+};
+type Summary = {
+  day?: { status: string; started_at?: string; ended_at?: string };
+  visits: Visit[];
+  totals: { distance_km: number; visited: number; qualified: number; demos: number; followups_breached: number };
+};
+const skipReasons = [
+  'Principal Unavailable',
+  'School Closed / Holiday',
+  'Rescheduled with Trustee',
+  'Traffic / Time Limit',
+  'Other',
+].map((reason) => [reason, reason] as const);
+const clock = (time?: string) =>
+  time &&
+  new Date(time).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit' });
+const checkedIn = (visit: Visit) => ['CHECKED_IN', 'IN_PROGRESS'].includes(visit.status);
+const pendingVisit = (visit: Visit) => checkedIn(visit) || visit.status === 'PLANNED';
 
 async function getQuickLocation(
   timeoutMs = 2500,
@@ -92,1486 +108,456 @@ async function getQuickLocation(
 }
 
 export default function FieldTodayScreen() {
-  const { colors, isDark } = useTheme();
-  const { palette } = useSalesLayout();
+  return <FieldDay />;
+}
+
+export function FieldDay({ routeOnly = false }: { routeOnly?: boolean }) {
+  const { palette, wide } = useSalesLayout();
+  const pageStyle = useTerritoryPageStyle();
   const router = useRouter();
-
-  const [data, setData] = useState<any>(null);
+  const [data, setData] = useState<Summary>();
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [offline, setOffline] = useState(false);
   const [pending, setPending] = useState(0);
-
-  // Action states
-  const [startingDay, setStartingDay] = useState(false);
-  const [endingDay, setEndingDay] = useState(false);
-  const [reopeningDay, setReopeningDay] = useState(false);
-
-  // Toast notification
-  const [toast, setToast] = useState<{ message: string; type?: 'info' | 'success' | 'warn' } | null>(null);
-
-  // Modals
-  const [endDayModalOpen, setEndDayModalOpen] = useState(false);
-  const [skipModalOpen, setSkipModalOpen] = useState(false);
-  const [skipTarget, setSkipTarget] = useState<any>(null);
-  const [skipReason, setSkipReason] = useState('');
-  const [skipping, setSkipping] = useState(false);
-
-  const showToast = useCallback((message: string, type: 'info' | 'success' | 'warn' = 'info') => {
-    setToast({ message, type });
-    setTimeout(() => {
-      setToast((curr) => (curr?.message === message ? null : curr));
-    }, 4500);
-  }, []);
-
+  const [loadError, setLoadError] = useState('');
+  const [error, setError] = useState('');
+  const [action, setAction] = useState('');
+  const [ending, setEnding] = useState(false);
+  const [filter, setFilter] = useState('all');
+  const latest = useRef(0);
   const load = useCallback(async () => {
+    const request = ++latest.current;
+    setLoading(true);
     try {
-      const res: any = await fieldVisitApi.today();
-      const payload = res?.data ?? res;
-      setData(payload);
-      setOffline(false);
-      const q = await getQueue();
-      setPending(q.filter((i) => i.status === 'pending' || i.status === 'failed').length);
-      syncQueue().catch(() => {});
-    } catch {
-      setOffline(true);
-      const q = await getQueue();
-      setPending(q.filter((i) => i.status === 'pending' || i.status === 'failed').length);
+      if (!routeOnly) {
+        const synced = await syncQueue();
+        if (request === latest.current) setPending(synced.pending);
+      }
+      const res = await fieldVisitApi.today();
+      if (request !== latest.current) return;
+      setData(res?.data ?? res);
+      setLoadError('');
+    } catch (cause) {
+      if (request === latest.current) setLoadError(errorText(cause));
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (request === latest.current) setLoading(false);
     }
-  }, []);
+  }, [routeOnly]);
+  useFocusEffect(
+    useCallback(() => {
+      void load();
+      return () => {
+        latest.current++;
+      };
+    }, [load]),
+  );
 
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  const day = data?.day;
-  const visits: any[] = data?.visits || [];
-  const t = data?.totals || {};
-
-  const dayStatus: 'PLANNED' | 'ACTIVE' | 'COMPLETED' = day?.status || 'PLANNED';
-  const isDayActive = dayStatus === 'ACTIVE';
-  const isDayCompleted = dayStatus === 'COMPLETED';
-  const isDayNotStarted = !day || dayStatus === 'PLANNED';
-
-  const plannedCount = t.planned ?? visits.filter((v) => v.planned && v.status !== 'SKIPPED').length;
-  const visitedCount = t.visited ?? visits.filter((v) => v.status === 'COMPLETED').length;
-  const qualifiedCount = t.qualified ?? visits.filter((v) => v.priority === 'HIGH').length;
-  const distanceKm = t.distance_km ?? Number(day?.total_distance_km || 0);
-  const demosCount = t.demos ?? (day?.demo_count || 0);
-
-  const progress = plannedCount > 0 ? Math.min(100, Math.round((visitedCount / plannedCount) * 100)) : 0;
-
-  // Next upcoming planned stop
-  const nextStop = useMemo(() => {
-    return visits.find((v) => v.status === 'PLANNED' || v.status === 'CHECKED_IN');
-  }, [visits]);
-
-  // Handler: Start My Day
-  const handleStartDay = async () => {
-    if (startingDay) return;
-    setStartingDay(true);
-    showToast('Starting your field day...', 'info');
-
+  const visits = data?.visits ?? [];
+  const open = visits.filter(pendingVisit);
+  const next = open.find(checkedIn) ?? open[0];
+  const total = visits.filter((v) => v.status !== 'SKIPPED').length;
+  const completed = visits.filter((v) => v.status === 'COMPLETED').length;
+  const active = data?.day?.status === 'ACTIVE';
+  const finished = data?.day?.status === 'COMPLETED';
+  const t = data?.totals;
+  const planner = () =>
+    router.push({ pathname: '/(app)/field/planner', params: finished ? {} : { date: indiaDate() } } as never);
+  const visit = (id: string) => router.push(`/(app)/field/visit/${id}` as never);
+  const refresh = () => {
+    setError('');
+    void load();
+  };
+  const run = async (kind: 'start' | 'end' | 'reopen') => {
+    if (action || loading) return;
+    setAction(kind);
+    setError('');
     try {
-      const key = newClientKey('day');
-      const gps = await getQuickLocation(2500);
-
-      await fieldVisitApi.startDay({
-        client_key: key,
-        lat: gps?.lat,
-        lng: gps?.lng,
-      });
-
-      showToast('🚀 Field mission started! Have a great day.', 'success');
+      if (kind === 'reopen') await fieldVisitApi.reopenDay();
+      else {
+        const gps = await getQuickLocation();
+        const coords = { lat: gps?.lat, lng: gps?.lng };
+        if (kind === 'start') await fieldVisitApi.startDay({ ...coords, client_key: newClientKey('day') });
+        else await fieldVisitApi.endDay(coords);
+      }
+      setEnding(false);
       await load();
-    } catch (e: any) {
-      showToast('Day started (offline mode enabled)', 'warn');
-      await load();
+    } catch (cause) {
+      if (cause instanceof FieldVisitQueuedError) setPending((value) => value + 1);
+      setError(errorText(cause));
     } finally {
-      setStartingDay(false);
+      setAction('');
     }
   };
-
-  // Handler: End My Day
-  const handleEndDay = async () => {
-    if (endingDay) return;
-    setEndingDay(true);
-    try {
-      const gps = await getQuickLocation(2000);
-      await fieldVisitApi.endDay({
-        lat: gps?.lat,
-        lng: gps?.lng,
-      });
-      setEndDayModalOpen(false);
-      showToast('🎉 Mission completed for today! Great work.', 'success');
-      await load();
-    } catch (e: any) {
-      showToast('Could not end day: ' + (e?.message || 'Error'), 'warn');
-    } finally {
-      setEndingDay(false);
-    }
-  };
-
-  // Handler: Reopen / Resume Day
-  const handleReopenDay = async () => {
-    if (reopeningDay) return;
-    setReopeningDay(true);
-    try {
-      await fieldVisitApi.reopenDay();
-      showToast('Day resumed. You can continue field visits.', 'success');
-      await load();
-    } catch (e: any) {
-      showToast('Could not reopen day', 'warn');
-    } finally {
-      setReopeningDay(false);
-    }
-  };
-
-  const openVisit = (visit: { id: string }) => router.push(`/(app)/field/visit/${visit.id}` as any);
-
-  // Handler: Skip Visit
-  const handleConfirmSkip = async () => {
-    if (!skipTarget || !skipReason.trim()) return;
-    setSkipping(true);
-    try {
-      await fieldVisitApi.skipVisit(skipTarget.id, skipReason.trim());
-      setSkipModalOpen(false);
-      setSkipTarget(null);
-      setSkipReason('');
-      showToast('Stop skipped.', 'info');
-      await load();
-    } catch (e: any) {
-      showToast(e?.response?.data?.error || 'Could not skip visit', 'warn');
-    } finally {
-      setSkipping(false);
-    }
-  };
-
-  // Formatting strings
-  const todayFormatted = new Date().toLocaleDateString('en-IN', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  });
-
-  const startedTimeStr = day?.started_at
-    ? new Date(day.started_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
-    : null;
-
-  const endedTimeStr = day?.ended_at
-    ? new Date(day.ended_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
-    : null;
-
+  const dayTime = clock(finished ? data?.day?.ended_at : data?.day?.started_at);
+  const busy = !!action || loading;
   return (
-    <View style={{ flex: 1, backgroundColor: palette.canvas }}>
-      <ScrollView
-        contentContainerStyle={{ padding: 16, paddingBottom: 130 }}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => {
-              setRefreshing(true);
-              load();
-            }}
-            tintColor={colors.primary}
-          />
+    <ScrollView
+      style={{ backgroundColor: palette.canvas }}
+      contentContainerStyle={pageStyle}
+      refreshControl={
+        <RefreshControl refreshing={loading && !!data} onRefresh={refresh} tintColor={palette.action} />
+      }
+    >
+      <FieldHeader
+        title={routeOnly ? 'Today’s route' : 'Today’s field visits'}
+        context={formatDay(indiaDate())}
+        subtitle={
+          data ? `${completed} of ${total} visits completed  ·  ${t?.distance_km ?? 0} km recorded` : undefined
         }
-      >
-        {/* Floating Toast Notification */}
-        {toast && (
-          <View
-            style={[
-              styles.toastBox,
-              toast.type === 'success' && { backgroundColor: brandColors.blue },
-              toast.type === 'warn' && { backgroundColor: brandColors.amber },
-              toast.type === 'info' && { backgroundColor: brandColors.red },
-            ]}
-          >
-            <Sparkles size={16} color="#fff" />
-            <Text style={styles.toastText}>{toast.message}</Text>
-          </View>
-        )}
-
-        <View style={{ marginBottom: 16 }}>
-          <SalesHero title="Today’s field visits" context={todayFormatted} icon={RouteIcon}
-            action={{ label: 'Refresh', onPress: () => { setRefreshing(true); void load(); } }}>
-            <SalesBadge label={`${plannedCount} planned ${plannedCount === 1 ? 'stop' : 'stops'}`} tone="blue" />
-          </SalesHero>
-        </View>
-
-        {/* Offline / Sync Banner */}
-        {(offline || pending > 0) && (
-          <GlassCard style={[styles.banner, { borderColor: '#FF9F0A55', backgroundColor: '#FF9F0A11' }]}>
-            <WifiOff size={16} color={colors.warning} />
-            <Text style={[styles.bannerText, { color: colors.textPrimary, flexShrink: 1 }]}>
-              {offline
-                ? 'Offline Mode — Changes saved on device and will sync automatically.'
-                : `${pending} operations queued — Syncing with server...`}
-            </Text>
-          </GlassCard>
-        )}
-
-        {/* ── HERO MISSION CONTROL CARD ─────────────────────────────── */}
-        <GlassCard style={[styles.heroCard, { borderColor: isDayActive ? '#335F9044' : isDayCompleted ? '#0A84FF33' : colors.glassBorder }]}>
-          {/* STATE 1: Day NOT Started */}
-          {isDayNotStarted && (
-            <View style={styles.heroContent}>
-              <View style={styles.heroStatusRow}>
-                <View style={[styles.statusDot, { backgroundColor: colors.warning }]} />
-                <Text style={[styles.statusTitle, { color: colors.warning }]}>Not started</Text>
-              </View>
-              <Text style={[styles.heroHeading, { color: colors.textPrimary }]}>
-                Start today’s visits
-              </Text>
-              <Text style={[styles.heroSub, { color: colors.textSecondary }]}>
-                {plannedCount > 0
-                  ? `You have ${plannedCount} school${plannedCount > 1 ? 's' : ''} planned for today. Tap below to begin tracking your visits and route.`
-                  : 'No visits planned for today yet. Start your day to log unplanned visits or research schools in the planner.'}
-              </Text>
-
-              <Pressable accessibilityRole="button"
-                onPress={handleStartDay}
-                disabled={startingDay}
-                style={[
-                  styles.ctaButton,
-                  styles.ctaPrimary,
-                  Platform.OS === 'web' && ({ cursor: 'pointer', userSelect: 'none' } as any),
-                  startingDay && { opacity: 0.8 },
-                ]}
-              >
-                {startingDay ? (
-                  <>
-                    <ActivityIndicator size="small" color="#fff" />
-                    <Text style={styles.ctaPrimaryText}>Starting Mission...</Text>
-                  </>
-                ) : (
-                  <>
-                    <PlayCircle size={20} color="#fff" />
-                    <Text style={styles.ctaPrimaryText}>Start My Day</Text>
-                  </>
-                )}
-              </Pressable>
-            </View>
-          )}
-
-          {/* STATE 2: Day ACTIVE */}
-          {isDayActive && (
-            <View style={styles.heroContent}>
-              <View style={styles.heroStatusRow}>
-                <View style={[styles.pulseBeacon, { backgroundColor: '#335F90' }]} />
-                <Text style={[styles.statusTitle, { color: '#335F90' }]}>MISSION IN PROGRESS</Text>
-                {startedTimeStr && (
-                  <Text style={[styles.startedTimeText, { color: colors.textSecondary }]}>
-                    · Started at {startedTimeStr}
-                  </Text>
-                )}
-              </View>
-
-              <Text style={[styles.heroHeading, { color: colors.textPrimary }]}>
-                {visitedCount === plannedCount && plannedCount > 0
-                  ? 'All planned stops finished! 🎉'
-                  : `${visitedCount} of ${plannedCount} visits completed`}
-              </Text>
-              <Text style={[styles.heroSub, { color: colors.textSecondary }]}>
-                Travel: <Text style={{ fontWeight: '700', color: colors.textPrimary }}>{distanceKm} KM</Text> logged ·{' '}
-                <Text style={{ fontWeight: '700', color: colors.textPrimary }}>{qualifiedCount}</Text> qualified leads
-              </Text>
-
-              {/* Action Buttons */}
-              <View style={styles.heroActionGrid}>
-                {nextStop && nextStop.status === 'PLANNED' && (
-                  <Pressable accessibilityRole="button"
-                    onPress={() => openVisit(nextStop)}
-
-                    style={[
-                      styles.ctaButton,
-                      styles.ctaSuccess,
-                      Platform.OS === 'web' && ({ cursor: 'pointer' } as any),
-                    ]}
-                  >
-                    <MapPin size={18} color="#fff" />
-                    <Text style={styles.ctaPrimaryText}>
-                      {`Open visit · ${nextStop.school_name || 'Next stop'}`}
-                    </Text>
-                  </Pressable>
-                )}
-
-                <View style={styles.heroSecondaryActions}>
-                  <Pressable accessibilityRole="button"
-                    onPress={() => router.push('/(app)/field/route' as any)}
-                    style={[styles.ctaButton, styles.ctaOutline, { borderColor: colors.glassBorder }]}
-                  >
-                    <RouteIcon size={16} color={colors.primary} />
-                    <Text style={[styles.ctaOutlineText, { color: colors.primary }]}>View Route Map</Text>
-                  </Pressable>
-
-                  <Pressable accessibilityRole="button"
-                    onPress={() => router.push('/(app)/field/visit/new' as any)}
-                    style={[styles.ctaButton, styles.ctaOutline, { borderColor: colors.glassBorder }]}
-                  >
-                    <PlusCircle size={16} color="#335F90" />
-                    <Text style={[styles.ctaOutlineText, { color: '#335F90' }]}>Add Unplanned</Text>
-                  </Pressable>
-
-                  <Pressable accessibilityRole="button"
-                    onPress={() => setEndDayModalOpen(true)}
-                    style={[styles.ctaButton, styles.ctaDangerOutline, { borderColor: 'rgba(255, 69, 58, 0.4)' }]}
-                  >
-                    <StopCircle size={16} color={colors.error} />
-                    <Text style={[styles.ctaOutlineText, { color: colors.error }]}>End My Day</Text>
-                  </Pressable>
-                </View>
-              </View>
-            </View>
-          )}
-
-          {/* STATE 3: Day COMPLETED */}
-          {isDayCompleted && (
-            <View style={styles.heroContent}>
-              <View style={styles.heroStatusRow}>
-                <CheckCircle2 size={16} color="#335F90" />
-                <Text style={[styles.statusTitle, { color: '#335F90' }]}>DAY COMPLETED</Text>
-                {endedTimeStr && (
-                  <Text style={[styles.startedTimeText, { color: colors.textSecondary }]}>
-                    · Ended at {endedTimeStr}
-                  </Text>
-                )}
-              </View>
-              <Text style={[styles.heroHeading, { color: colors.textPrimary }]}>
-                Mission finished for today!
-              </Text>
-              <Text style={[styles.heroSub, { color: colors.textSecondary }]}>
-                Great effort today: {visitedCount} schools visited, {demosCount} demos delivered, and {distanceKm} KM covered.
-              </Text>
-
-              <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
-                <Pressable accessibilityRole="button"
-                  onPress={handleReopenDay}
-                  disabled={reopeningDay}
-                  style={[styles.ctaButton, styles.ctaOutline, { borderColor: colors.glassBorder, flex: 1 }]}
-                >
-                  <RotateCcw size={16} color={colors.primary} />
-                  <Text style={[styles.ctaOutlineText, { color: colors.primary }]}>
-                    {reopeningDay ? 'Reopening…' : 'Resume Day'}
-                  </Text>
-                </Pressable>
-                <Pressable accessibilityRole="button"
-                  onPress={() => router.push('/(app)/field/planner' as any)}
-                  style={[styles.ctaButton, styles.ctaPrimary, { flex: 1 }]}
-                >
-                  <Calendar size={16} color="#fff" />
-                  <Text style={styles.ctaPrimaryText}>Plan Tomorrow</Text>
-                </Pressable>
-              </View>
-            </View>
-          )}
-        </GlassCard>
-
-        {/* ── KPI METRICS STRIP ────────────────────────────────────── */}
-        {loading ? (
-          <SkeletonKpiGrid />
-        ) : (
-          <GlassCard style={styles.kpiCard}>
-            <View style={styles.kpiRow}>
-              <KpiBox
-                icon={<Target size={16} color={colors.textPrimary} />}
-                label="Planned"
-                value={String(plannedCount)}
-                color={colors.textPrimary}
+        actions={
+          <>
+            {routeOnly ? (
+              <FieldAction
+                title="Today’s visits"
+                icon={CalendarDays}
+                onPress={() => router.push('/(app)/field/today' as never)}
               />
-              <View style={styles.kpiDivider} />
-              <KpiBox
-                icon={<CheckCircle2 size={16} color="#335F90" />}
-                label="Visited"
-                value={`${visitedCount}`}
-                color="#335F90"
+            ) : (
+              <FieldAction
+                title="View route"
+                icon={Route}
+                onPress={() => router.push('/(app)/field/route' as never)}
               />
-              <View style={styles.kpiDivider} />
-              <KpiBox
-                icon={<Award size={16} color={brandColors.red} />}
-                label="Qualified"
-                value={String(qualifiedCount)}
-                color={brandColors.red}
-              />
-              <View style={styles.kpiDivider} />
-              <KpiBox
-                icon={<Car size={16} color={colors.info} />}
-                label="KM"
-                value={String(distanceKm)}
-                color={colors.info}
-              />
-            </View>
-
-            {/* Day Progress Track */}
-            <View style={styles.progressContainer}>
-              <View style={[styles.progressTrack, { backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)' }]}>
-                <View style={[styles.progressFill, { width: `${progress}%` }]} />
-              </View>
-              <View style={styles.progressLabelsRow}>
-                <Text style={[styles.progressSub, { color: colors.textSecondary }]}>
-                  Day Progress: <Text style={{ fontWeight: '700', color: colors.textPrimary }}>{progress}%</Text>
-                </Text>
-                <Text style={[styles.progressSub, { color: colors.textSecondary }]}>
-                  {visitedCount} of {plannedCount} stops completed
-                </Text>
-              </View>
-            </View>
-          </GlassCard>
-        )}
-
-        {/* ── NEXT STOP SPOTLIGHT (If day active and next stop exists) ── */}
-        {isDayActive && nextStop && nextStop.status === 'PLANNED' && (
-          <GlassCard style={[styles.nextStopCard, { borderColor: '#0A84FF55', backgroundColor: '#0A84FF0D' }]}>
-            <View style={styles.nextStopHeader}>
-              <View style={styles.spotlightTag}>
-                <Sparkles size={12} color={brandColors.red} />
-                <Text style={styles.spotlightTagText}>NEXT UP</Text>
-              </View>
-              {nextStop.appointment_at && (
-                <View style={styles.timeTag}>
-                  <Clock size={12} color={colors.warning} />
-                  <Text style={styles.timeTagText}>
-                    {new Date(nextStop.appointment_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
-                  </Text>
-                </View>
-              )}
-            </View>
-
-            <Text style={[styles.nextSchoolName, { color: colors.textPrimary }]}>
-              {nextStop.school_name || 'Upcoming School Stop'}
-            </Text>
-
-            {nextStop.school_locality && (
-              <Text style={[styles.nextSchoolArea, { color: colors.textSecondary }]}>
-                📍 {nextStop.school_locality}
-              </Text>
             )}
-
-            {nextStop.research_note ? (
-              <View style={[styles.noteBubble, { backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.03)' }]}>
-                <Text style={[styles.noteText, { color: colors.textSecondary }]} numberOfLines={2}>
-                  Prep Note: {nextStop.research_note}
-                </Text>
-              </View>
-            ) : null}
-
-            {/* Quick Actions Row */}
-            <View style={styles.spotlightActions}>
-              <Pressable accessibilityRole="button"
-                onPress={() => openVisit(nextStop)}
-
-                style={[styles.spotlightCheckInBtn, Platform.OS === 'web' && ({ cursor: 'pointer' } as any)]}
-              >
-                <MapPin size={16} color="#fff" />
-                <Text style={styles.spotlightCheckInText}>
-                  Open school visit
-                </Text>
-              </Pressable>
-
-              <Pressable accessibilityRole="button"
-                onPress={() =>
-                  Linking.openURL(
-                    `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(
-                      nextStop.school_name + (nextStop.school_locality ? ` ${nextStop.school_locality}` : ''),
-                    )}`,
-                  ).catch(() => {})
-                }
-                style={[styles.spotlightActionBtn, { borderColor: colors.glassBorder }]}
-              >
-                <Navigation size={16} color={colors.primary} />
-                <Text style={[styles.spotlightActionText, { color: colors.primary }]}>Directions</Text>
-              </Pressable>
-
-              {(nextStop.school_phone || nextStop.contact_phone) && (
-                <Pressable accessibilityLabel="Call school" accessibilityRole="button"
-                  onPress={() => Linking.openURL(`tel:${nextStop.contact_phone || nextStop.school_phone}`).catch(() => {})}
-                  style={[styles.spotlightActionBtn, { borderColor: colors.glassBorder }]}
-                >
-                  <Phone size={16} color="#335F90" />
-                </Pressable>
+            <FieldAction title="Planner" icon={CalendarDays} secondary onPress={planner} />
+          </>
+        }
+      />
+      {loading && !data && <Busy />}
+      {(!!loadError || !!pending) && (
+        <SalesPanel title={loadError ? 'Couldn’t refresh visits' : 'Pending sync'}>
+          {!!loadError && (
+            <Copy tone="error">
+              {loadError}
+              {data ? ' Showing the last available plan.' : ''}
+            </Copy>
+          )}
+          {!!pending && (
+            <Copy tone="warning">
+              {pending} {pending === 1 ? 'change is' : 'changes are'} still on this device. Retry when connected.
+            </Copy>
+          )}
+          <Button title="Retry" loading={loading} variant="outline" onPress={refresh} />
+        </SalesPanel>
+      )}
+      {!routeOnly && t && (
+        <SalesMetrics
+          items={[
+            { label: 'Visits completed', value: completed, icon: CheckCircle2, tone: 'mint' },
+            { label: 'Qualified leads', value: t.qualified, icon: Target, tone: 'blue' },
+            { label: 'Demos', value: t.demos, icon: CalendarDays, tone: 'lavender' },
+            {
+              label: 'Overdue follow-ups',
+              value: t.followups_breached,
+              icon: Phone,
+              tone: 'honey',
+              onPress: () => router.push('/(app)/sales/pipeline?callbacks=1' as never),
+            },
+          ]}
+        />
+      )}
+      {data && (
+        <View style={[styles.columns, wide && !routeOnly && styles.wide]}>
+          {!routeOnly && (
+            <SalesPanel
+              title={finished ? 'Field day complete' : active ? 'Day in progress' : 'Start your field day'}
+              description={dayTime ? `${finished ? 'Ended' : 'Started'} at ${dayTime} IST` : undefined}
+              style={wide ? styles.summary : undefined}
+            >
+              {total > 0 && (
+                <>
+                  <SalesProgress label="Visits completed" value={Math.round((completed / total) * 100)} />
+                  <Copy>
+                    {completed} completed · {open.length} remaining · {visits.length - total} skipped
+                  </Copy>
+                </>
               )}
-            </View>
-          </GlassCard>
-        )}
-
-        {/* ── TODAY'S JOURNEY TIMELINE ─────────────────────────────── */}
-        <View style={styles.journeyHeader}>
-          <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
-            Today's Journey ({visits.length})
-          </Text>
-          <Pressable accessibilityRole="button"
-            onPress={() => router.push('/(app)/field/planner' as any)}
-            style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
-          >
-            <Text style={{ fontSize: 13, color: colors.primary, fontWeight: '700' }}>Planner</Text>
-            <ChevronRight size={14} color={colors.primary} />
-          </Pressable>
-        </View>
-
-        {visits.map((v: any, index: number) => {
-          const isDone = v.status === 'COMPLETED';
-          const isInProgress = v.status === 'CHECKED_IN' || v.status === 'IN_PROGRESS';
-          const isSkipped = v.status === 'SKIPPED';
-          const isPlanned = v.status === 'PLANNED';
-
-          return (
-            <GlassCard key={v.id || index} style={styles.journeyCard}>
-              <View style={styles.cardMainRow}>
-                {/* Step Index Badge */}
-                <View
-                  style={[
-                    styles.stepBadge,
-                    isDone && { backgroundColor: '#335F9022', borderColor: '#335F90' },
-                    isInProgress && { backgroundColor: '#FF9F0A22', borderColor: colors.warning },
-                    isPlanned && { backgroundColor: `${colors.primary}18`, borderColor: colors.primary },
-                    isSkipped && { backgroundColor: colors.infoDim, borderColor: 'rgba(150,150,150,0.4)' },
-                  ]}
-                >
-                  {isDone ? (
-                    <Check size={14} color="#335F90" strokeWidth={3} />
-                  ) : (
-                    <Text
-                      style={[
-                        styles.stepNumber,
-                        {
-                          color: isInProgress
-                            ? colors.warning
-                            : isPlanned
-                            ? colors.primary
-                            : colors.textSecondary,
-                        },
-                      ]}
-                    >
-                      {index + 1}
-                    </Text>
-                  )}
-                </View>
-
-                {/* Main Stop Info */}
-                <View style={{ flex: 1 }}>
-                  <View style={styles.stopTitleRow}>
-                    <Text style={[styles.schoolTitle, { color: colors.textPrimary }]} numberOfLines={1}>
-                      {v.school_name || v.lead_id?.slice(0, 8) || 'School Visit'}
-                    </Text>
-
-                    {/* Status Badge */}
-                    <View
-                      style={[
-                        styles.stopStatusBadge,
-                        isDone && { backgroundColor: '#335F901F', borderColor: '#335F9055' },
-                        isInProgress && { backgroundColor: '#FF9F0A1F', borderColor: '#FF9F0A55' },
-                        isPlanned && { backgroundColor: `${colors.primary}18`, borderColor: `${colors.primary}44` },
-                        isSkipped && { backgroundColor: colors.infoDim, borderColor: colors.infoDim },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.stopStatusText,
-                          {
-                            color: isDone
-                              ? '#335F90'
-                              : isInProgress
-                              ? colors.warning
-                              : isPlanned
-                              ? colors.primary
-                              : colors.textSecondary,
-                          },
-                        ]}
-                      >
-                        {isDone
-                          ? v.visit_outcome?.replace(/_/g, ' ') || 'COMPLETED'
-                          : isInProgress
-                          ? 'IN PROGRESS'
-                          : isSkipped
-                          ? 'SKIPPED'
-                          : 'PLANNED'}
+              {finished ? (
+                <>
+                  <Button title="Plan tomorrow" onPress={planner} />
+                  <Button
+                    title="Reopen field day"
+                    variant="outline"
+                    disabled={busy}
+                    loading={action === 'reopen'}
+                    onPress={() => run('reopen')}
+                  />
+                </>
+              ) : !active ? (
+                <>
+                  <Copy>
+                    {next
+                      ? `First stop · ${next.school_name || 'School visit'}`
+                      : 'Start the day to add an unplanned visit, or choose schools in the planner.'}
+                  </Copy>
+                  <Button
+                    title="Start field day"
+                    disabled={busy || pending > 0}
+                    loading={action === 'start'}
+                    onPress={() => run('start')}
+                  />
+                </>
+              ) : ending ? (
+                <>
+                  <Copy tone="strong">Close today’s field day?</Copy>
+                  <Copy>
+                    {open.length ? `${open.length} visits remain unfinished. ` : ''}You can reopen the day to
+                    resume visits.
+                  </Copy>
+                  <Button
+                    title="Confirm close"
+                    loading={action === 'end'}
+                    disabled={busy}
+                    onPress={() => run('end')}
+                  />
+                  <Button
+                    title="Keep day open"
+                    variant="outline"
+                    disabled={busy}
+                    onPress={() => {
+                      setEnding(false);
+                      setError('');
+                    }}
+                  />
+                </>
+              ) : (
+                <>
+                  {next ? (
+                    <View style={[styles.focus, { backgroundColor: palette.canvas }]}>
+                      <Text style={[styles.kicker, { color: palette.action }]}>
+                        {checkedIn(next) ? 'CHECKED IN' : 'NEXT STOP'}
                       </Text>
+                      <Text style={[styles.name, { color: palette.ink }]}>
+                        {next.school_name || 'School visit'}
+                      </Text>
+                      <Copy>
+                        {[clock(next.appointment_at), next.school_locality, next.district_raw]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </Copy>
+                      <Button
+                        title={checkedIn(next) ? 'Resume visit' : 'Open visit'}
+                        onPress={() => visit(next.id)}
+                      />
                     </View>
-                  </View>
-
-                  {/* Metadata Row */}
-                  <View style={styles.stopMetaRow}>
-                    {v.appointment_at && (
-                      <View style={styles.metaItem}>
-                        <Clock size={12} color={colors.textSecondary} />
-                        <Text style={[styles.metaText, { color: colors.textSecondary }]}>
-                          {new Date(v.appointment_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
-                        </Text>
-                      </View>
-                    )}
-
-                    {(v.route_distance_km || v.straight_distance_km) && (
-                      <View style={styles.metaItem}>
-                        <RouteIcon size={12} color={colors.textSecondary} />
-                        <Text style={[styles.metaText, { color: colors.textSecondary }]}>
-                          {v.route_distance_km ?? v.straight_distance_km} KM
-                        </Text>
-                      </View>
-                    )}
-
-                    {v.priority === 'HIGH' && (
-                      <View style={[styles.priorityTag, { backgroundColor: '#FF9F0A1A', borderColor: '#FF9F0A44' }]}>
-                        <Text style={styles.priorityText}>High Priority</Text>
-                      </View>
-                    )}
-
-                    {v.unplanned && (
-                      <View style={[styles.priorityTag, { backgroundColor: '#335F901A', borderColor: '#335F9044' }]}>
-                        <Text style={[styles.priorityText, { color: '#335F90' }]}>Unplanned</Text>
-                      </View>
-                    )}
-                  </View>
-
-                  {/* Locality & Contact */}
-                  {(v.school_locality || v.contact_name) && (
-                    <Text style={[styles.localityText, { color: colors.textSecondary }]} numberOfLines={1}>
-                      {v.school_locality ? `📍 ${v.school_locality}` : ''}
-                      {v.school_locality && v.contact_name ? ' · ' : ''}
-                      {v.contact_name ? `Contact: ${v.contact_name}` : ''}
-                    </Text>
+                  ) : (
+                    <Copy>{total ? 'All visits finished.' : 'No more visits planned for today.'}</Copy>
                   )}
-
-                  {/* Research Note preview */}
-                  {v.research_note ? (
-                    <Text style={[styles.stopPrepNote, { color: colors.textSecondary }]} numberOfLines={1}>
-                      💡 {v.research_note}
-                    </Text>
-                  ) : null}
-                </View>
-              </View>
-
-              {/* Action Strip on Card */}
-              <View style={[styles.cardActionStrip, { borderTopColor: colors.glassBorder }]}>
-                {isPlanned && (
-                  <>
-                    <Pressable accessibilityRole="button"
-                      onPress={() => openVisit(v)}
-
-                      style={[
-                        styles.inlineCheckInBtn,
-                        Platform.OS === 'web' && ({ cursor: 'pointer' } as any),
-                      ]}
-                    >
-                      <MapPin size={14} color="#fff" />
-                      <Text style={styles.inlineCheckInText}>
-                        Open visit
-                      </Text>
-                    </Pressable>
-
-                    <Pressable accessibilityRole="button"
-                      onPress={() =>
-                        Linking.openURL(
-                          `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(
-                            v.school_name + (v.school_locality ? ` ${v.school_locality}` : ''),
-                          )}`,
-                        ).catch(() => {})
-                      }
-                      style={[styles.inlineGhostBtn, { borderColor: colors.glassBorder }]}
-                    >
-                      <Navigation size={14} color={colors.primary} />
-                      <Text style={[styles.inlineGhostText, { color: colors.primary }]}>Directions</Text>
-                    </Pressable>
-
-                    {(v.contact_phone || v.school_phone) && (
-                      <Pressable accessibilityLabel="Call school" accessibilityRole="button"
-                        onPress={() => Linking.openURL(`tel:${v.contact_phone || v.school_phone}`).catch(() => {})}
-                        style={[styles.inlineIconBtn, { borderColor: colors.glassBorder }]}
-                      >
-                        <Phone size={14} color="#335F90" />
-                      </Pressable>
-                    )}
-
-                    <Pressable accessibilityRole="button"
-                      onPress={() => {
-                        setSkipTarget(v);
-                        setSkipReason('');
-                        setSkipModalOpen(true);
-                      }}
-                      style={[styles.inlineIconBtn, { borderColor: colors.glassBorder }]}
-                    >
-                      <Text style={{ fontSize: 12, color: colors.textTertiary }}>Skip</Text>
-                    </Pressable>
-                  </>
-                )}
-
-                {isInProgress && (
-                  <Pressable accessibilityRole="button"
-                    onPress={() => router.push(`/(app)/field/visit/${v.id}` as any)}
-                    style={[styles.inlineResumeBtn, Platform.OS === 'web' && ({ cursor: 'pointer' } as any)]}
-                  >
-                    <Building2 size={14} color="#fff" />
-                    <Text style={styles.inlineCheckInText}>Open Visit Workspace</Text>
-                  </Pressable>
-                )}
-
-                {isDone && (
-                  <Pressable accessibilityRole="button"
-                    onPress={() => router.push(`/(app)/field/visit/${v.id}` as any)}
-                    style={[styles.inlineGhostBtn, { borderColor: colors.glassBorder, flex: 1 }]}
-                  >
-                    <CheckCircle2 size={14} color="#335F90" />
-                    <Text style={[styles.inlineGhostText, { color: colors.textPrimary }]}>View Visit Summary</Text>
-                  </Pressable>
-                )}
-
-                {isSkipped && (
-                  <Text style={[styles.skippedNote, { color: colors.textTertiary }]}>
-                    Skipped: {v.notes || 'No reason specified'}
-                  </Text>
-                )}
-              </View>
-            </GlassCard>
-          );
-        })}
-
-        {/* Empty State */}
-        {visits.length === 0 && !loading && (
-          <GlassCard style={styles.emptyCard}>
-            <Navigation size={32} color={colors.primary} />
-            <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>No Route Scheduled</Text>
-            <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
-              Plan your route from the planner, or add an unplanned school visit right away.
-            </Text>
-            <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
-              <Pressable accessibilityRole="button"
-                onPress={() => router.push('/(app)/field/planner' as any)}
-                style={[styles.ctaButton, styles.ctaPrimary]}
-              >
-                <Calendar size={16} color="#fff" />
-                <Text style={styles.ctaPrimaryText}>Open Planner</Text>
-              </Pressable>
-              <Pressable accessibilityRole="button"
-                onPress={() => router.push('/(app)/field/visit/new' as any)}
-                style={[styles.ctaButton, styles.ctaOutline, { borderColor: colors.glassBorder }]}
-              >
-                <PlusCircle size={16} color={colors.primary} />
-                <Text style={[styles.ctaOutlineText, { color: colors.primary }]}>Add School</Text>
-              </Pressable>
-            </View>
-          </GlassCard>
-        )}
-      </ScrollView>
-
-      {/* ── MODAL: END DAY CONFIRMATION ──────────────────────────── */}
-      <Modal visible={endDayModalOpen} transparent animationType="fade">
-        <View style={styles.modalBackdrop}>
-          <GlassCard style={styles.modalContent}>
-            <View style={styles.modalHeader}>
-              <View style={[styles.modalIconWrap, { backgroundColor: colors.errorDim }]}>
-                <StopCircle size={24} color={colors.error} />
-              </View>
-              <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>End Field Day?</Text>
-              <Text style={[styles.modalSub, { color: colors.textSecondary }]}>
-                Ending your day locks today's metrics and prepares your daily route report.
-              </Text>
-            </View>
-
-            {/* Achievements Summary in Modal */}
-            <View style={[styles.modalStatsBox, { backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.03)' }]}>
-              <View style={styles.modalStatItem}>
-                <Text style={[styles.modalStatValue, { color: '#335F90' }]}>{visitedCount}</Text>
-                <Text style={[styles.modalStatLabel, { color: colors.textSecondary }]}>Schools Visited</Text>
-              </View>
-              <View style={styles.modalStatItem}>
-                <Text style={[styles.modalStatValue, { color: brandColors.red }]}>{demosCount}</Text>
-                <Text style={[styles.modalStatLabel, { color: colors.textSecondary }]}>Demos</Text>
-              </View>
-              <View style={styles.modalStatItem}>
-                <Text style={[styles.modalStatValue, { color: colors.info }]}>{distanceKm} km</Text>
-                <Text style={[styles.modalStatLabel, { color: colors.textSecondary }]}>Distance</Text>
-              </View>
-            </View>
-
-            <View style={styles.modalActions}>
-              <Pressable accessibilityRole="button"
-                onPress={() => setEndDayModalOpen(false)}
-                style={[styles.modalBtn, styles.modalGhostBtn, { borderColor: colors.glassBorder }]}
-              >
-                <Text style={[styles.modalBtnText, { color: colors.textSecondary }]}>Cancel</Text>
-              </Pressable>
-
-              <Pressable accessibilityRole="button"
-                onPress={handleEndDay}
-                disabled={endingDay}
-                style={[styles.modalBtn, styles.modalDangerBtn]}
-              >
-                {endingDay ? (
-                  <ActivityIndicator size="small" color="#fff" />
-                ) : (
-                  <Text style={[styles.modalBtnText, { color: '#fff' }]}>Yes, Complete Day</Text>
-                )}
-              </Pressable>
-            </View>
-          </GlassCard>
-        </View>
-      </Modal>
-
-      {/* ── MODAL: SKIP STOP ─────────────────────────────────────── */}
-      <Modal visible={skipModalOpen} transparent animationType="fade">
-        <View style={styles.modalBackdrop}>
-          <GlassCard style={styles.modalContent}>
-            <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>
-                Skip {skipTarget?.school_name || 'Stop'}?
-              </Text>
-              <Text style={[styles.modalSub, { color: colors.textSecondary }]}>
-                Select why this planned visit could not take place.
-              </Text>
-            </View>
-
-            {/* Quick Reason Chips */}
-            <View style={styles.chipRow}>
-              {['Principal Unavailable', 'School Closed / Holiday', 'Rescheduled with Trustee', 'Traffic / Time Limit', 'Other'].map(
-                (reason) => (
-                  <Pressable accessibilityRole="button"
-                    key={reason}
-                    onPress={() => setSkipReason(reason)}
-                    style={[
-                      styles.reasonChip,
-                      {
-                        borderColor: skipReason === reason ? colors.primary : colors.glassBorder,
-                        backgroundColor: skipReason === reason ? `${colors.primary}22` : 'transparent',
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={{
-                        fontSize: 12,
-                        fontWeight: '600',
-                        color: skipReason === reason ? colors.primary : colors.textSecondary,
-                      }}
-                    >
-                      {reason}
-                    </Text>
-                  </Pressable>
-                ),
+                  <Button
+                    title="Add unplanned visit"
+                    variant="outline"
+                    leftIcon={<Plus size={17} color={palette.action} />}
+                    onPress={() => visit('new')}
+                  />
+                  <Button
+                    title="Close field day"
+                    variant={next ? 'ghost' : 'primary'}
+                    disabled={busy}
+                    onPress={() => setEnding(true)}
+                  />
+                </>
               )}
-            </View>
-
-            <View style={styles.modalActions}>
-              <Pressable accessibilityRole="button"
-                onPress={() => setSkipModalOpen(false)}
-                style={[styles.modalBtn, styles.modalGhostBtn, { borderColor: colors.glassBorder }]}
-              >
-                <Text style={[styles.modalBtnText, { color: colors.textSecondary }]}>Cancel</Text>
-              </Pressable>
-
-              <Pressable accessibilityRole="button"
-                onPress={handleConfirmSkip}
-                disabled={skipping || !skipReason.trim()}
-                style={[
-                  styles.modalBtn,
-                  { backgroundColor: colors.primaryFill, opacity: skipReason.trim() ? 1 : 0.5 },
-                ]}
-              >
-                {skipping ? (
-                  <ActivityIndicator size="small" color="#fff" />
-                ) : (
-                  <Text style={[styles.modalBtnText, { color: '#fff' }]}>Confirm Skip</Text>
+              {!!error && <Copy tone="error">{error}</Copy>}
+            </SalesPanel>
+          )}
+          <SalesPanel
+            title={routeOnly ? 'Route stops' : 'Visit list'}
+            style={wide && !routeOnly ? styles.list : undefined}
+            action={
+              <Button
+                accessibilityLabel="Refresh visits"
+                variant="outline"
+                icon={<RefreshCw size={16} color={palette.action} />}
+                loading={loading}
+                onPress={refresh}
+              />
+            }
+          >
+            {visits.length ? (
+              <>
+                <Choice
+                  items={[
+                    ['all', `All · ${visits.length}`],
+                    ['open', `Open · ${open.length}`],
+                    ['done', `Visited · ${completed}`],
+                  ]}
+                  value={filter}
+                  onChange={setFilter}
+                />
+                {visits.map((item, index) => {
+                  if (
+                    (filter === 'open' && !pendingVisit(item)) ||
+                    (filter === 'done' && item.status !== 'COMPLETED')
+                  )
+                    return null;
+                  return (
+                    <VisitRow
+                      key={item.id}
+                      item={item}
+                      number={index + 1}
+                      current={item === next}
+                      onOpen={() => visit(item.id)}
+                      onChanged={load}
+                      canSkip={!routeOnly && !finished}
+                    />
+                  );
+                })}
+                {((filter === 'open' && !open.length) || (filter === 'done' && !completed)) && (
+                  <Copy>No visits in this view.</Copy>
                 )}
-              </Pressable>
-            </View>
-          </GlassCard>
+              </>
+            ) : (
+              <SalesEmpty
+                icon={MapPin}
+                title="No stops planned"
+                description="Choose a school and time to start your route."
+                action={<Button title="Open planner" variant="outline" onPress={planner} />}
+              />
+            )}
+          </SalesPanel>
         </View>
-      </Modal>
-
-    </View>
+      )}
+    </ScrollView>
   );
 }
 
-function KpiBox({ icon, label, value, color }: { icon: React.ReactNode; label: string; value: string; color: string }) {
+function VisitRow({
+  item,
+  number,
+  current,
+  onOpen,
+  canSkip,
+  onChanged,
+}: {
+  item: Visit;
+  number: number;
+  current: boolean;
+  onOpen: () => void;
+  canSkip: boolean;
+  onChanged: () => Promise<void>;
+}) {
+  const { palette } = useSalesLayout();
+  const [skipping, setSkipping] = useState(false);
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const done = item.status === 'COMPLETED';
+  const skipped = item.status === 'SKIPPED';
+  const phone = item.contact_phone || item.school_phone;
+  const mobile = phone && whatsappNumber(phone);
+  const place = [item.school_locality, item.city_raw, item.district_raw].filter(Boolean).join(', ');
+  const distance = item.route_distance_km ?? item.straight_distance_km;
+  const info = [clock(item.appointment_at), place, distance != null && `${distance} km`]
+    .filter(Boolean)
+    .join(' · ');
+  const launch = (url: string) => Linking.openURL(url).catch((cause) => setError(errorText(cause)));
+  const skip = async () => {
+    setBusy(true);
+    try {
+      await fieldVisitApi.skipVisit(item.id, reason);
+      setSkipping(false);
+      setError('');
+      await onChanged();
+    } catch (cause) {
+      setError(errorText(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
-    <View style={styles.kpiBox}>
-      <View style={{ marginBottom: 4 }}>{icon}</View>
-      <Text style={[styles.kpiValue, { color }]}>{value}</Text>
-      <Text style={styles.kpiLabel}>{label}</Text>
+    <View style={[styles.stop, { borderTopColor: palette.line }]}>
+      <View style={styles.row}>
+        <FieldNumber index={number} done={done} current={current} />
+        <View style={styles.school}>
+          <Text style={[styles.name, { color: palette.ink }]}>{item.school_name || 'School visit'}</Text>
+          {!!info && <Copy>{info}</Copy>}
+        </View>
+      </View>
+      <View style={territoryStyles.row}>
+        <SalesBadge
+          label={done ? 'Visited' : skipped ? 'Skipped' : checkedIn(item) ? 'Checked in' : 'Planned'}
+          tone={done ? 'mint' : skipped ? 'slate' : checkedIn(item) ? 'honey' : 'blue'}
+        />
+        {item.unplanned && <SalesBadge label="Unplanned" tone="lavender" />}
+        {item.priority === 'HIGH' && <SalesBadge label="High priority" tone="honey" />}
+        {!!item.visit_outcome && <Copy>{item.visit_outcome.toLowerCase().replace(/_/g, ' ')}</Copy>}
+      </View>
+      {!!item.research_note && <Copy>{item.research_note}</Copy>}
+      {skipped && !!item.notes && <Copy>{item.notes}</Copy>}
+      {skipping ? (
+        <>
+          <Copy tone="strong">Why are you skipping this stop?</Copy>
+          <Choice items={skipReasons} value={reason} onChange={setReason} />
+          <View style={territoryStyles.row}>
+            <Button
+              title="Cancel"
+              variant="outline"
+              disabled={busy}
+              onPress={() => {
+                setSkipping(false);
+                setError('');
+              }}
+            />
+            <Button title="Confirm skip" loading={busy} disabled={!reason} onPress={skip} />
+          </View>
+        </>
+      ) : (
+        <View style={territoryStyles.row}>
+          <Button
+            title={done || skipped ? 'View details' : checkedIn(item) ? 'Resume visit' : 'Open visit'}
+            size="sm"
+            variant={current ? 'primary' : 'outline'}
+            onPress={onOpen}
+          />
+          {!!item.school_name && (
+            <Button
+              title="Directions"
+              size="sm"
+              variant="outline"
+              leftIcon={<Navigation size={15} color={palette.action} />}
+              onPress={() =>
+                launch(
+                  `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent([item.school_name, place].filter(Boolean).join(', '))}`,
+                )
+              }
+            />
+          )}
+          {phone && (
+            <Button
+              accessibilityLabel="Call school"
+              icon={<Phone size={17} color={palette.action} />}
+              size="sm"
+              variant="outline"
+              onPress={() => launch('tel:' + phone)}
+            />
+          )}
+          {mobile && (
+            <Button
+              accessibilityLabel="Open WhatsApp chat"
+              icon={<MessageCircle size={17} color={palette.action} />}
+              size="sm"
+              variant="outline"
+              onPress={() => launch('https://wa.me/' + mobile)}
+            />
+          )}
+          {item.status === 'PLANNED' && canSkip && (
+            <Button title="Skip" size="sm" variant="ghost" onPress={() => setSkipping(true)} />
+          )}
+        </View>
+      )}
+      {!!error && <Copy tone="error">{error}</Copy>}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  header: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    marginBottom: 14,
-  },
-  badgeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 4,
-  },
-  roleBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-    borderWidth: 1,
-  },
-  roleBadgeText: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.2,
-  },
-  dateText: {
-    fontSize: 12,
-    fontWeight: '500',
-  },
-  title: {
-    fontSize: 28,
-    fontWeight: '800',
-    letterSpacing: -0.5,
-  },
-  greet: {
-    fontSize: 13,
-    marginTop: 2,
-  },
-  iconButton: {
-    padding: 10,
-    borderRadius: workspaceUi.controlRadius,
-    borderWidth: 1,
-  },
-
-  toastBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderRadius: 12,
-    marginBottom: 12,
-    shadowColor: '#000',
-    shadowOpacity: 0.15,
-    shadowRadius: 8,
-    elevation: 4,
-  },
-  toastText: {
-    color: '#fff',
-    fontSize: 13,
-    fontWeight: '600',
-    flex: 1,
-  },
-
-  banner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    padding: 12,
-    borderRadius: 12,
-    marginBottom: 14,
-  },
-  bannerText: {
-    fontSize: 12.5,
-    fontWeight: '600',
-    flex: 1,
-  },
-
-  heroCard: {
-    padding: workspaceUi.cardPadding,
-    borderRadius: workspaceUi.cardRadius,
-    marginBottom: 16,
-    overflow: 'hidden',
-  },
-  heroContent: {
-    gap: 6,
-  },
-  heroStatusRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 4,
-  },
-  statusDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-  },
-  pulseBeacon: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-  },
-  statusTitle: {
-    fontSize: 11.5,
-    fontWeight: '800',
-    letterSpacing: 0.8,
-  },
-  startedTimeText: {
-    fontSize: 12,
-    fontWeight: '500',
-  },
-  heroHeading: {
-    fontSize: 20,
-    fontWeight: '800',
-    lineHeight: 26,
-  },
-  heroSub: {
-    fontSize: 13,
-    lineHeight: 18,
-    marginBottom: 10,
-  },
-
-  heroActionGrid: {
-    gap: 10,
-    marginTop: 6,
-  },
-  heroSecondaryActions: {
-    flexDirection: 'row',
-    gap: 8,
-    flexWrap: 'wrap',
-  },
-
-  ctaButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 13,
-    paddingHorizontal: 16,
-    borderRadius: workspaceUi.controlRadius,
-  },
-  ctaPrimary: {
-    backgroundColor: brandColors.red,
-  },
-  ctaSuccess: {
-    backgroundColor: brandColors.blue,
-  },
-  ctaOutline: {
-    borderWidth: 1,
-    flex: 1,
-    minWidth: 120,
-  },
-  ctaDangerOutline: {
-    borderWidth: 1,
-    flex: 1,
-    minWidth: 110,
-  },
-  ctaPrimaryText: {
-    color: '#fff',
-    fontWeight: '700',
-    fontSize: 14,
-  },
-  ctaOutlineText: {
-    fontWeight: '700',
-    fontSize: 13,
-  },
-
-  kpiCard: {
-    padding: workspaceUi.cardPadding,
-    borderRadius: workspaceUi.cardRadius,
-    marginBottom: 16,
-  },
-  kpiRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    alignItems: 'center',
-    marginBottom: 14,
-  },
-  kpiBox: {
-    alignItems: 'center',
-    flex: 1,
-  },
-  kpiValue: {
-    fontSize: 22,
-    fontWeight: '800',
-  },
-  kpiLabel: {
-    fontSize: 11,
-    color: 'rgba(150,150,160,1)',
-    marginTop: 2,
-    fontWeight: '600',
-  },
-  kpiDivider: {
-    width: 1,
-    height: 32,
-    backgroundColor: 'rgba(150,150,160,0.15)',
-  },
-
-  progressContainer: {
-    marginTop: 4,
-  },
-  progressTrack: {
-    height: 7,
-    borderRadius: 4,
-    overflow: 'hidden',
-  },
-  progressFill: {
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: brandColors.red,
-  },
-  progressLabelsRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: 6,
-  },
-  progressSub: {
-    fontSize: 11.5,
-  },
-
-  nextStopCard: {
-    padding: workspaceUi.cardPadding,
-    borderRadius: workspaceUi.cardRadius,
-    marginBottom: 18,
-  },
-  nextStopHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 8,
-  },
-  spotlightTag: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#0A84FF20',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-  },
-  spotlightTagText: {
-    fontSize: 10.5,
-    fontWeight: '800',
-    color: brandColors.red,
-    letterSpacing: 0.5,
-  },
-  timeTag: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#FF9F0A1A',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-  },
-  timeTagText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#FF9F0A',
-  },
-  nextSchoolName: {
-    fontSize: 18,
-    fontWeight: '800',
-    marginBottom: 2,
-  },
-  nextSchoolArea: {
-    fontSize: 12.5,
-    marginBottom: 8,
-  },
-  noteBubble: {
-    padding: 10,
-    borderRadius: 10,
-    marginBottom: 12,
-  },
-  noteText: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontStyle: 'italic',
-  },
-  spotlightActions: {
-    flexDirection: 'row',
-    gap: 8,
-    alignItems: 'center',
-  },
-  spotlightCheckInBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    backgroundColor: brandColors.red,
-    paddingVertical: 11,
-    paddingHorizontal: 16,
-    borderRadius: workspaceUi.controlRadius,
-    flex: 2,
-  },
-  spotlightCheckInText: {
-    color: '#fff',
-    fontWeight: '700',
-    fontSize: 13,
-  },
-  spotlightActionBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    borderRadius: workspaceUi.controlRadius,
-    borderWidth: 1,
-  },
-  spotlightActionText: {
-    fontWeight: '600',
-    fontSize: 12.5,
-  },
-
-  journeyHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 10,
-    marginTop: 4,
-  },
-  sectionTitle: {
-    fontSize: workspaceUi.sectionTitle.fontSize,
-    fontWeight: workspaceUi.sectionTitle.fontWeight,
-    letterSpacing: -0.3,
-  },
-
-  journeyCard: {
-    padding: 14,
-    borderRadius: workspaceUi.cardRadius,
-    marginBottom: 10,
-  },
-  cardMainRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 12,
-    marginBottom: 10,
-  },
-  stepBadge: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    borderWidth: 1.5,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 2,
-  },
-  stepNumber: {
-    fontSize: 12,
-    fontWeight: '800',
-  },
-  stopTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-    marginBottom: 4,
-  },
-  schoolTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    flex: 1,
-  },
-  stopStatusBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 6,
-    borderWidth: 1,
-  },
-  stopStatusText: {
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 0.3,
-  },
-  stopMetaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    flexWrap: 'wrap',
-    marginBottom: 4,
-  },
-  metaItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  metaText: {
-    fontSize: 12,
-    fontWeight: '500',
-  },
-  priorityTag: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
-    borderWidth: 1,
-  },
-  priorityText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: '#FF9F0A',
-  },
-  localityText: {
-    fontSize: 12,
-    marginBottom: 4,
-  },
-  stopPrepNote: {
-    fontSize: 11.5,
-    fontStyle: 'italic',
-    marginTop: 2,
-  },
-
-  cardActionStrip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingTop: 10,
-    borderTopWidth: 1,
-  },
-  inlineCheckInBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    backgroundColor: brandColors.red,
-    paddingVertical: 8,
-    paddingHorizontal: 14,
-    borderRadius: workspaceUi.controlRadius,
-  },
-  inlineCheckInText: {
-    color: '#fff',
-    fontSize: 12.5,
-    fontWeight: '700',
-  },
-  inlineResumeBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    backgroundColor: '#FF9F0A',
-    paddingVertical: 8,
-    paddingHorizontal: 14,
-    borderRadius: workspaceUi.controlRadius,
-    flex: 1,
-  },
-  inlineGhostBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: workspaceUi.controlRadius,
-    borderWidth: 1,
-  },
-  inlineGhostText: {
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  inlineIconBtn: {
-    padding: 8,
-    borderRadius: workspaceUi.controlRadius,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  skippedNote: {
-    fontSize: 12,
-    fontStyle: 'italic',
-  },
-
-  emptyCard: {
-    alignItems: 'center',
-    padding: workspaceUi.cardPadding,
-    gap: 8,
-    borderRadius: workspaceUi.cardRadius,
-    marginTop: 10,
-  },
-  emptyTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    marginTop: 4,
-  },
-  emptySubtitle: {
-    fontSize: 12.5,
-    textAlign: 'center',
-    lineHeight: 18,
-    maxWidth: 320,
-  },
-
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.6)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 16,
-  },
-  modalContent: {
-    width: '100%',
-    maxWidth: 440,
-    padding: 22,
-    borderRadius: 20,
-  },
-  modalHeader: {
-    alignItems: 'center',
-    marginBottom: 16,
-    gap: 6,
-  },
-  modalIconWrap: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 4,
-  },
-  modalTitle: {
-    fontSize: workspaceUi.sectionTitle.fontSize,
-    fontWeight: workspaceUi.sectionTitle.fontWeight,
-    textAlign: 'center',
-  },
-  modalSub: {
-    fontSize: 13,
-    textAlign: 'center',
-    lineHeight: 18,
-  },
-  modalStatsBox: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    padding: 14,
-    borderRadius: 14,
-    marginBottom: 16,
-  },
-  modalStatItem: {
-    alignItems: 'center',
-  },
-  modalStatValue: {
-    fontSize: 20,
-    fontWeight: '800',
-  },
-  modalStatLabel: {
-    fontSize: 11,
-    marginTop: 2,
-    fontWeight: '600',
-  },
-  chipRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-    marginBottom: 12,
-  },
-  reasonChip: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
-    borderWidth: 1,
-  },
-  modalActions: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  modalBtn: {
-    flex: 1,
-    paddingVertical: 12,
-    borderRadius: workspaceUi.controlRadius,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  modalGhostBtn: {
-    borderWidth: 1,
-  },
-  modalDangerBtn: {
-    backgroundColor: '#FF453A',
-  },
-  modalBtnText: {
-    fontSize: 13.5,
-    fontWeight: '700',
-  },
+  columns: { gap: 16 },
+  wide: { flexDirection: 'row', alignItems: 'flex-start' },
+  list: { flex: 1.8, minWidth: 0 },
+  summary: { flex: 1, minWidth: 280 },
+  focus: { padding: 16, gap: 8, borderRadius: 15 },
+  kicker: { fontWeight: '700', fontSize: 11, letterSpacing: 1 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  school: { flex: 1, minWidth: 0 },
+  name: { fontSize: 17, lineHeight: 23, fontWeight: '700', letterSpacing: -0.3 },
+  stop: { borderTopWidth: 1, paddingTop: 15, gap: 10 },
 });

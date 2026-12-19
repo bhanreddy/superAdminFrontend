@@ -122,7 +122,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const mountedRef = useRef(true);
 
   const [sessionRestoreFailed, setSessionRestoreFailed] = useState(false);
-  const retryTimer = useRef<ReturnType<typeof setTimeout> | undefined>();
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const restoreSession = useCallback(async function restore(): Promise<void> {
     clearTimeout(retryTimer.current);

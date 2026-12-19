@@ -19,7 +19,7 @@ export async function saveCsvText(csv: string, filename: string) {
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
   } else {
-    const FileSystem: typeof import('expo-file-system') = require('expo-file-system');
+    const FileSystem: typeof import('expo-file-system/legacy') = require('expo-file-system/legacy');
     const Sharing: typeof import('expo-sharing') = require('expo-sharing');
     if (!FileSystem.cacheDirectory || !(await Sharing.isAvailableAsync()))
       throw new Error('File sharing is unavailable on this device. Use Books in a browser to download the CSV.');

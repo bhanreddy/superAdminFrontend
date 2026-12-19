@@ -15,7 +15,7 @@ export async function downloadAuthorizedFile(apiPath: string, filename: string):
     URL.revokeObjectURL(url);
     return;
   }
-  const FileSystem = require('expo-file-system');
+  const FileSystem = require('expo-file-system/legacy');
   const Sharing = require('expo-sharing');
   const token = await getStoredAccessToken();
   const base = String(superAdminClient.defaults.baseURL || '').replace(/\/+$/, '');

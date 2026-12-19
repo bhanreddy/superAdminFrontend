@@ -489,13 +489,16 @@ test('Connect route allows all application roles and denies missing or unknown r
     const Guard = load(
       path.join(frontend, 'src/components/auth/AppRouteGuard.tsx'),
     ).AppRouteGuard;
-    const screen = create(
-      React.createElement(
-        Guard,
-        null,
-        React.createElement('Text', null, 'Company messages'),
-      ),
-    );
+    let screen;
+    act(() => {
+      screen = create(
+        React.createElement(
+          Guard,
+          null,
+          React.createElement('Text', null, 'Company messages'),
+        ),
+      );
+    });
     assert.equal(
       textOf(screen.root).includes('Company messages'),
       ROLES.includes(role),
@@ -904,6 +907,8 @@ test('the mobile composer stays editable and preserves a new draft while the pre
       await act(async () => {
         screen = create(React.createElement(f.Screen));
         await flush();
+      });
+      await act(async () => {
         pressable(screen.root, 'Open general, 1 unread').props.onPress();
         await flush();
       });
@@ -967,6 +972,8 @@ test('mobile editor keeps its input mounted, grows within bounds, and exposes fo
     await act(async () => {
       screen = create(React.createElement(f.Screen));
       await flush();
+    });
+    await act(async () => {
       pressable(screen.root, 'Open general, 1 unread').props.onPress();
       await flush();
     });
@@ -1010,6 +1017,8 @@ test('mobile message actions expose thread replies without covering the message 
     await act(async () => {
       screen = create(React.createElement(f.Screen));
       await flush();
+    });
+    await act(async () => {
       pressable(screen.root, 'Open general, 1 unread').props.onPress();
       await flush();
     });

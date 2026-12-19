@@ -6,19 +6,19 @@ const vm = require('node:vm');
 const ts = require('typescript');
 const { StyleSheet } = require('react-native-web');
 
-// Exercise the installed dependency's real transform parser. Loading only this
+// Exercise the installed dependency's real nested style flattener. Loading only this
 // function avoids replacing its behavior with the UI tests' animation mock.
 for (const file of [
-  'src/reanimated2/layoutReanimation/web/componentUtils.ts',
-  'lib/module/reanimated2/layoutReanimation/web/componentUtils.js',
+  'src/createAnimatedComponent/utils.ts',
+  'lib/module/createAnimatedComponent/utils.js',
 ]) {
   const filename = path.join(path.dirname(require.resolve('react-native-reanimated/package.json')), file);
   const source = ts.createSourceFile(filename, fs.readFileSync(filename, 'utf8'), ts.ScriptTarget.Latest, true);
-  const parser = source.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === 'extractTransformFromStyle');
+  const parser = source.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === 'flattenArray');
   const output = ts.transpileModule(parser.getText(source), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
   const scope = { exports: {}, StyleSheet };
   vm.runInNewContext(output, scope);
-  const extract = scope.exports.extractTransformFromStyle;
+  const extract = styles => StyleSheet.flatten(scope.exports.flattenArray(styles))?.transform;
 
   test(`${file}: optional and nested styles do not crash web entrance animations`, () => {
     const transform = [{ translateY: 12 }, { scale: 0.98 }];
@@ -38,6 +38,6 @@ for (const file of [
     const styles = StyleSheet.create({ initial: { transform: first }, final: { transform: last } });
     assert.equal(extract([styles.initial, [false, undefined, styles.final]]), last);
     assert.equal(extract([styles.initial, { transform: undefined }]), undefined);
-    assert.throws(() => extract([{ transform: 'scale(1)' }]), /String transform is currently unsupported/);
+    assert.equal(extract([{ transform: 'scale(1)' }]), 'scale(1)');
   });
 }

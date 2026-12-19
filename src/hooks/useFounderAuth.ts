@@ -20,6 +20,7 @@ export function useFounderAuth() {
       isFounderOnly,
       /** Approval authority matches the API; super admins may have no founder FK. */
       canApproveReject,
+      canRecordCollection: isFounderOnly || isSuperAdmin,
       refreshProfile: refreshSessionProfile,
       /** Matches dashboard: super admins use the console without a `founders` row. */
       hasFounderAccess: Boolean(founder || isSuperAdmin),

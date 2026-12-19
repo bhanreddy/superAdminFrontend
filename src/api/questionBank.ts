@@ -2,7 +2,7 @@ import {superAdminClient as client} from './superAdminClient';
 import {requestKey} from './books';
 import type {DocumentPickerAsset} from 'expo-document-picker';
 import {Platform} from 'react-native';
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 
 export const QUESTION_BANK_BASE='/api/super-admin/question-bank';
 export const QB_PERMISSIONS={read:'curriculum.questions.read',author:'curriculum.questions.author',import:'curriculum.questions.import',review:'curriculum.questions.review',approve:'curriculum.questions.approve'};

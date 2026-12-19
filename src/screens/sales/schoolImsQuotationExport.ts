@@ -33,7 +33,7 @@ export async function downloadSchoolImsQuotation(quotation: SchoolImsQuotation) 
   }
 
   const [FileSystem, Sharing, Print] = await Promise.all([
-    import('expo-file-system'), import('expo-sharing'), import('expo-print'),
+    import('expo-file-system/legacy'), import('expo-sharing'), import('expo-print'),
   ]);
   if (!FileSystem.cacheDirectory || !(await Sharing.isAvailableAsync())) {
     throw new Error('File sharing is unavailable on this device.');

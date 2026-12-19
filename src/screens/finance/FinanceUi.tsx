@@ -7,10 +7,11 @@ import { useTheme } from '../../contexts/ThemeContext';
 import { MotionPressable } from '../../components/ui/MotionPressable';
 import { MotionSection } from '../../components/ui/MotionSection';
 
-export function FinanceScroll({ contentContainerStyle, style, ...props }: ScrollViewProps) {
+export function FinanceScroll({ contentContainerStyle, style, scrollRef, ...props }: ScrollViewProps & { scrollRef?: React.Ref<ScrollView> }) {
   const { width } = useWindowDimensions();
   const { colors } = useTheme();
   return <ScrollView
+    ref={scrollRef}
     keyboardShouldPersistTaps="handled"
     style={[styles.scroll, { backgroundColor: colors.background }, style]}
     contentContainerStyle={[styles.page, { padding: width < 768 ? 12 : 22 }, contentContainerStyle]}
@@ -135,7 +136,7 @@ export function FinanceTabs<T extends string>({ items, value, onChange, label }:
       const selected = value === key;
       const tone = selected ? colors.primary : colors.textSecondary;
       const webProps = Platform.OS === 'web' ? {
-        tabIndex: selected || (selectedIndex < 0 && index === 0) ? 0 : -1,
+        tabIndex: selected || (selectedIndex < 0 && index === 0) ? 0 as const : -1 as const,
         dataSet: { financeTab: 'true' },
         onKeyDown: (event: React.KeyboardEvent) => {
           const targetIndex = navigateWithKey(event.key, index);

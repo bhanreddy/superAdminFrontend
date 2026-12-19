@@ -128,7 +128,10 @@ test('sales direct links allow sales and founder roles and deny unrelated roles'
         [path.join(frontend, 'src/components/auth/RouteGuard.tsx')]: null,
       });
       const Guard = load(path.join(frontend, 'src/components/auth/AppRouteGuard.tsx')).AppRouteGuard;
-      const screen = create(React.createElement(Guard, null, React.createElement('Text', null, 'Sales content')));
+      let screen;
+      act(() => {
+        screen = create(React.createElement(Guard, null, React.createElement('Text', null, 'Sales content')));
+      });
       assert.equal(textOf(screen.root).includes('Sales content'), role !== 'SUPPORT_EXECUTIVE', `${role}: ${pathname}`);
       screen.unmount();
     }

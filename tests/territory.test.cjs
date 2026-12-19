@@ -10,7 +10,7 @@ function loadService(platform, post) {
   return loader({
     'react-native': {Platform:{OS:platform}},
     'expo-document-picker': {},
-    'expo-file-system': {},
+    'expo-file-system/legacy': {},
     'expo-sharing': {},
     '@react-native-async-storage/async-storage': {
       setItem: async (key,value)=>storage.set(key,value),
@@ -57,7 +57,7 @@ test('offline drafts and retries keep the same visit key within the signed-in us
   assert.equal(await restoreVisit('arun','office-a'),null);
 });
 
-function schoolDirectory(t, schoolMandals = async () => []) {
+function schoolDirectory(t, schoolMandals = async () => [], schoolDistricts = async () => []) {
   const requests = [];
   const load = uiLoader({
     'react-native': {
@@ -73,7 +73,7 @@ function schoolDirectory(t, schoolMandals = async () => []) {
       errorText: (error) => error.message,
       territoryApi: {
         schools: (params, signal) => new Promise((resolve, reject) => requests.push({ params, signal, resolve, reject })),
-        schoolMandals,
+        schoolMandals, schoolDistricts,
       },
     },
   });
@@ -140,4 +140,36 @@ test('selecting a searchable Mandal filters immediately and replaces a pending s
   assert.equal(requests[4].params.mandal, '');
   assert.equal(requests[4].params.after, undefined);
   assert.equal(optionRequests, 1);
+});
+
+test('district search scopes mandals, cancels pending results and keeps the pair through pagination', async (t) => {
+  const scopes = [];
+  const { screen, requests, press, ids, resolvePage } = schoolDirectory(t, async (_, district) => {
+    scopes.push(district);
+    return district ? ['Kosgi'] : ['Maddur', 'Kosgi'];
+  }, async () => ['Hyderabad', 'Narayanpet']);
+  await act(async () => press('Mandal, All mandals'));
+  act(() => press('Maddur'));
+  await act(async () => press('District, All districts'));
+  act(() => screen.root.findByProps({accessibilityLabel:'Search districts', placeholder:'Search districts'}).props.onChangeText(' nAr '));
+  assert.equal(pressable(screen.root, 'Hyderabad'), undefined);
+  act(() => press('Narayanpet'));
+  assert.equal(requests[1].signal.aborted, true);
+  assert.equal(requests[2].params.district, 'Narayanpet');
+  assert.equal(requests[2].params.mandal, '');
+  await act(async () => press('Mandal, All mandals'));
+  assert.deepEqual(scopes, ['', 'Narayanpet']);
+  assert.equal(pressable(screen.root, 'Maddur'), undefined);
+  act(() => press('Kosgi'));
+  await resolvePage(3, ['S1'], 'S1');
+  await resolvePage(2, ['old'], null);
+  assert.deepEqual(ids(), ['S1']);
+  act(() => press('Load more schools'));
+  assert.equal(requests[4].params.district, 'Narayanpet');
+  assert.equal(requests[4].params.mandal, 'Kosgi');
+  assert.equal(requests[4].params.after, 'S1');
+  act(() => press('Clear filters'));
+  assert.equal(requests[5].params.district, '');
+  assert.equal(requests[5].params.mandal, '');
+  assert.equal(requests[5].params.after, undefined);
 });

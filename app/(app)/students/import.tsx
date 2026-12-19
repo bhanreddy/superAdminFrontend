@@ -91,7 +91,7 @@ function downloadTemplateWeb() {
 }
 async function downloadTemplateNative() {
   try {
-    const FileSystem = require('expo-file-system');
+    const FileSystem = require('expo-file-system/legacy');
     const Sharing = require('expo-sharing');
     const csv = generateTemplateCSV();
     const fileUri = FileSystem.documentDirectory + 'student_import_template.csv';

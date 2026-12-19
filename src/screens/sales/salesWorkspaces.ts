@@ -95,7 +95,7 @@ export function salesWorkspaces(role: Role | null, can: (permission: string) => 
       'Field sales',
       'School',
       'School directory',
-      'Search by school, Lead ID or Mandal',
+      'Search by school, Lead ID, district or mandal',
       'territory?tab=schools'
     );
     add('Field sales', 'Route', 'Field days', 'Review stops and routes', 'territory?tab=days');

@@ -45,9 +45,17 @@ export type CollectionPaymentMode = 'CASH' | 'UPI' | 'BANK' | 'CHEQUE' | 'OTHER'
 
 export type CollectionStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 
+export type CollectionClient = { kind: 'school' | 'medical'; cluster_id: string; id: string };
+export type CollectionSummary = Record<CollectionStatus, { amount: number; count: number }>;
+
 export interface CollectionRow {
   id: string;
-  business_unit_id: string;
+  business_unit_id: string | null;
+  client_kind?: CollectionClient['kind'] | null;
+  client_cluster_id?: string | null;
+  client_id?: string | null;
+  client_name?: string | null;
+  client_code?: string | null;
   amount: number;
   month: number;
   year: number;

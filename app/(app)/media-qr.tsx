@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, TextInput, FlatList, ScrollView, Modal, Pressable, Alert, Platform, Image, useWindowDimensions } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { superAdminClient } from '../../src/api/superAdminClient';
 import { useTheme } from '../../src/contexts/ThemeContext';

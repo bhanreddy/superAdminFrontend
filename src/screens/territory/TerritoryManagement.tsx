@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Platform, View } from 'react-native';
 import { BarChart3, BookOpen, MapPinned, Route, Upload } from 'lucide-react-native';
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { useRouter } from 'expo-router';
 import { useTerritory } from '../../contexts/TerritoryContext';

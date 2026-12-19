@@ -1,11 +1,11 @@
 import { Platform, ViewStyle } from 'react-native';
 
-type WebCursorStyle = ViewStyle & { cursor?: 'pointer' | 'default' };
+type WebCursorStyle = ViewStyle & { cursor?: 'pointer' | 'auto' };
 
 /** Web-only pointer cursor; omit from style array on native. */
 export function webCursor(disabled?: boolean): WebCursorStyle | undefined {
   if (Platform.OS !== 'web') return undefined;
-  return { cursor: disabled ? 'default' : 'pointer' };
+  return { cursor: disabled ? 'auto' : 'pointer' };
 }
 
 /** Pressed opacity + web cursor for Pressable `style` callbacks. */

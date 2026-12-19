@@ -78,7 +78,7 @@ function environment(overrides = {}) {
     [p('src/hooks/useAuth.ts')]: { useAuth: () => ({ isFounder: true, role: 'FOUNDER', permissions: [], can: () => true, refreshSessionProfile: async () => {} }) },
     [p('src/screens/books/BooksCompanyContext.tsx')]: { useBooksAccess: () => ({ isFounder: true, role: 'FOUNDER', permissions: [], can: () => true, refreshSessionProfile: async () => {} }) },
     'expo-document-picker': {},
-    'expo-file-system': {},
+    'expo-file-system/legacy': {},
     ...overrides.mocks,
   });
   return { load, api, calls };
@@ -801,7 +801,7 @@ test('mobile export shares an actual CSV file and removes the temporary file aft
     const load = loader({
       'react-native': { Platform: { OS: 'android' } },
       [p('src/api/books.ts')]: { decimal: n => String(n) },
-      'expo-file-system': {
+      'expo-file-system/legacy': {
         cacheDirectory: 'file:///cache/', EncodingType: { UTF8: 'utf8' },
         makeDirectoryAsync: async () => {},
         writeAsStringAsync: async (...args) => writes.push(args),
