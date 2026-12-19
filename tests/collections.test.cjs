@@ -23,10 +23,9 @@ test('amount accepts grouped rupees and paise without silently changing invalid 
   for (const value of ['1,2', '3.333', '0', '-10', '2e8', '', '10000000000']) assert.equal(model.parseCollectionAmount(value), null);
 });
 
-async function render({ clients = [school, medical], role, partial = false, failOnce = false } = {}) {
+async function render({ clients = [school, medical], role, partial = false, failOnce = false, rows = [] } = {}) {
   const writes = [], reads = [];
   let attempts = 0;
-  const rows = [];
   const api = {
     listClients: async () => {
       const incomplete = partial && ++attempts === 1;
@@ -83,6 +82,20 @@ async function render({ clients = [school, medical], role, partial = false, fail
     close: () => act(() => screen.unmount()),
   };
 }
+
+test('History opens on All time and shows the number of an issued receipt', async () => {
+  const row = { id: 'receipt', client_name: school.name, status: 'APPROVED', amount: 120,
+    year: 2025, month: 12, created_at: '2025-12-01', receipt_number: 'RCT-01', payment_mode: null };
+  const f = await render({ rows: [row] });
+  try {
+    await f.press('History');
+    assert.equal(f.reads.at(-1).period, 'ALL');
+    assert.match(f.text(), /RCT-01/);
+    await f.press('View Central School, Approved, INR 120, ' + model.collectionPeriod(row));
+    assert.match(f.text(), /Receipt number/);
+    assert.equal(f.button('Approve'), undefined);
+  } finally { f.close(); }
+});
 
 test('partial directory retries, admin without founder selects a client, retries save and approves', async () => {
   const f = await render({ partial: true, failOnce: true });

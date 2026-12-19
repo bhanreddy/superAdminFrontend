@@ -89,7 +89,10 @@ function LedgerRow({ row, compact, onOpen, canReview }: {
   const { color, tint, label } = statuses[row.status];
   const name = collectionName(row);
   const amount = formatInr(Number(row.amount), 2);
-  const meta = row.client_kind ? [clientType(row.client_kind), row.client_code, row.client_cluster_id, row.business_unit_name] : ['Business unit', row.business_unit_code];
+  const meta = row.client_kind ? [clientType(row.client_kind), row.client_code, row.client_cluster_id, row.business_unit_name]
+    : row.receipt_number ? [] : ['Business unit', row.business_unit_code];
+  if (row.receipt_number) meta.push(row.receipt_number);
+  const method = row.payment_mode ? paymentLabels[row.payment_mode] : '—';
   const badge = <View style={[s.badge, { backgroundColor: colors[tint] }]}>
     <View style={[s.dot, { backgroundColor: colors[color] }]} />
     <Text style={{ color: colors[color], fontSize: 12, fontWeight: '700' }}>{label}</Text>
@@ -105,12 +108,12 @@ function LedgerRow({ row, compact, onOpen, canReview }: {
       {compact && <Text style={[s.amount, { color: colors.textPrimary, maxWidth: '48%' }]}>{amount}</Text>}
     </View>
     {compact ? <View style={s.line}>
-      <Text style={[s.flex, s.small, { color: colors.textSecondary }]}>{collectionPeriod(row)} · {paymentLabels[row.payment_mode]}</Text>
+      <Text style={[s.flex, s.small, { color: colors.textSecondary }]}>{collectionPeriod(row)} · {method}</Text>
       {badge}
       <ChevronRight color={colors.textSecondary} size={16} />
     </View> : <>
       <Text style={[s.detail, { color: colors.textSecondary }]}>{collectionPeriod(row)}</Text>
-      <Text style={[s.detail, { color: colors.textSecondary }]}>{paymentLabels[row.payment_mode]}</Text>
+      <Text style={[s.detail, { color: colors.textSecondary }]}>{method}</Text>
       <View style={s.detail}>{badge}</View>
       <Text style={[s.sum, s.amount, { color: colors.textPrimary }]}>{amount}</Text>
       <ChevronRight color={colors.textSecondary} size={17} />
@@ -169,7 +172,7 @@ function CollectionWorkspace({ tab, approvalsOnly = false }: { tab?: TabProps; a
     void reloadUnits();
     tab?.reloadClients();
   };
-  const reset = (nextView: typeof view, target?: BillingClient, period: CollectionPeriodFilter = 'THIS_MONTH') => {
+  const reset = (nextView: typeof view, target?: BillingClient, period: CollectionPeriodFilter = 'ALL') => {
     setSearch('');
     setClient(target);
     setView(nextView);
@@ -191,7 +194,7 @@ function CollectionWorkspace({ tab, approvalsOnly = false }: { tab?: TabProps; a
     }
   };
   const statusFilter = filters.status !== 'ALL' && !approvalsOnly;
-  const filtered = !!(search || client || filters.business_unit_id || statusFilter || filters.period !== (approvalsOnly ? 'ALL' : 'THIS_MONTH'));
+  const filtered = !!(search || client || filters.business_unit_id || statusFilter || filters.period !== 'ALL');
   const unitOptions = useMemo(() => [{ value: 'ALL', label: 'All business units' }, ...units], [units]);
   const openCreate = (target?: BillingClient) => {
     setNotice('');
@@ -245,7 +248,7 @@ function CollectionWorkspace({ tab, approvalsOnly = false }: { tab?: TabProps; a
           onPageChange={scrollToList} onRecord={canCreate ? openCreate : undefined} onHistory={target => reset('history', target)} />
           : <>
             <View style={s.toolbar}>
-              <SearchBox value={search} onChange={setSearch} label="Search names, codes or notes" />
+              <SearchBox value={search} onChange={setSearch} label="Search names, codes, receipts or notes" />
               <View style={{ minWidth: 0, flexGrow: 1, flexShrink: 1, flexBasis: 180 }}>
                 <Select label="Filter by business unit" compact value={filters.business_unit_id || 'ALL'} options={unitOptions}
                   onChange={id => filter({ business_unit_id: id === 'ALL' ? undefined : id })} />
@@ -266,8 +269,8 @@ function CollectionWorkspace({ tab, approvalsOnly = false }: { tab?: TabProps; a
             </View>
             {loading ? <View accessibilityLabel="Loading collections" accessibilityRole="progressbar" style={{ padding: 14 }}><Skeleton height={150} borderRadius={10} /></View>
               : error ? null : !rows.length ? <FinanceEmpty icon={Inbox}
-                title={approvalsOnly ? 'No pending collections' : filtered ? 'No matching collections' : 'No collections this month'}
-                description={filtered ? 'Change the filters to see more payments.' : approvalsOnly ? 'New submissions will appear here.' : 'Choose another period or record a payment.'}
+                title={approvalsOnly ? 'No pending collections' : filtered ? 'No matching collections' : 'No collections yet'}
+                description={filtered ? 'Change the filters to see more payments.' : approvalsOnly ? 'New submissions will appear here.' : undefined}
                 action={canCreate ? <FinanceAction secondary label="Record payment" icon={Plus} onPress={() => openCreate(client)} /> : undefined} />
               : <>
                 {!compact && <View style={[s.row, { backgroundColor: colors.background, borderColor: colors.border, paddingVertical: 9 }]}>

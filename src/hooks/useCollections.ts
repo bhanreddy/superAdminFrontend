@@ -7,7 +7,7 @@ const PAGE_SIZE = 20;
 
 export function useCollections(approvalsOnly: boolean) {
   const [filters, setFilters] = useState<Filters>({
-    period: approvalsOnly ? 'ALL' : 'THIS_MONTH',
+    period: 'ALL',
     status: approvalsOnly ? 'PENDING' : 'ALL',
   });
   const [page, setPage] = useState(0);

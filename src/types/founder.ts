@@ -59,7 +59,8 @@ export interface CollectionRow {
   amount: number;
   month: number;
   year: number;
-  payment_mode: CollectionPaymentMode;
+  payment_mode: CollectionPaymentMode | null;
+  receipt_number?: string | null;
   status: CollectionStatus;
   notes: string | null;
   created_by_founder_id: string | null;
