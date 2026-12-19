@@ -5,7 +5,7 @@ const React = require('react');
 const { create, act } = require('react-test-renderer');
 const { loader, uiLoader, frontend, textOf, pressable } = require('./helpers.cjs');
 
-function motionFixture(reducedMotion) {
+function motionFixture(reducedMotion, platform = 'ios') {
   let preferences = { reducedMotion, reducedTransparency: false };
   const listeners = new Set();
   const calls = [];
@@ -15,7 +15,10 @@ function motionFixture(reducedMotion) {
     return { start(cb) { record.callback = cb; }, stop() { record.callback?.({ finished: false }); }, reset() {} };
   };
   const load = loader({
-    'react-native': { Animated: { timing: (v, c) => animation('timing', v, c), spring: (v, c) => animation('spring', v, c), loop: (v, c) => animation('loop', v, c) } },
+    'react-native': {
+      Platform: { OS: platform },
+      Animated: { timing: (v, c) => animation('timing', v, c), spring: (v, c) => animation('spring', v, c), loop: (v, c) => animation('loop', v, c) },
+    },
     [path.join(frontend, 'src/utils/accessibilityPreferences.ts')]: {
       getAccessibilityPreferences: () => preferences,
       subscribeAccessibilityPreferences: fn => { listeners.add(fn); return () => listeners.delete(fn); },
@@ -24,6 +27,23 @@ function motionFixture(reducedMotion) {
   const { Animated } = load(path.join(frontend, 'src/utils/accessibleAnimation.ts'));
   return { Animated, calls, listeners, change(value) { preferences = { ...preferences, reducedMotion: value }; [...listeners].forEach(fn => fn()); } };
 }
+test('legacy timing and spring animations use the JavaScript driver on web', () => {
+  for (const platform of ['web', 'ios', 'android']) {
+    const fixture = motionFixture(false, platform);
+    const value = { setValue() {} };
+    const timing = { toValue: 1, duration: 400, useNativeDriver: true };
+    const spring = { toValue: 0, friction: 12, useNativeDriver: true };
+    fixture.Animated.timing(value, timing).start();
+    fixture.Animated.spring(value, spring).start();
+    const useNativeDriver = platform !== 'web';
+    assert.deepEqual(fixture.calls.map(call => call.config), [
+      { ...timing, useNativeDriver },
+      { ...spring, useNativeDriver },
+    ]);
+    assert.equal(timing.useNativeDriver, true);
+    assert.equal(spring.useNativeDriver, true);
+  }
+});
 test('reduced motion completes legacy native-driver transitions immediately', () => {
   const fixture = motionFixture(true);
   const value = { setValue(v) { this.value = v; } };

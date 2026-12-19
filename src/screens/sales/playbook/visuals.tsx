@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { Animated, Easing, StyleSheet, View, type ImageSourcePropType } from 'react-native';
+import { Animated, Easing, Platform, StyleSheet, View, type ImageSourcePropType } from 'react-native';
 import { ClipboardList, FileText, ListChecks } from 'lucide-react-native';
 import type { SalesTrackId, WorkflowVariant } from '../../../content/schoolSalesPlaybook';
 import WorkflowScene from './WorkflowScene';
@@ -28,7 +28,7 @@ export function PlaybookReveal({ children, reducedMotion }: { children: React.Re
       toValue: 1,
       duration: 380,
       easing: Easing.out(Easing.cubic),
-      useNativeDriver: true,
+      useNativeDriver: Platform.OS !== 'web',
       isInteraction: false,
     });
     animation.start();

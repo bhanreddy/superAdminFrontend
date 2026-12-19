@@ -1,4 +1,4 @@
-import { Animated as NativeAnimated } from 'react-native';
+import { Animated as NativeAnimated, Platform } from 'react-native';
 import { getAccessibilityPreferences, subscribeAccessibilityPreferences } from './accessibilityPreferences';
 
 // Keep the familiar Animated API while respecting OS preferences for legacy
@@ -32,9 +32,12 @@ function controlledAnimation(
         finish({ finished: true });
         return;
       }
+      const animationConfig = Platform.OS === 'web' && config.useNativeDriver
+        ? { ...config, useNativeDriver: false }
+        : config;
       running = spring
-        ? NativeAnimated.spring(value, config as NativeAnimated.SpringAnimationConfig)
-        : NativeAnimated.timing(value, config as NativeAnimated.TimingAnimationConfig);
+        ? NativeAnimated.spring(value, animationConfig as NativeAnimated.SpringAnimationConfig)
+        : NativeAnimated.timing(value, animationConfig as NativeAnimated.TimingAnimationConfig);
       unsubscribe = subscribeAccessibilityPreferences(() => {
         if (!getAccessibilityPreferences().reducedMotion) return;
         // Suppress the native stop callback before completing at the destination.
