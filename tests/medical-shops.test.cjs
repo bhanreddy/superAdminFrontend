@@ -54,7 +54,7 @@ test('a failed, malformed or incomplete response never prompts first registratio
   }
 });
 
-test('shop filters, free-form POS address and read-only drawer work on a partial result', async () => {
+test('shop filters, free-form POS address and shop management actions work on a partial result', async () => {
   const screen = await render([{ success: true, data: [shop], cluster_unreachable: true }]);
   try {
     const table = () => screen.root.findByType('Table').props;
@@ -70,9 +70,12 @@ test('shop filters, free-form POS address and read-only drawer work on a partial
     await act(async () => table().onEmptyAction());
     assert.equal(table().data.length, 1);
     await act(async () => table().onRowPress(shop));
-    assert.match(textOf(screen.root), /No subscription record in Medical POS/);
-    assert.doesNotMatch(textOf(screen.root), /Delete Shop|Edit Shop|Verify Shop|Amount Paid/);
-    assert.ok(!screen.root.findAllByType('Button').some(b => b.props.title === 'Save subscription'));
+    assert.match(textOf(screen.root), /Delete Shop/);
+    assert.match(textOf(screen.root), /Verify Shop/);
+    assert.ok(screen.root.findAllByType('Button').some(b => b.props.title === 'Save subscription'));
+    await act(async () => pressable(screen.root, 'Edit Shop').props.onPress());
+    assert.match(textOf(screen.root), /Change Password/);
+    assert.ok(screen.root.findAllByType('Button').some(b => b.props.title === 'Save Changes'));
   } finally { await act(async () => screen.unmount()); }
 });
 

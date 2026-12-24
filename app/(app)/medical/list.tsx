@@ -50,7 +50,6 @@ function shopLocation(shop: MedicalShop) {
 }
 
 interface ActionItem {
-  availableForPos?: boolean;
   icon: React.ReactNode;
   label: string;
   subtitle: string;
@@ -158,9 +157,8 @@ export default function MedicalShopsListScreen() {
 
   const handleSaveEdit = async () => {
     if (!selectedShop) return;
-    if (!editForm.medical_name || !editForm.owner_name || !editForm.phone_number ||
-        !editForm.city || !editForm.state) {
-      showToast('Please fill all required fields', 'error');
+    if (!editForm.medical_name?.trim() || !editForm.owner_name?.trim()) {
+      showToast('Enter a shop name and owner name', 'error');
       return;
     }
     setSaving(true);
@@ -262,13 +260,13 @@ export default function MedicalShopsListScreen() {
     };
 
     if (Platform.OS === 'web') {
-      if (window.confirm(`Delete "${selectedShop.medical_name}"? This action cannot be undone.`)) {
+      if (window.confirm(`Delete "${selectedShop.medical_name}"? The shop will be removed from the directory and its POS history will be kept.`)) {
         doDelete();
       }
     } else {
       Alert.alert(
         'Delete Shop',
-        `Delete "${selectedShop.medical_name}"? This action cannot be undone.`,
+        `Delete "${selectedShop.medical_name}"? The shop will be removed from the directory and its POS history will be kept.`,
         [{ text: 'Cancel', style: 'cancel' }, { text: 'Delete', style: 'destructive', onPress: doDelete }],
       );
     }
@@ -286,7 +284,6 @@ export default function MedicalShopsListScreen() {
     if (!selectedShop) return [];
     const actions: ActionItem[] = [
       {
-        availableForPos: true,
         icon: <Terminal size={18} color={colors.primary} />,
         label: 'Build Config',
         subtitle: 'Generate Tauri configuration',
@@ -313,7 +310,6 @@ export default function MedicalShopsListScreen() {
         variant: selectedShop.verified ? 'default' : 'success',
       },
       {
-        availableForPos: true,
         icon: <Copy size={18} color={colors.textSecondary} />,
         label: 'Copy Shop ID',
         subtitle: selectedShop.id.slice(0, 20) + '...',
@@ -322,12 +318,12 @@ export default function MedicalShopsListScreen() {
       {
         icon: <Trash2 size={18} color={colors.error} />,
         label: 'Delete Shop',
-        subtitle: 'Permanently remove this shop',
+        subtitle: 'Archive this shop',
         onPress: handleDelete,
         variant: 'danger',
       },
     ];
-    return selectedShop.source === 'pos' ? actions.filter(action => action.availableForPos) : actions;
+    return actions;
   };
 
   const isPhone = winW < layoutTokens.mobileBreakpoint;
@@ -533,8 +529,8 @@ export default function MedicalShopsListScreen() {
               <Text style={[st.shopOwner, { color: colors.textSecondary }]}>{selectedShop.owner_name}</Text>
               <View style={{ marginTop: 8 }}>
                 <Badge
-                  label={selectedShop.source === 'pos' ? 'Medical POS · Read only' : selectedShop.verified ? 'Verified' : 'Pending Verification'}
-                  variant={selectedShop.source === 'pos' ? 'info' : selectedShop.verified ? 'success' : 'warning'}
+                  label={selectedShop.verified ? 'Verified' : 'Pending Verification'}
+                  variant={selectedShop.verified ? 'success' : 'warning'}
                   dot
                 />
               </View>
@@ -564,7 +560,7 @@ export default function MedicalShopsListScreen() {
               ))}
             </View>
 
-            <MedicalShopSubscriptionPanel shopId={selectedShop.id} clusterId={selectedShop.cluster_id} readOnly={selectedShop.source === 'pos'} />
+            <MedicalShopSubscriptionPanel shopId={selectedShop.id} clusterId={selectedShop.cluster_id} />
 
             {/* Actions */}
             <Text style={[st.sectionTitle, { color: colors.textTertiary }]}>ACTIONS</Text>
@@ -573,7 +569,8 @@ export default function MedicalShopsListScreen() {
             }]}>
               {getActions().map((action, i) => (
                 <Pressable accessibilityRole="button"
-                  key={i}
+                  key={action.label}
+                  accessibilityLabel={action.label}
                   onPress={action.onPress}
                   disabled={actionLoading}
                   style={({ pressed, hovered }: any) => [

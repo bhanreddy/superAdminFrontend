@@ -119,7 +119,7 @@ export function MedicalShopSubscriptionPanel({ shopId, clusterId, readOnly = fal
     setSaving(true);
     try {
       const body: Record<string, unknown> = {
-        plan_name: planName,
+        ...(planName.trim() ? { plan_name: planName.trim() } : {}),
         status,
         billing_cycle: billingCycle,
       };
