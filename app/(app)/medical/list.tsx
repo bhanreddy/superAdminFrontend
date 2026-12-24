@@ -1,3 +1,4 @@
+import { MEDICAL_ADD_ROUTE, MEDICAL_SHOPS_API, medicalBuildRoute, medicalShopEndpoint } from '../../../src/utils/medicalRoutes';
 import { workspaceUi } from '../../../src/constants/layout';
 import { brandColors, experienceColors } from '../../../src/constants/experienceColors';
 import React, { useCallback, useState } from 'react';
@@ -5,7 +6,7 @@ import { View, Text, StyleSheet, Pressable, Platform, Alert, ScrollView, useWind
 import { useRouter, useFocusEffect } from 'expo-router';
 import {
   Plus, Store, MapPin, Phone, ShieldCheck, ShieldOff,
-  Eye, Pencil, Trash2, LogIn, Copy, Calendar, Mail,
+  Pencil, Trash2, Copy, Calendar, Mail,
   FileText, Building2, Hash, ArrowLeft, Save, Lock, Terminal,
 } from 'lucide-react-native';
 import { useTheme } from '../../../src/contexts/ThemeContext';
@@ -14,6 +15,7 @@ import { Button } from '../../../src/components/ui/Button';
 import { Input } from '../../../src/components/ui/Input';
 import { ScreenHeader } from '../../../src/components/ui/ScreenHeader';
 import { DataTable, Column } from '../../../src/components/ui/DataTable';
+import { EmptyState } from '../../../src/components/ui/EmptyState';
 import { Drawer } from '../../../src/components/ui/Drawer';
 import { useToast } from '../../../src/components/ui/Toast';
 import { superAdminClient } from '../../../src/api/superAdminClient';
@@ -26,7 +28,8 @@ interface MedicalShop {
   city: string;
   state: string;
   phone_number: string;
-  verified: boolean;
+  source?: 'profile' | 'pos';
+  verified?: boolean;
   created_at: string;
   email?: string;
   gst_number?: string;
@@ -39,15 +42,24 @@ interface MedicalShop {
   amount_paid?: number;
   cluster_id?: string;
   onboarding_status?: string;
-  subscription_status?: string;
+  subscription_status?: string | null;
+}
+
+function shopLocation(shop: MedicalShop) {
+  return [shop.city, shop.state].filter(Boolean).join(', ') || shop.address_line_1 || '—';
 }
 
 interface ActionItem {
+  availableForPos?: boolean;
   icon: React.ReactNode;
   label: string;
   subtitle: string;
   onPress: () => void;
   variant?: 'default' | 'danger' | 'success';
+}
+
+function sameShop(first: MedicalShop, second: MedicalShop) {
+  return first.id === second.id && first.cluster_id === second.cluster_id;
 }
 
 export default function MedicalShopsListScreen() {
@@ -61,6 +73,7 @@ export default function MedicalShopsListScreen() {
 
   const [shops, setShops] = useState<MedicalShop[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [clusterUnreachable, setClusterUnreachable] = useState(false);
   const [selectedShop, setSelectedShop] = useState<MedicalShop | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -75,31 +88,33 @@ export default function MedicalShopsListScreen() {
 
   const filteredShops = shops.filter(shop => {
     if (statusFilter === 'all') return true;
-    if (statusFilter === 'pending') return shop.onboarding_status === 'pending_build';
+    if (statusFilter === 'pending') return !shop.onboarding_status || ['pending_build', 'app_delivered'].includes(shop.onboarding_status);
     if (statusFilter === 'live') return shop.onboarding_status === 'live';
     if (statusFilter === 'suspended') return shop.onboarding_status === 'suspended';
     return true;
   });
 
-  const fetchShops = async () => {
+  const fetchShops = useCallback(async () => {
     try {
       setLoading(true);
       setClusterUnreachable(false);
-      const response = await superAdminClient.get('/api/v1/medical/shops');
-      if (response.data?.success) {
-        setShops(response.data.data || []);
-        if (response.data.cluster_unreachable) setClusterUnreachable(true);
-      } else {
-        throw new Error(response.data?.error || 'Failed to load');
+      setLoadError(null);
+      const { data } = await superAdminClient.get(MEDICAL_SHOPS_API);
+      if (!data?.success || !Array.isArray(data.data) || (data.cluster_unreachable && !data.data.length)) {
+        throw new Error('Incomplete shop list');
       }
+      setShops(data.data);
+      setClusterUnreachable(Boolean(data.cluster_unreachable));
     } catch (err: any) {
-      showToast(err.response?.data?.error || err.message || 'Failed to load medical shops', 'error');
+      setLoadError(err.response?.status === 403
+        ? 'This account does not have permission to view medical shops.'
+        : 'The shop list is unavailable. Check your connection and try again.');
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  useFocusEffect(useCallback(() => { fetchShops(); }, []));
+  useFocusEffect(useCallback(() => { void fetchShops(); }, [fetchShops]));
 
   const handleRowPress = (shop: MedicalShop) => {
     setSelectedShop(shop);
@@ -151,13 +166,13 @@ export default function MedicalShopsListScreen() {
     setSaving(true);
     try {
       const response = await superAdminClient.put(
-        `/api/v1/medical/shops/${selectedShop.id}`,
+        medicalShopEndpoint(selectedShop.id, selectedShop.cluster_id),
         editForm,
       );
       if (response.data?.success) {
         const updated = response.data.data as MedicalShop;
-        setShops(prev => prev.map(s => s.id === updated.id ? { ...s, ...updated } : s));
-        setSelectedShop(prev => prev ? { ...prev, ...updated } : null);
+        setShops(prev => prev.map(s => sameShop(s, selectedShop) ? { ...s, ...updated, cluster_id: s.cluster_id } : s));
+        setSelectedShop(prev => prev && sameShop(prev, selectedShop) ? { ...prev, ...updated, cluster_id: prev.cluster_id } : prev);
         setEditMode(false);
         showToast('Shop updated successfully', 'success');
       } else {
@@ -187,7 +202,7 @@ export default function MedicalShopsListScreen() {
     setSavingPassword(true);
     try {
       const response = await superAdminClient.patch(
-        `/api/v1/medical/shops/${selectedShop.id}/password`,
+        medicalShopEndpoint(selectedShop.id, selectedShop.cluster_id, 'password'),
         { password: newPassword },
       );
       if (response.data?.success) {
@@ -209,13 +224,13 @@ export default function MedicalShopsListScreen() {
     const newStatus = !selectedShop.verified;
     setActionLoading(true);
     try {
-      const response = await superAdminClient.patch(`/api/v1/medical/shops/${selectedShop.id}/verify`, {
+      const response = await superAdminClient.patch(medicalShopEndpoint(selectedShop.id, selectedShop.cluster_id, 'verify'), {
         verified: newStatus,
       });
       if (response.data?.success) {
         showToast(`Shop ${newStatus ? 'verified' : 'unverified'} successfully`, 'success');
-        setShops(prev => prev.map(s => s.id === selectedShop.id ? { ...s, verified: newStatus } : s));
-        setSelectedShop(prev => prev ? { ...prev, verified: newStatus } : null);
+        setShops(prev => prev.map(s => sameShop(s, selectedShop) ? { ...s, verified: newStatus } : s));
+        setSelectedShop(prev => prev && sameShop(prev, selectedShop) ? { ...prev, verified: newStatus } : prev);
       } else {
         throw new Error(response.data?.error || 'Failed');
       }
@@ -231,10 +246,10 @@ export default function MedicalShopsListScreen() {
     const doDelete = async () => {
       setActionLoading(true);
       try {
-        const response = await superAdminClient.delete(`/api/v1/medical/shops/${selectedShop.id}`);
+        const response = await superAdminClient.delete(medicalShopEndpoint(selectedShop.id, selectedShop.cluster_id));
         if (response.data?.success) {
           showToast('Shop deleted successfully', 'success');
-          setShops(prev => prev.filter(s => s.id !== selectedShop.id));
+          setShops(prev => prev.filter(s => !sameShop(s, selectedShop)));
           closeDrawer();
         } else {
           throw new Error(response.data?.error || 'Failed');
@@ -267,32 +282,17 @@ export default function MedicalShopsListScreen() {
     showToast('Shop ID copied to clipboard', 'success');
   };
 
-  const handleImpersonate = () => {
-    if (!selectedShop) return;
-    showToast(`Impersonating ${selectedShop.medical_name}...`, 'success');
-    closeDrawer();
-  };
-
   const getActions = (): ActionItem[] => {
     if (!selectedShop) return [];
-    return [
+    const actions: ActionItem[] = [
       {
+        availableForPos: true,
         icon: <Terminal size={18} color={colors.primary} />,
         label: 'Build Config',
         subtitle: 'Generate Tauri configuration',
         onPress: () => {
           closeDrawer();
-          router.push(`/(app)/medical/${selectedShop.id}/build-config`);
-        },
-      },
-      {
-        icon: <Eye size={18} color={colors.primary} />,
-        label: 'View Full Details',
-        subtitle: 'Shop profile, documents & history',
-        onPress: () => {
-          closeDrawer();
-          // Future: navigate to detail page
-          showToast('Detail page coming soon', 'info');
+          router.push(medicalBuildRoute(selectedShop.id, selectedShop.cluster_id));
         },
       },
       {
@@ -300,12 +300,6 @@ export default function MedicalShopsListScreen() {
         label: 'Edit Shop',
         subtitle: 'Update shop information',
         onPress: openEditMode,
-      },
-      {
-        icon: <LogIn size={18} color={colors.warning} />,
-        label: 'Impersonate',
-        subtitle: 'Login as this shop owner',
-        onPress: handleImpersonate,
       },
       {
         icon: selectedShop.verified
@@ -319,6 +313,7 @@ export default function MedicalShopsListScreen() {
         variant: selectedShop.verified ? 'default' : 'success',
       },
       {
+        availableForPos: true,
         icon: <Copy size={18} color={colors.textSecondary} />,
         label: 'Copy Shop ID',
         subtitle: selectedShop.id.slice(0, 20) + '...',
@@ -332,6 +327,7 @@ export default function MedicalShopsListScreen() {
         variant: 'danger',
       },
     ];
+    return selectedShop.source === 'pos' ? actions.filter(action => action.availableForPos) : actions;
   };
 
   const isPhone = winW < layoutTokens.mobileBreakpoint;
@@ -381,7 +377,7 @@ export default function MedicalShopsListScreen() {
             style={[st.locText, { color: colors.textSecondary }, narrowTable && st.locTextWrap]}
             numberOfLines={narrowTable ? 4 : 1}
           >
-            {item.city}, {item.state}
+            {shopLocation(item)}
           </Text>
         </View>
       ),
@@ -394,7 +390,7 @@ export default function MedicalShopsListScreen() {
         <View style={[st.locCell, narrowTable && st.locCellNarrow]}>
           <Phone size={12} color={colors.textTertiary} style={narrowTable ? { marginTop: 2 } : undefined} />
           <Text style={[st.locText, { color: colors.textSecondary }, narrowTable && st.locTextWrap]}>
-            {item.phone_number}
+            {item.phone_number || '—'}
           </Text>
         </View>
       ),
@@ -410,10 +406,11 @@ export default function MedicalShopsListScreen() {
         else if (item.onboarding_status === 'live') { obLabel = 'Live'; obVariant = 'success'; }
         else if (item.onboarding_status === 'suspended') { obLabel = 'Suspended'; obVariant = 'error'; }
 
-        let subLabel = 'Trial';
-        let subVariant: any = 'warning';
-        if (item.subscription_status === 'active') { subLabel = 'Active'; subVariant = 'success'; }
-        else if (item.subscription_status === 'expired' || item.subscription_status === 'suspended') { subLabel = 'Expired'; subVariant = 'error'; }
+        const status = item.subscription_status;
+        const subLabel = status ? status.charAt(0).toUpperCase() + status.slice(1) : 'No status';
+        const subVariant = status === 'active' ? 'success'
+          : ['expired', 'suspended', 'cancelled'].includes(status || '') ? 'error'
+          : status === 'trial' ? 'warning' : 'info';
 
         return (
           <View style={{ gap: 4 }}>
@@ -428,7 +425,7 @@ export default function MedicalShopsListScreen() {
       render: (item) => (
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4 }}>
           {!isPhone && (
-            <Pressable accessibilityLabel="Open build configuration" accessibilityRole="button" onPress={() => router.push(`/(app)/medical/${item.id}/build-config`)} style={st.iconButton}>
+            <Pressable accessibilityLabel="Open build configuration" accessibilityRole="button" onPress={() => router.push(medicalBuildRoute(item.id, item.cluster_id))} style={st.iconButton}>
               <Terminal size={16} color={colors.textSecondary} />
             </Pressable>
           )}
@@ -451,13 +448,14 @@ export default function MedicalShopsListScreen() {
       <View style={shellMobile ? { flex: 1, paddingHorizontal: 12 } : { flex: 1 }}>
       <ScreenHeader
         title="Medical Shops"
-        subtitle={`${shops.length} shops`}
+        subtitle={loading ? 'Loading shops…' : loadError ? 'Unable to load shops'
+          : `${shops.length} ${shops.length === 1 ? 'shop' : 'shops'}${clusterUnreachable ? ' shown' : ''}`}
         rightAction={
           <Button
             title="Add Shop"
             leftIcon={<Plus size={narrowTable ? 18 : 16} color="#fff" />}
             size={narrowTable ? 'md' : 'sm'}
-            onPress={() => router.push('/medical/add' as any)}
+            onPress={() => router.push(MEDICAL_ADD_ROUTE)}
             style={narrowTable ? ({ width: '100%', minHeight: 44 } as const) : undefined}
           />
         }
@@ -467,44 +465,51 @@ export default function MedicalShopsListScreen() {
         <View style={{ backgroundColor: colors.errorDim, borderColor: colors.errorDim, borderWidth: 1, padding: 12, borderRadius: 12, marginHorizontal: 16, marginBottom: 16, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <Text style={{ fontSize: 18 }}>⚠️</Text>
           <Text style={{ color: colors.error, fontSize: 13, flex: 1 }}>
-            Warning: One or more clusters are unreachable. Partial data is being shown.
+            Some shops could not be loaded. The list may be incomplete.
           </Text>
+          <Button title="Retry" size="sm" variant="outline" onPress={fetchShops} />
         </View>
       )}
 
-      <View style={[st.filterBar, { backgroundColor: isDark ? experienceColors.dark.surface : brandColors.paperDeep, borderColor: colors.border }]}>
-        {(['all', 'pending', 'live', 'suspended']).map((filter) => {
-          const active = statusFilter === filter;
-          let label = filter.charAt(0).toUpperCase() + filter.slice(1);
-          return (
-            <Pressable accessibilityRole="button"
-              key={filter}
-              onPress={() => setStatusFilter(filter)}
-              style={[st.filterPill, active && { backgroundColor: colors.primaryFill }]}
-            >
-              <Text style={[st.filterText, active ? { color: '#FFF' } : { color: colors.textSecondary }]}>
-                {label}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
+      {loadError ? (
+        <EmptyState title="Couldn’t load medical shops" description={loadError} actionLabel="Retry" onAction={fetchShops} />
+      ) : (
+        <>
+          <View style={[st.filterBar, { backgroundColor: isDark ? experienceColors.dark.surface : brandColors.paperDeep, borderColor: colors.border }]}>
+            {(['all', 'pending', 'live', 'suspended']).map((filter) => {
+              const active = statusFilter === filter;
+              let label = filter.charAt(0).toUpperCase() + filter.slice(1);
+              return (
+                <Pressable accessibilityRole="button"
+                  key={filter}
+                  onPress={() => setStatusFilter(filter)}
+                  style={[st.filterPill, active && { backgroundColor: colors.primaryFill }]}
+                >
+                  <Text style={[st.filterText, active ? { color: '#FFF' } : { color: colors.textSecondary }]}>
+                    {label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
 
-      <DataTable
-        columns={columns}
-        data={filteredShops}
-        keyExtractor={(item) => item.id}
-        loading={loading}
-        narrowLayout="cards"
-        searchPlaceholder="Search shops..."
-        searchKeys={['medical_name', 'owner_name', 'city', 'state']}
-        emptyTitle="No medical shops"
-        emptyDescription="Register your first medical shop to get started"
-        emptyIcon={<Store size={32} color={colors.textTertiary} />}
-        emptyActionLabel="Add Shop"
-        onEmptyAction={() => router.push('/medical/add' as any)}
-        onRowPress={handleRowPress}
-      />
+          <DataTable
+            columns={columns}
+            data={filteredShops}
+            keyExtractor={(item) => `${item.cluster_id}:${item.id}`}
+            loading={loading}
+            narrowLayout="cards"
+            searchPlaceholder="Search shops..."
+            searchKeys={['medical_name', 'owner_name', 'city', 'state', 'address_line_1', 'phone_number']}
+            emptyTitle={statusFilter === 'all' ? 'No medical shops' : 'No shops match this status'}
+            emptyDescription={statusFilter === 'all' ? 'Register your first medical shop to get started' : 'Choose another status or show all shops.'}
+            emptyIcon={<Store size={32} color={colors.textTertiary} />}
+            emptyActionLabel={statusFilter === 'all' ? 'Add Shop' : 'Show all shops'}
+            onEmptyAction={() => statusFilter === 'all' ? router.push(MEDICAL_ADD_ROUTE) : setStatusFilter('all')}
+            onRowPress={handleRowPress}
+          />
+        </>
+      )}
       </View>
 
       {/* ── Shop Options / Edit Drawer ── */}
@@ -528,8 +533,8 @@ export default function MedicalShopsListScreen() {
               <Text style={[st.shopOwner, { color: colors.textSecondary }]}>{selectedShop.owner_name}</Text>
               <View style={{ marginTop: 8 }}>
                 <Badge
-                  label={selectedShop.verified ? 'Verified' : 'Pending Verification'}
-                  variant={selectedShop.verified ? 'success' : 'warning'}
+                  label={selectedShop.source === 'pos' ? 'Medical POS · Read only' : selectedShop.verified ? 'Verified' : 'Pending Verification'}
+                  variant={selectedShop.source === 'pos' ? 'info' : selectedShop.verified ? 'success' : 'warning'}
                   dot
                 />
               </View>
@@ -541,25 +546,25 @@ export default function MedicalShopsListScreen() {
               borderColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)',
             }]}>
               {[
-                { icon: <MapPin size={14} color={colors.textTertiary} />, label: 'Location', value: `${selectedShop.city}, ${selectedShop.state}` },
+                { icon: <MapPin size={14} color={colors.textTertiary} />, label: 'Location', value: shopLocation(selectedShop) },
                 { icon: <Phone size={14} color={colors.textTertiary} />, label: 'Phone', value: selectedShop.phone_number },
                 ...(selectedShop.gst_number ? [{ icon: <FileText size={14} color={colors.textTertiary} />, label: 'GST', value: selectedShop.gst_number }] : []),
                 ...(selectedShop.drug_license_number ? [{ icon: <Hash size={14} color={colors.textTertiary} />, label: 'Drug License', value: selectedShop.drug_license_number }] : []),
                 { icon: <Calendar size={14} color={colors.textTertiary} />, label: 'Registered', value: formatDate(selectedShop.created_at) },
-                { icon: <Building2 size={14} color={colors.textTertiary} />, label: 'Plan', value: selectedShop.plan || 'trial' },
-                { icon: <Hash size={14} color={colors.textTertiary} />, label: 'Amount Paid', value: `₹${selectedShop.amount_paid || 0}` },
+                { icon: <Building2 size={14} color={colors.textTertiary} />, label: 'Plan', value: selectedShop.plan || '—' },
+                ...(selectedShop.amount_paid != null ? [{ icon: <Hash size={14} color={colors.textTertiary} />, label: 'Amount Paid', value: `₹${selectedShop.amount_paid}` }] : []),
               ].map((info, i) => (
                 <View key={i} style={[st.infoRow, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: isDark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.06)' }]}>
                   <View style={st.infoLeft}>
                     {info.icon}
                     <Text style={[st.infoLabel, { color: colors.textTertiary }]}>{info.label}</Text>
                   </View>
-                  <Text style={[st.infoValue, { color: colors.textPrimary }]} numberOfLines={1}>{info.value || '—'}</Text>
+                  <Text style={[st.infoValue, { color: colors.textPrimary }]} numberOfLines={info.label === 'Location' ? 4 : 1}>{info.value || '—'}</Text>
                 </View>
               ))}
             </View>
 
-            <MedicalShopSubscriptionPanel shopId={selectedShop.id} />
+            <MedicalShopSubscriptionPanel shopId={selectedShop.id} clusterId={selectedShop.cluster_id} readOnly={selectedShop.source === 'pos'} />
 
             {/* Actions */}
             <Text style={[st.sectionTitle, { color: colors.textTertiary }]}>ACTIONS</Text>

@@ -1,3 +1,4 @@
+import { medicalShopEndpoint } from '../../utils/medicalRoutes';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   View,
@@ -32,6 +33,8 @@ const BILLING = ['monthly', 'annual'] as const;
 
 interface Props {
   shopId: string;
+  clusterId?: string;
+  readOnly?: boolean;
 }
 
 function isoDateOnly(iso?: string | null): string {
@@ -51,7 +54,7 @@ function toIsoEndOfDay(dateStr: string): string | null {
   return d.toISOString();
 }
 
-export function MedicalShopSubscriptionPanel({ shopId }: Props) {
+export function MedicalShopSubscriptionPanel({ shopId, clusterId, readOnly = false }: Props) {
   const { colors, isDark } = useTheme();
   const { showToast } = useToast();
   const [loading, setLoading] = useState(true);
@@ -70,7 +73,7 @@ export function MedicalShopSubscriptionPanel({ shopId }: Props) {
     setLoading(true);
     setLoadError(null);
     try {
-      const res = await superAdminClient.get(`/api/v1/medical/shops/${shopId}/subscription`);
+      const res = await superAdminClient.get(medicalShopEndpoint(shopId, clusterId, 'subscription'));
       if (!res.data?.success) throw new Error(res.data?.error || 'Failed to load');
       const payload = res.data.data as MedicalShopSubscriptionResponse;
       setData(payload);
@@ -92,7 +95,7 @@ export function MedicalShopSubscriptionPanel({ shopId }: Props) {
       setData(null);
       if (status === 404) {
         setLoadError(
-          'Subscription API not found (404). Use a SuperAdmin Backend that includes /api/v1/medical/shops/:id/subscription, and set EXPO_PUBLIC_SUPERADMIN_API_URL — on Android emulator use http://10.0.2.2:PORT (your machine’s loopback). Rebuild the app after changing .env.',
+          e.response?.data?.error || 'Subscription details could not be found for this shop.',
         );
       } else if (status === 401) {
         setLoadError(
@@ -105,14 +108,14 @@ export function MedicalShopSubscriptionPanel({ shopId }: Props) {
     } finally {
       setLoading(false);
     }
-  }, [shopId, showToast]);
+  }, [shopId, clusterId, showToast]);
 
   useEffect(() => {
     load();
   }, [load]);
 
   const handleSave = async () => {
-    if (!data?.linked) return;
+    if (readOnly || !data?.linked) return;
     setSaving(true);
     try {
       const body: Record<string, unknown> = {
@@ -139,7 +142,7 @@ export function MedicalShopSubscriptionPanel({ shopId }: Props) {
         body.trial_end = iso;
       }
 
-      const res = await superAdminClient.patch(`/api/v1/medical/shops/${shopId}/subscription`, body);
+      const res = await superAdminClient.patch(medicalShopEndpoint(shopId, clusterId, 'subscription'), body);
       if (!res.data?.success) throw new Error(res.data?.error || 'Save failed');
       showToast('Subscription updated', 'success');
       await load();
@@ -233,104 +236,112 @@ export function MedicalShopSubscriptionPanel({ shopId }: Props) {
         </View>
       )}
 
-      <Text style={[st.sectionLabel, { color: colors.textTertiary }]}>Plan</Text>
-      {plans.length > 0 ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.chips}>
-          {plans.map((p) => {
-            const active = planName === p.name;
-            return (
-              <Pressable accessibilityRole="button"
-                key={p.id}
-                onPress={() => setPlanName(p.name)}
-                style={[
-                  st.chip,
-                  {
-                    backgroundColor: active ? `${colors.primary}22` : isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.04)',
-                    borderColor: active ? colors.primary : isDark ? 'rgba(255,255,255,0.1)' : colors.border,
-                  },
-                ]}
-              >
-                <Text style={[st.chipText, { color: active ? colors.primary : colors.textPrimary }]} numberOfLines={1}>
-                  {p.display_name || p.name}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
+      {readOnly ? (
+        <Text style={[st.muted, { color: colors.textSecondary }]}>
+          {data.subscription ? 'Manage this subscription in Medical POS.' : 'No subscription record in Medical POS.'}
+        </Text>
       ) : (
-        <Input
-          label="Plan name (e.g. trial, basic, pro)"
-          placeholder="trial"
-          value={planName}
-          onChangeText={setPlanName}
-          autoCapitalize="none"
-          containerStyle={{ marginBottom: 8 }}
-        />
+        <>
+          <Text style={[st.sectionLabel, { color: colors.textTertiary }]}>Plan</Text>
+          {plans.length > 0 ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.chips}>
+              {plans.map((p) => {
+                const active = planName === p.name;
+                return (
+                  <Pressable accessibilityRole="button"
+                    key={p.id}
+                    onPress={() => setPlanName(p.name)}
+                    style={[
+                      st.chip,
+                      {
+                        backgroundColor: active ? `${colors.primary}22` : isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.04)',
+                        borderColor: active ? colors.primary : isDark ? 'rgba(255,255,255,0.1)' : colors.border,
+                      },
+                    ]}
+                  >
+                    <Text style={[st.chipText, { color: active ? colors.primary : colors.textPrimary }]} numberOfLines={1}>
+                      {p.display_name || p.name}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          ) : (
+            <Input
+              label="Plan name (e.g. trial, basic, pro)"
+              placeholder="trial"
+              value={planName}
+              onChangeText={setPlanName}
+              autoCapitalize="none"
+              containerStyle={{ marginBottom: 8 }}
+            />
+          )}
+
+          <Text style={[st.sectionLabel, { color: colors.textTertiary }]}>Status</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.chips}>
+            {STATUSES.map((s) => {
+              const active = status === s;
+              return (
+                <Pressable accessibilityRole="button"
+                  key={s}
+                  onPress={() => setStatus(s)}
+                  style={[
+                    st.chip,
+                    {
+                      backgroundColor: active ? `${colors.primary}22` : isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.04)',
+                      borderColor: active ? colors.primary : isDark ? 'rgba(255,255,255,0.1)' : colors.border,
+                    },
+                  ]}
+                >
+                  <Text style={[st.chipText, { color: active ? colors.primary : colors.textPrimary }]}>{s}</Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+
+          <Text style={[st.sectionLabel, { color: colors.textTertiary }]}>Billing</Text>
+          <View style={st.billingRow}>
+            {BILLING.map((b) => {
+              const active = billingCycle === b;
+              return (
+                <Pressable accessibilityRole="button"
+                  key={b}
+                  onPress={() => setBillingCycle(b)}
+                  style={[
+                    st.billingChip,
+                    {
+                      flex: 1,
+                      backgroundColor: active ? `${colors.primary}22` : isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.04)',
+                      borderColor: active ? colors.primary : isDark ? 'rgba(255,255,255,0.1)' : colors.border,
+                    },
+                  ]}
+                >
+                  <Text style={[st.chipText, { color: active ? colors.primary : colors.textPrimary }]}>{b}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <Input
+            label="Current period end (YYYY-MM-DD)"
+            placeholder="e.g. 2026-12-31"
+            value={periodEnd}
+            onChangeText={setPeriodEnd}
+            autoCapitalize="none"
+            containerStyle={{ marginBottom: 12 }}
+          />
+          <Input
+            label="Trial end (YYYY-MM-DD)"
+            placeholder="Optional"
+            value={trialEnd}
+            onChangeText={setTrialEnd}
+            autoCapitalize="none"
+            containerStyle={{ marginBottom: 8 }}
+          />
+
+          <Button title="Save subscription" onPress={handleSave} loading={saving} style={{ marginTop: 8 }} />
+        </>
       )}
-
-      <Text style={[st.sectionLabel, { color: colors.textTertiary }]}>Status</Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.chips}>
-        {STATUSES.map((s) => {
-          const active = status === s;
-          return (
-            <Pressable accessibilityRole="button"
-              key={s}
-              onPress={() => setStatus(s)}
-              style={[
-                st.chip,
-                {
-                  backgroundColor: active ? `${colors.primary}22` : isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.04)',
-                  borderColor: active ? colors.primary : isDark ? 'rgba(255,255,255,0.1)' : colors.border,
-                },
-              ]}
-            >
-              <Text style={[st.chipText, { color: active ? colors.primary : colors.textPrimary }]}>{s}</Text>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
-
-      <Text style={[st.sectionLabel, { color: colors.textTertiary }]}>Billing</Text>
-      <View style={st.billingRow}>
-        {BILLING.map((b) => {
-          const active = billingCycle === b;
-          return (
-            <Pressable accessibilityRole="button"
-              key={b}
-              onPress={() => setBillingCycle(b)}
-              style={[
-                st.billingChip,
-                {
-                  flex: 1,
-                  backgroundColor: active ? `${colors.primary}22` : isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.04)',
-                  borderColor: active ? colors.primary : isDark ? 'rgba(255,255,255,0.1)' : colors.border,
-                },
-              ]}
-            >
-              <Text style={[st.chipText, { color: active ? colors.primary : colors.textPrimary }]}>{b}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
-
-      <Input
-        label="Current period end (YYYY-MM-DD)"
-        placeholder="e.g. 2026-12-31"
-        value={periodEnd}
-        onChangeText={setPeriodEnd}
-        autoCapitalize="none"
-        containerStyle={{ marginBottom: 12 }}
-      />
-      <Input
-        label="Trial end (YYYY-MM-DD)"
-        placeholder="Optional"
-        value={trialEnd}
-        onChangeText={setTrialEnd}
-        autoCapitalize="none"
-        containerStyle={{ marginBottom: 8 }}
-      />
-
-      <Button title="Save subscription" onPress={handleSave} loading={saving} style={{ marginTop: 8 }} />
 
       {data.invoices && data.invoices.length > 0 && (
         <>

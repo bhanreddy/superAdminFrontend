@@ -7,19 +7,18 @@ import { CheckCircle, Circle, Copy, Terminal, Database, Server, CreditCard, Shie
 import * as Clipboard from 'expo-clipboard';
 import { useTheme } from '../../../../src/contexts/ThemeContext';
 import { getMedicalBuildConfig, updateMedicalOnboardingStatus, type MedicalBuildConfig, type MedicalOnboardingStatus } from '../../../../src/services/medicalOnboardingService';
-import { superAdminClient } from '../../../../src/api/superAdminClient';
+import { MEDICAL_LIST_ROUTE } from '../../../../src/utils/medicalRoutes';
 import { ScreenHeader } from '../../../../src/components/ui/ScreenHeader';
 import { Button } from '../../../../src/components/ui/Button';
 import { EmptyState } from '../../../../src/components/ui/EmptyState';
 
 export default function MedicalBuildConfigScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, cluster_id: clusterId } = useLocalSearchParams<{ id: string; cluster_id?: string }>();
   const { colors, isDark } = useTheme();
   const router = useRouter();
 
   const [loading, setLoading] = useState(true);
   const [config, setConfig] = useState<MedicalBuildConfig | null>(null);
-  const [shop, setShop] = useState<any>(null);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
 
@@ -29,31 +28,23 @@ export default function MedicalBuildConfigScreen() {
   const [razorpayChecked, setRazorpayChecked] = useState(false);
 
   useEffect(() => {
+    let active = true;
     async function loadData() {
-      setLoading(true); setError('');
+      setLoading(true);
+      setError('');
+      setConfig(null);
       try {
-        const [configData, shopResponse] = await Promise.all([
-          getMedicalBuildConfig(id),
-          superAdminClient.get(`/api/v1/medical/shops`) // We filter manually since get single is not exposed easily via API wrapper, but let's fetch from the generic list or subscription route? Wait, I'll fetch from subscription or shops. Actually, we can just use the config since it has everything, but we need shop details like onboarding_status. Let's try to get the shop from the list.
-        ]);
-        setConfig(configData);
-        // Find shop in the list
-        const foundShop = shopResponse.data?.data?.find((s: any) => s.id === id);
-        if (foundShop) {
-          setShop(foundShop);
-        } else {
-          // fallback, maybe use config.env_file values
-          setShop({ id, onboarding_status: 'pending_build' });
-        }
-      } catch (error) {
-        console.error('Failed to load build config', error);
-        setError('Could not load this shop’s build configuration. Check your connection and retry.');
+        const data = await getMedicalBuildConfig(id, clusterId);
+        if (active) setConfig(data);
+      } catch {
+        if (active) setError('Could not load this shop’s build configuration. Check your connection and retry.');
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     }
-    loadData();
-  }, [id, attempt]);
+    void loadData();
+    return () => { active = false; };
+  }, [id, clusterId, attempt]);
 
   const copyToClipboard = async (text: string, description: string) => {
     await Clipboard.setStringAsync(text);
@@ -62,8 +53,9 @@ export default function MedicalBuildConfigScreen() {
 
   const handleStatusUpdate = async (status: MedicalOnboardingStatus) => {
     try {
-      await updateMedicalOnboardingStatus(id, status);
-      setShop((prev: any) => ({ ...prev, onboarding_status: status }));
+      if (!config?.shop) return;
+      await updateMedicalOnboardingStatus(id, status, config.shop.cluster_id);
+      setConfig(current => current === config ? { ...current, shop: { ...current.shop, onboarding_status: status } } : current);
     } catch (err) {
       Alert.alert('Error', 'Failed to update onboarding status');
     }
@@ -77,8 +69,9 @@ export default function MedicalBuildConfigScreen() {
     );
   }
 
-  if (error || !config || !shop) return <EmptyState title="Build configuration unavailable" description={error || 'No configuration was returned for this shop.'} actionLabel="Try again" onAction={() => setAttempt(value => value + 1)} />;
+  if (error || !config?.shop) return <EmptyState title="Build configuration unavailable" description={error || 'No configuration was returned for this shop.'} actionLabel="Try again" onAction={() => setAttempt(value => value + 1)} />;
 
+  const { shop } = config;
   const currentStatus = shop.onboarding_status || 'pending_build';
 
   return (
@@ -97,13 +90,13 @@ export default function MedicalBuildConfigScreen() {
           <StatusStep
             label="App Delivered"
             completed={currentStatus === 'app_delivered' || currentStatus === 'live'}
-            onPress={() => handleStatusUpdate('app_delivered')}
+            onPress={shop.source === 'pos' ? undefined : () => handleStatusUpdate('app_delivered')}
             colors={colors}
           />
           <StatusStep
             label="Live"
             completed={currentStatus === 'live'}
-            onPress={() => handleStatusUpdate('live')}
+            onPress={shop.source === 'pos' ? undefined : () => handleStatusUpdate('live')}
             colors={colors}
           />
         </View>
@@ -113,7 +106,7 @@ export default function MedicalBuildConfigScreen() {
       <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
         <View style={styles.cardHeader}>
           <Text style={[styles.cardTitle, { color: colors.textPrimary, marginBottom: 0 }]}>2. Subscription Info</Text>
-          <Button title="Manage shops" size="sm" variant="secondary" onPress={() => router.push('/(app)/medical/list' as any)} />
+          <Button title="Manage shops" size="sm" variant="secondary" onPress={() => router.push(MEDICAL_LIST_ROUTE)} />
         </View>
         <View style={styles.infoRow}>
           <CreditCard size={18} color={colors.textSecondary} />
@@ -141,7 +134,7 @@ export default function MedicalBuildConfigScreen() {
         <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>3. Assigned Cluster Info</Text>
         <View style={styles.infoRow}>
           <Server size={18} color={colors.textSecondary} />
-          <Text style={[styles.infoText, { color: colors.textPrimary }]}>Cluster ID: {shop.cluster_id || 'cluster_a'}</Text>
+          <Text style={[styles.infoText, { color: colors.textPrimary }]}>Cluster ID: {shop.cluster_id}</Text>
         </View>
         <View style={styles.infoRow}>
           <Database size={18} color={colors.textSecondary} />

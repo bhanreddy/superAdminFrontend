@@ -1,5 +1,6 @@
+import { MEDICAL_SHOPS_API, medicalBuildRoute } from '../../../src/utils/medicalRoutes';
 import { workspaceUi } from '../../../src/constants/layout';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -17,7 +18,7 @@ import { Button } from '../../../src/components/ui/Button';
 import { superAdminClient } from '../../../src/api/superAdminClient';
 import { crmService } from '../../../src/services/crmService';
 import { updateEnquiry } from '../../../src/services/founderSupabase';
-import { Building2, FileText, Phone, MapPin, ShieldCheck, Server, Key } from 'lucide-react-native';
+import { Building2, FileText, MapPin, ShieldCheck, Server } from 'lucide-react-native';
 import { getMedicalClusterAssignment } from '../../../src/services/medicalOnboardingService';
 import { ClusterConfig } from '../../../src/config/clusters';
 import { useToast } from '../../../src/components/ui/Toast';
@@ -37,6 +38,7 @@ export default function AddMedicalShopScreen() {
   const accountId = asStr(params.accountId);
 
   const [loading, setLoading] = useState(false);
+  const submitting = useRef(false);
   const [formData, setFormData] = useState({
     medical_name: asStr(params.organization) || asStr(params.name),
     owner_name: asStr(params.name),
@@ -71,11 +73,13 @@ export default function AddMedicalShopScreen() {
       setClusterLoading(true);
       setClusterError(null);
       const cluster = await getMedicalClusterAssignment();
+      if (!cluster?.cluster_id) throw new Error('Missing cluster assignment');
       setAssignedCluster(cluster);
     } catch (err: any) {
+      setAssignedCluster(null);
       setClusterError(
         err.response?.data?.error ||
-        'All clusters are at medical capacity. Go to Cluster Management to add a new cluster.'
+        'Could not check available clusters. Check your connection and retry.'
       );
     } finally {
       setClusterLoading(false);
@@ -87,6 +91,7 @@ export default function AddMedicalShopScreen() {
   };
 
   const handleSubmit = async () => {
+    if (submitting.current) return;
     // Basic validation
     if (
       !formData.medical_name ||
@@ -99,30 +104,35 @@ export default function AddMedicalShopScreen() {
       !formData.city ||
       !formData.state ||
       !formData.pincode ||
-      !formData.phone_number
+      !formData.phone_number ||
+      !formData.amount_paid.trim()
     ) {
       showToast('Please fill out all required fields.', 'error', 3000);
       return;
     }
 
     if (!assignedCluster) {
-      showToast('No cluster assigned. Please resolve cluster capacity issues first.', 'error', 4000);
+      showToast('Retry cluster assignment before registering the shop.', 'error', 4000);
       return;
     }
 
     try {
+      submitting.current = true;
       setLoading(true);
-      const response = await superAdminClient.post('/api/v1/medical/shops', formData, {
+      const response = await superAdminClient.post(MEDICAL_SHOPS_API, formData, {
         timeout: 60000,
       });
+      const shop = response.data?.data;
       if (response.data?.success) {
-        // Close the CRM loop for accepted enquiries (best-effort).
-        const shopId = response.data.data?.id;
+        if (!shop?.id || !shop.clinic_id || shop.role !== 'OWNER') {
+          throw new Error('Owner access could not be confirmed. Check the shop before trying again.');
+        }
+        // Close the CRM loop only after the owner and clinic are linked.
         if (accountId) {
           try {
             await crmService.linkAccountToTenant(accountId, {
-              external_client_id: shopId ? String(shopId) : undefined,
-              cluster_id: assignedCluster?.cluster_id,
+              external_client_id: String(shop.id),
+              cluster_id: shop.cluster_id || assignedCluster.cluster_id,
             });
           } catch (linkErr) {
             console.warn('CRM account link failed:', linkErr);
@@ -135,16 +145,18 @@ export default function AddMedicalShopScreen() {
             console.warn('Enquiry close failed:', closeErr);
           }
         }
-        showToast('Medical shop registered successfully!', 'success', 3000);
-        router.replace(`/(app)/medical/${response.data.data.id}/build-config`);
+        showToast('Medical shop and owner login created.', 'success', 3000);
+        router.replace(medicalBuildRoute(shop.id, shop.cluster_id));
       } else {
         throw new Error(response.data?.error || 'Registration failed');
       }
     } catch (error: any) {
-      const msg =
-        error.response?.data?.error || error.message || 'Failed to register the medical shop.';
+      const msg = error.request && !error.response
+        ? 'Registration could not be confirmed. Check Medical Shops before retrying.'
+        : error.response?.data?.error || error.message || 'Failed to register the medical shop.';
       showToast(msg, 'error', 5000);
     } finally {
+      submitting.current = false;
       setLoading(false);
     }
   };
@@ -157,7 +169,7 @@ export default function AddMedicalShopScreen() {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <View style={[styles.container, { backgroundColor: colors.background }]}>
-        <ScreenHeader title="Register Medical Shop" subtitle="Add to Project B database" />
+        <ScreenHeader title="Register Medical Shop" subtitle="The first account owns this shop." />
 
         <ScrollView
           style={styles.scrollView}
@@ -178,8 +190,9 @@ export default function AddMedicalShopScreen() {
               </View>
             ) : clusterError ? (
               <View style={{ paddingVertical: 4 }}>
-                <Text style={{ color: colors.error, fontWeight: '600', marginBottom: 4 }}>Capacity Reached</Text>
+                <Text style={{ color: colors.error, fontWeight: '600', marginBottom: 4 }}>No cluster assigned</Text>
                 <Text style={{ color: colors.textSecondary, fontSize: 13, lineHeight: 18 }}>{clusterError}</Text>
+                <Button title="Retry" size="sm" variant="outline" onPress={loadCluster} style={{ marginTop: 12 }} />
               </View>
             ) : assignedCluster ? (
               <View style={{ paddingVertical: 4 }}>
@@ -196,7 +209,7 @@ export default function AddMedicalShopScreen() {
           {/* Identity Section */}
           <View style={styles.sectionHeader}>
             <Building2 size={20} color="#6C63FF" />
-            <Text style={sectionLabelStyle}>Identity & Login</Text>
+            <Text style={sectionLabelStyle}>Shop & Owner Login</Text>
           </View>
           <View style={[styles.card, { backgroundColor: isDark ? 'rgba(255,255,255,0.03)' : colors.surface, borderColor: isDark ? 'rgba(255,255,255,0.08)' : colors.border }]}>
             <Input
@@ -212,16 +225,16 @@ export default function AddMedicalShopScreen() {
               onChangeText={(t) => handleChange('owner_name', t)}
             />
             <Input
-              label="Email *"
-              placeholder="admin@pharmacy.com"
+              label="Owner Email *"
+              placeholder="owner@pharmacy.com"
               keyboardType="email-address"
               autoCapitalize="none"
               value={formData.email}
               onChangeText={(t) => handleChange('email', t)}
             />
             <Input
-              label="Password *"
-              placeholder="Create a password to login"
+              label="Owner Password *"
+              placeholder="Use 8 to 128 characters"
               secureTextEntry
               value={formData.password}
               onChangeText={(t) => handleChange('password', t)}
@@ -242,7 +255,7 @@ export default function AddMedicalShopScreen() {
           <View style={[styles.card, { backgroundColor: isDark ? 'rgba(255,255,255,0.03)' : colors.surface, borderColor: isDark ? 'rgba(255,255,255,0.08)' : colors.border }]}>
             <Input
               label="GST Number *"
-              placeholder="Enter GSTIN"
+              placeholder="Enter the 15-character GSTIN"
               autoCapitalize="characters"
               value={formData.gst_number}
               onChangeText={(t) => handleChange('gst_number', t)}
@@ -353,7 +366,7 @@ export default function AddMedicalShopScreen() {
             title="Register Shop"
             onPress={handleSubmit}
             loading={loading}
-            disabled={clusterLoading || !!clusterError}
+            disabled={loading || clusterLoading || !assignedCluster}
             style={{ marginTop: 24, marginBottom: 40 }}
           />
         </ScrollView>
