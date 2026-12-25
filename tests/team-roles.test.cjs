@@ -54,6 +54,9 @@ test('technical roles keep the appropriate manager and have editable specialist 
   );
   assert.ok(titlesFor('TECHNICAL_INTERN').some((t) => t.title === 'Mobile Intern'));
   assert.ok(titlesFor('SOFTWARE_ENGINEER').some((t) => t.title === 'Backend Engineer'));
+  assert.ok(titlesFor('QA').some((t) => t.title === 'QA Automation Engineer'));
+  assert.ok(titlesFor('DEPLOYMENT_MANAGER').some((t) => t.title === 'Release Manager'));
+  assert.ok(titlesFor('TECHNICAL_SUPPORT').some((t) => t.title === 'Integration Support Engineer'));
   assert.equal(suggestedWorkforce('TECHNICAL_INTERN'), 'intern');
   assert.equal(suggestedWorkforce('SOFTWARE_ENGINEER'), 'employee');
   assert.equal(suggestedWorkforce('TASK_CONTRIBUTOR'), '');

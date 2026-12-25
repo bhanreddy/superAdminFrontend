@@ -18,7 +18,7 @@ import {
   LogOut,
   MessageCircle,
 } from 'lucide-react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useAuth } from '../../hooks/useAuth';
 import { useCluster } from '../../contexts/ClusterContext';
@@ -182,7 +182,8 @@ export const TopBar = React.memo(function TopBar({
         )}
         <WorkspaceProfile key={`${selectedCluster?.cluster_id}:${user?.id}`} name={name} email={user?.email || currentAdmin?.email}
           accountId={user?.id || ''} role={roleLabel} employeeId={employeeId}
-          workspace={selectedCluster?.label || 'SuperAdmin'} compact={width < 900} />
+          workspace={selectedCluster?.label || 'SuperAdmin'} compact={width < 900}
+          onChangePassword={() => router.push((role === 'CA' || role === 'CA_LEAD' ? '/(app)/books/account' : '/(app)/account') as Href)} />
         <MotionPressable
           accessibilityRole="button"
           accessibilityLabel="Sign out"

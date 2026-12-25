@@ -1,5 +1,5 @@
 import React, { useId, useRef, useState, type CSSProperties } from 'react';
-import { Camera, ContactRound, Moon, RotateCw, Sun, X } from 'lucide-react-native';
+import { Camera, ChevronRight, ContactRound, KeyRound, Moon, RotateCw, Sun, X } from 'lucide-react-native';
 import { useTheme } from '../../../contexts/ThemeContext';
 import { salesColors } from '../../../constants/experienceColors';
 import { lanyardBrand, profileDetails, profileInitials, type WorkspaceProfileProps } from './profileDetails';
@@ -133,6 +133,12 @@ export function WorkspaceProfile(profile: WorkspaceProfileProps) {
                   }} />
               </div>
               <p className="workspace-id-photo-status" role="status" data-error={notice?.error || undefined}>{notice?.text}</p>
+              {profile.onChangePassword && <button type="button" className="workspace-id-photo-row workspace-id-password"
+                onClick={() => { dialog.current?.close(); profile.onChangePassword?.(); }}>
+                <span className="workspace-id-photo-icon" aria-hidden><KeyRound size={19} /></span>
+                <span>Change password</span>
+                <ChevronRight size={17} aria-hidden />
+              </button>}
             </div>}
           </div>
         </div>

@@ -6,6 +6,7 @@ export interface WorkspaceProfileProps {
   employeeId?: string | null;
   accountId: string;
   compact: boolean;
+  onChangePassword?: () => void;
 }
 
 export const lanyardBrand = 'NEXSYRUS';

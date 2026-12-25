@@ -98,7 +98,7 @@ export default function SupportDashboard() {
 
   const loadData = useCallback(async () => {
     try {
-      const res: any = await superAdminApi.getSupportTickets();
+      const res: any = await superAdminApi.getSupportTickets({ scope: isManager ? 'assigned' : 'mine' });
       const list = Array.isArray(res)
         ? res
         : Array.isArray(res?.data)
@@ -111,7 +111,7 @@ export default function SupportDashboard() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [isManager]);
 
   useEffect(() => {
     loadData();

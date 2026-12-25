@@ -46,9 +46,9 @@ export const roleHints: Partial<Record<Role, string>> = {
   TECHNICAL_INTERN: 'Works on assigned intern tasks under a technical lead or administrator.',
   TECHNICAL_MANAGER: 'Assigns tasks and reviews others’ work within approved products or teams.',
   TASK_CONTRIBUTOR: 'Works on assigned tasks within approved products or teams.',
-  QA: 'Can view assigned schools, build information and configuration. Use Technical Intern for a QA intern.',
-  DEPLOYMENT_MANAGER: 'Can trigger and approve builds and approve deployments.',
-  TECHNICAL_SUPPORT: 'Handles support tickets and requirements for assigned schools.',
+  QA: 'Tests assigned work and reviews evidence when named as the reviewer. Can inspect builds for assigned schools.',
+  DEPLOYMENT_MANAGER: 'Contributes to release tasks and can generate build packages for assigned schools.',
+  TECHNICAL_SUPPORT: 'Handles assigned school tickets and requirements, and contributes to assigned engineering tasks.',
   FOUNDER: 'Full platform access, including user management and all products.',
 };
 
@@ -69,7 +69,25 @@ const employeeSpecialties = [...commonSpecialties, 'Technical', 'POS', 'Producti
 export function specialtiesFor(role: Role) {
   return role === 'TECHNICAL_INTERN' ? internSpecialties : employeeSpecialties;
 }
+
+const specialistTitles: Partial<Record<Role, { name: string; title: string }[]>> = {
+  QA: [
+    { name: 'Test automation', title: 'QA Automation Engineer' },
+    { name: 'Regression testing', title: 'QA Analyst' },
+  ],
+  DEPLOYMENT_MANAGER: [
+    { name: 'Release coordination', title: 'Release Manager' },
+    { name: 'Build engineering', title: 'Build and Release Engineer' },
+  ],
+  TECHNICAL_SUPPORT: [
+    { name: 'Application support', title: 'Application Support Engineer' },
+    { name: 'Integration support', title: 'Integration Support Engineer' },
+  ],
+};
+
 export function titlesFor(role: Role) {
+  const presets = specialistTitles[role];
+  if (presets) return presets;
   if (!['SOFTWARE_ENGINEER', 'TECHNICAL_INTERN', 'TECHNICAL_MANAGER'].includes(role)) return [];
   return specialtiesFor(role).map((name) => {
     const suffix =

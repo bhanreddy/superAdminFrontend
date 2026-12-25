@@ -170,7 +170,11 @@ export const authService = {
   },
 
   /** Change current user's password via the backend */
-  async changePassword(newPassword: string): Promise<void> {
-    await superAdminClient.post('/api/super-admin/auth/change-password', { newPassword });
+  async changePassword(newPassword: string, currentPassword?: string): Promise<void> {
+    try {
+      await superAdminClient.post('/api/super-admin/auth/change-password', { newPassword, currentPassword });
+    } catch (err: any) {
+      throw new Error(toErrorMessage(err.response?.data, 'Could not change your password. Try again.'));
+    }
   },
 };

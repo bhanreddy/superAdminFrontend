@@ -2,8 +2,8 @@
  * Founder/CRM data layer — ALL data fetched from NexSyrus backend.
  * Zero direct Supabase calls.
  */
-import { superAdminClient } from '../api/superAdminClient';
 import { founderApi } from './apiService';
+import type { ExpenseReceipt } from './expenseReceipt';
 import { currentMonthPrefix, pickSeriesRowForMonthPrefix } from '../utils/founderDashboardMetrics';
 import type {
   ActivityLogRow,
@@ -187,18 +187,16 @@ export async function rejectExpense(
 
 /** Upload receipt via the backend (server-side storage) */
 export async function uploadExpenseReceipt(
-  localUri: string,
-  founderId: string,
   expenseId: string,
-  mimeType: string,
+  receipt: ExpenseReceipt,
 ): Promise<string> {
-  const response = await fetch(localUri);
-  const blob = await response.blob();
-
-  const ext = mimeType.includes('png') ? 'png' : mimeType.includes('webp') ? 'webp' : 'jpg';
-  const file = new File([blob], `receipt.${ext}`, { type: mimeType });
-
-  const result = await founderApi.uploadReceipt(expenseId, file, founderId);
+  const body = new FormData();
+  const { file, uri, name, type } = receipt;
+  if (file) body.append('file', file, name);
+  // React Native reads multipart files directly from the cached picker URI.
+  else body.append('file', { uri, name, type } as unknown as Blob);
+  const result = await founderApi.uploadReceipt(expenseId, body);
+  if (!result?.path) throw new Error('Receipt upload was not confirmed. Please retry.');
   return result.path;
 }
 
@@ -453,10 +451,6 @@ export async function listFoundersForSettings(): Promise<FounderRow[]> {
 
 export async function setFounderActive(id: string, is_active: boolean): Promise<void> {
   await founderApi.setFounderActive(id, is_active);
-}
-
-export async function updateAuthPassword(newPassword: string): Promise<void> {
-  await superAdminClient.post('/api/super-admin/auth/change-password', { newPassword });
 }
 
 // ─── Pure Utilities (no Supabase) ───────────────────────────────────────────

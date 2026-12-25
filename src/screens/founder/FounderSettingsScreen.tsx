@@ -12,7 +12,6 @@ import {
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { ScreenHeader } from '../../components/ui/ScreenHeader';
-import { Input } from '../../components/ui/Input';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useAuth } from '../../hooks/useAuth';
 import { useFounderAuth } from '../../hooks/useFounderAuth';
@@ -21,11 +20,11 @@ import type { FounderRow } from '../../types/founder';
 import {
   ConsoleAmbientBackground,
   GlassCard,
-  PrimaryGradientButton,
   bottomTabPad,
 } from './founderUi';
 import { pressableWebStyles } from '../../utils/webPressable';
 import { FingerprintSettings } from '../../components/auth/FingerprintSecurity';
+import { ChangePasswordForm } from '../../components/auth/ChangePasswordForm';
 
 const BUDGET_LOCK_KEY = 'budget_lock';
 
@@ -42,10 +41,6 @@ export default function FounderSettingsScreen() {
   const { isSuperAdmin } = useAuth();
   const { isApprover } = useFounderAuth();
   const canManageOrgSettings = isApprover || isSuperAdmin;
-
-  const [pw, setPw] = useState('');
-  const [pw2, setPw2] = useState('');
-  const [pwLoading, setPwLoading] = useState(false);
 
   const [budgetLocked, setBudgetLocked] = useState(false);
   const [budgetLoading, setBudgetLoading] = useState(false);
@@ -100,28 +95,6 @@ export default function FounderSettingsScreen() {
     }
   };
 
-  const changePassword = async () => {
-    if (pw.length < 8) {
-      Alert.alert('Validation', 'Password must be at least 8 characters.');
-      return;
-    }
-    if (pw !== pw2) {
-      Alert.alert('Validation', 'Passwords do not match.');
-      return;
-    }
-    setPwLoading(true);
-    try {
-      await founderDb.updateAuthPassword(pw);
-      setPw('');
-      setPw2('');
-      Alert.alert('Success', 'Password updated.');
-    } catch (e: any) {
-      Alert.alert('Error', e?.message || 'Password update failed');
-    } finally {
-      setPwLoading(false);
-    }
-  };
-
   const toggleFounder = (f: FounderRow) => {
     Alert.alert(
       f.is_active ? 'Deactivate founder?' : 'Activate founder?',
@@ -156,25 +129,7 @@ export default function FounderSettingsScreen() {
         <FingerprintSettings />
         <Text style={[styles.section, { color: colors.textSecondary }]}>Password</Text>
         <GlassCard>
-          <Input
-            label="New password"
-            value={pw}
-            onChangeText={setPw}
-            secureTextEntry
-            placeholder="Min 8 characters"
-          />
-          <Input
-            label="Confirm password"
-            value={pw2}
-            onChangeText={setPw2}
-            secureTextEntry
-            placeholder="Repeat"
-          />
-          <PrimaryGradientButton
-            label={pwLoading ? 'Updating…' : 'Update password'}
-            onPress={changePassword}
-            disabled={pwLoading}
-          />
+          <ChangePasswordForm />
         </GlassCard>
 
         {canManageOrgSettings ? (

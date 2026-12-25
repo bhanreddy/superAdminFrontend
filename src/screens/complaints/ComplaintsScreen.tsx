@@ -2,7 +2,8 @@ import { ScreenHeader } from '../../components/ui/ScreenHeader';
 import { Button } from '../../components/ui/Button';
 import { workspaceUi } from '../../constants/layout';
 import { brandColors, experienceColors } from '../../constants/experienceColors';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Picker } from '@react-native-picker/picker';
 import {
   View,
   Text,
@@ -57,13 +58,16 @@ interface TicketItem {
   status: 'OPEN' | 'IN_PROGRESS' | 'WAITING_ON_CLIENT' | 'ESCALATED' | 'REOPENED' | 'RESOLVED' | 'CLOSED';
   resolution?: string | null;
   created_at: string;
+  can_manage: boolean;
+  can_update: boolean;
+  can_note: boolean;
   notes?: { id: string; note: string; is_internal: boolean; created_at: string; author_name?: string }[];
 }
 
 interface SchoolItem {
   id: number;
   name: string;
-  code: string;
+  can_create: boolean;
 }
 
 interface SupportAssignee {
@@ -103,6 +107,11 @@ export default function ComplaintsScreen() {
   const [schools, setSchools] = useState<SchoolItem[]>([]);
   const [assignees, setAssignees] = useState<SupportAssignee[]>([]);
   const [loading, setLoading] = useState(true);
+  const [queue, setQueue] = useState('mine');
+  const [queueError, setQueueError] = useState('');
+  const [schoolError, setSchoolError] = useState('');
+  const listRequest = useRef(0);
+  const detailRequest = useRef(0);
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -127,69 +136,87 @@ export default function ComplaintsScreen() {
   const [resolutionText, setResolutionText] = useState('');
   const [submittingAction, setSubmittingAction] = useState(false);
 
-  const loadData = useCallback(async () => {
-    try {
-      setLoading(true);
-      const canManageTickets = can(PERMISSIONS.COMPLAINTS_MANAGE);
-      const [ticRes, schRes, usersRes] = await Promise.all([
-        superAdminApi.getSupportTickets(),
-        superAdminApi.getSchools(),
-        canManageTickets ? superAdminApi.getInternalUsers({ status: 'ACTIVE' }) : Promise.resolve(null),
-      ]);
+  const canReadAll = role === 'FOUNDER' || role === 'SUPER_ADMIN' || can(PERMISSIONS.COMPLAINTS_READ_ALL);
+  const canManageTickets = can(PERMISSIONS.COMPLAINTS_MANAGE);
+  const canCreateTickets = can(PERMISSIONS.COMPLAINTS_CREATE);
+  const creatableSchools = schools.filter((school) => school.can_create);
 
-      if (ticRes?.success && Array.isArray(ticRes.data)) {
-        setTickets(ticRes.data);
+  const loadData = useCallback(async () => {
+    const request = ++listRequest.current;
+    setLoading(true);
+    setQueueError('');
+    try {
+      const scope = queue === 'all' && canReadAll ? 'all' : queue === 'assigned' ? 'assigned' : 'mine';
+      const response = await superAdminApi.getSupportTickets(
+        queue.startsWith('school:') ? { scope: 'school', school_id: Number(queue.slice(7)) } : { scope },
+      );
+      if (request === listRequest.current) setTickets(response.data);
+    } catch {
+      if (request === listRequest.current) {
+        setTickets([]);
+        setQueueError('Could not load complaints for this queue.');
       }
-      const rawSch: any = schRes;
-      const schList = Array.isArray(rawSch) ? rawSch : Array.isArray(rawSch?.data) ? rawSch.data : [];
-      setSchools(schList);
-      if (schList.length > 0 && !ticketSchoolId) {
-        setTicketSchoolId(schList[0].id);
-      }
-      const userList = Array.isArray(usersRes?.data) ? usersRes.data : [];
-      setAssignees(userList.filter((candidate: SupportAssignee) =>
-        ['SUPPORT_EXECUTIVE', 'TECHNICAL_SUPPORT'].includes(candidate.role)
-      ));
-    } catch (err) {
-      console.error('Failed to load tickets:', err);
     } finally {
-      setLoading(false);
+      if (request === listRequest.current) setLoading(false);
     }
-  }, [can, ticketSchoolId]);
+  }, [queue, canReadAll]);
 
   useEffect(() => {
-    loadData();
+    void loadData();
+    return () => { listRequest.current += 1; };
   }, [loadData]);
 
-  // Open detail modal if ticketId passed in params
-  useEffect(() => {
-    if (params.ticketId && tickets.length > 0) {
-      const match = tickets.find((t) => t.id === params.ticketId);
-      if (match) {
-        openTicketDetail(match);
-      }
-    }
-  }, [params.ticketId, tickets]);
-
-  const openTicketDetail = async (t: TicketItem) => {
-    setActiveTicket(t);
-    setTargetStatus(t.status);
-    setTargetPriority(t.priority);
-    setTargetAssignee(t.assigned_to || '');
-    setResolutionText(t.resolution || '');
-    setNewNote('');
-    setShowDetailModal(true);
-
-    // Fetch full ticket details including notes
+  const loadSchools = useCallback(async () => {
+    setSchoolError('');
     try {
-      const res = await superAdminApi.getSupportTicket(t.id);
-      if (res?.success && res.data) {
-        setActiveTicket(res.data);
-      }
-    } catch (err) {
-      console.error('Error fetching ticket notes:', err);
+      const response = await superAdminApi.getSupportSchools();
+      setSchools(response.data);
+    } catch {
+      setSchools([]);
+      setSchoolError('Could not load the school list.');
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    void loadSchools();
+  }, [loadSchools]);
+
+  useEffect(() => {
+    if (!canManageTickets) return;
+    let current = true;
+    superAdminApi.getInternalUsers({ status: 'ACTIVE' }).then((response) => {
+      if (!current) return;
+      const users = Array.isArray(response?.data) ? response.data : [];
+      setAssignees(users.filter((candidate: SupportAssignee) =>
+        ['SUPPORT_EXECUTIVE', 'TECHNICAL_SUPPORT'].includes(candidate.role)));
+    }).catch(() => { if (current) setAssignees([]); });
+    return () => { current = false; };
+  }, [canManageTickets]);
+
+  const openTicketDetail = useCallback(async (id: string) => {
+    const request = ++detailRequest.current;
+    try {
+      const response = await superAdminApi.getSupportTicket(id);
+      if (request !== detailRequest.current) return;
+      const ticket: TicketItem = response.data;
+      setActiveTicket(ticket);
+      setTargetStatus(ticket.status);
+      setTargetPriority(ticket.priority);
+      setTargetAssignee(ticket.assigned_to || '');
+      setResolutionText(ticket.resolution || '');
+      setNewNote('');
+      setShowDetailModal(true);
+    } catch (err: any) {
+      if (request === detailRequest.current) {
+        Alert.alert('Could not open complaint', err?.response?.data?.error || 'Try opening the complaint again.');
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    if (typeof params.ticketId === 'string') void openTicketDetail(params.ticketId);
+    return () => { detailRequest.current += 1; };
+  }, [params.ticketId, openTicketDetail]);
 
   // Create Ticket
   const handleCreateTicket = async () => {
@@ -226,7 +253,7 @@ export default function ComplaintsScreen() {
 
   // Add Note to Ticket
   const handleAddNote = async () => {
-    if (!activeTicket || !newNote.trim()) return;
+    if (!activeTicket?.can_note || !newNote.trim()) return;
     try {
       setSubmittingAction(true);
       const res = await superAdminApi.addTicketNote(activeTicket.id, {
@@ -250,14 +277,14 @@ export default function ComplaintsScreen() {
 
   // Update Status / Resolution
   const handleUpdateStatus = async () => {
-    if (!activeTicket) return;
+    if (!activeTicket?.can_update) return;
     try {
       setSubmittingAction(true);
       const res = await superAdminApi.updateSupportTicket(activeTicket.id, {
         status: targetStatus,
-        ...(can(PERMISSIONS.COMPLAINTS_MANAGE) ? {
+        ...(activeTicket.can_manage ? {
           priority: targetPriority,
-          assigned_to: targetAssignee || null,
+          ...(targetAssignee !== (activeTicket.assigned_to || '') ? { assigned_to: targetAssignee || null } : {}),
         } : {}),
         resolution: resolutionText.trim() || undefined,
       });
@@ -296,7 +323,13 @@ export default function ComplaintsScreen() {
           <ScreenHeader
             title="Complaints & Support Tickets"
             subtitle="Track school issues, assignments, and resolution progress."
-            rightAction={can(PERMISSIONS.COMPLAINTS_CREATE) && <Button title="Open Support Ticket" onPress={() => setShowCreateModal(true)} />}
+            rightAction={canCreateTickets && creatableSchools.length > 0 && (
+              <Button title="Open Support Ticket" onPress={() => {
+                const selected = creatableSchools.find((school) => queue === `school:${school.id}`);
+                setTicketSchoolId(selected?.id ?? (creatableSchools.length === 1 ? creatableSchools[0].id : null));
+                setShowCreateModal(true);
+              }} />
+            )}
           />
 
           {/* Filters */}
@@ -311,6 +344,29 @@ export default function ComplaintsScreen() {
                 onChangeText={setSearchQuery}
               />
             </View>
+
+            <Picker
+              accessibilityLabel="Complaint queue"
+              selectedValue={queue}
+              onValueChange={(value) => {
+                if (String(value) === queue) return;
+                setLoading(true);
+                setTickets([]);
+                setQueue(String(value));
+              }}
+              style={{ minHeight: 44, color: colors.textPrimary, backgroundColor: colors.surface }}
+            >
+              <Picker.Item label="My complaints" value="mine" />
+              <Picker.Item label="Assigned schools" value="assigned" />
+              {schools.map((school) => <Picker.Item key={school.id} label={school.name} value={`school:${school.id}`} />)}
+              {canReadAll && <Picker.Item label="All schools" value="all" />}
+            </Picker>
+            {schoolError && (
+              <View>
+                <Text style={{ color: colors.error }}>{schoolError}</Text>
+                <Button title="Retry schools" onPress={loadSchools} />
+              </View>
+            )}
 
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterPills}>
               {['ALL', 'OPEN', 'IN_PROGRESS', 'WAITING_ON_CLIENT', 'ESCALATED', 'REOPENED', 'RESOLVED', 'CLOSED'].map((st) => {
@@ -340,6 +396,11 @@ export default function ComplaintsScreen() {
               <ActivityIndicator size="large" color={colors.primary} />
               <Text style={[styles.loadingText, { color: colors.textSecondary }]}>Loading support queue...</Text>
             </View>
+          ) : queueError ? (
+            <View style={styles.loadingBox}>
+              <Text style={{ color: colors.error }}>{queueError}</Text>
+              <Button title="Retry complaints" onPress={loadData} />
+            </View>
           ) : filteredTickets.length === 0 ? (
             <View style={[styles.emptyBox, { borderColor: colors.border }]}>
               <CheckCircle2 size={40} color={brandColors.blue} />
@@ -365,7 +426,7 @@ export default function ComplaintsScreen() {
                         borderColor: colors.border,
                       },
                     ]}
-                    onPress={() => openTicketDetail(t)}
+                    onPress={() => openTicketDetail(t.id)}
                   >
                     <View style={styles.ticketTopRow}>
                       <View style={styles.ticketIdRow}>
@@ -416,7 +477,7 @@ export default function ComplaintsScreen() {
                 <ScrollView style={styles.modalForm}>
                   <Text style={[styles.formLabel, { color: colors.textSecondary }]}>Partner Institution *</Text>
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, marginBottom: 8 }}>
-                    {schools.map((s) => (
+                    {creatableSchools.map((s) => (
                       <Pressable accessibilityRole="button"
                         key={s.id}
                         style={[
@@ -560,7 +621,7 @@ export default function ComplaintsScreen() {
                     )}
 
                     {/* Add Note Input */}
-                    <View style={styles.addNoteRow}>
+                    {activeTicket?.can_note && <View style={styles.addNoteRow}>
                       <TextInput
                         style={[styles.noteInput, { color: colors.textPrimary, borderColor: colors.border }]}
                         placeholder="Add investigation note or update..."
@@ -575,11 +636,11 @@ export default function ComplaintsScreen() {
                       >
                         <Send size={14} color="#FFFFFF" />
                       </Pressable>
-                    </View>
+                    </View>}
                   </View>
 
                   {/* Lifecycle Status & Resolution Controls */}
-                  {(can(PERMISSIONS.COMPLAINTS_MANAGE) || can(PERMISSIONS.COMPLAINTS_UPDATE_ASSIGNED)) && (
+                  {activeTicket?.can_update && (
                     <View style={{ marginTop: 16 }}>
                       <Text style={[styles.formLabel, { color: colors.textSecondary }]}>Update Incident Status</Text>
                       <View style={styles.optionsWrap}>
@@ -600,7 +661,7 @@ export default function ComplaintsScreen() {
                         ))}
                       </View>
 
-                      {can(PERMISSIONS.COMPLAINTS_MANAGE) && (
+                      {activeTicket.can_manage && (
                         <>
                           <Text style={[styles.formLabel, { color: colors.textSecondary, marginTop: 14 }]}>Priority</Text>
                           <View style={styles.optionsWrap}>
@@ -679,7 +740,7 @@ export default function ComplaintsScreen() {
                   >
                     <Text style={[styles.cancelBtnText, { color: colors.textSecondary }]}>Close</Text>
                   </Pressable>
-                  {(can(PERMISSIONS.COMPLAINTS_MANAGE) || can(PERMISSIONS.COMPLAINTS_UPDATE_ASSIGNED)) && (
+                  {activeTicket?.can_update && (
                     <Pressable accessibilityRole="button"
                       style={[styles.submitBtn, { backgroundColor: colors.primaryFill }]}
                       onPress={handleUpdateStatus}

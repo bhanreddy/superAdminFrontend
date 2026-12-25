@@ -4,7 +4,7 @@ import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-g
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
 import { getDocumentAsync } from 'expo-document-picker';
-import { Camera, ContactRound, Moon, RotateCw, Sun, X } from 'lucide-react-native';
+import { Camera, ChevronRight, ContactRound, KeyRound, Moon, RotateCw, Sun, X } from 'lucide-react-native';
 import { MotionPressable } from '../../ui/MotionPressable';
 import { useTheme } from '../../../contexts/ThemeContext';
 import { salesColors } from '../../../constants/experienceColors';
@@ -154,6 +154,13 @@ export function WorkspaceProfile(profile: WorkspaceProfileProps) {
                 </MotionPressable>
               </View>
               <Text accessibilityLiveRegion="polite" style={[styles.caption, { color: notice?.error ? colors.error : paint.muted }]}>{notice?.text}</Text>
+              {profile.onChangePassword && <MotionPressable accessibilityRole="button"
+                onPress={() => { close(); profile.onChangePassword?.(); }}
+                style={[styles.photoRow, { backgroundColor: paint.surface, borderColor: paint.line }]}>
+                <View style={[styles.photoIcon, { backgroundColor: paint.inset }]}><KeyRound size={18} color={paint.action} /></View>
+                <Text style={[styles.role, { color: paint.ink, flex: 1 }]}>Change password</Text>
+                <ChevronRight size={17} color={paint.muted} />
+              </MotionPressable>}
             </View>}
           </ScrollView>
         </View>

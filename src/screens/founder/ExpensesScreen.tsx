@@ -9,7 +9,7 @@ import {
   StyleSheet,
 } from "react-native";
 import { useRouter } from "expo-router";
-import * as DocumentPicker from "expo-document-picker";
+import { pickExpenseReceipt, releaseReceipt, type ExpenseReceipt } from "../../services/expenseReceipt";
 import {
   Receipt,
   Plus,
@@ -104,10 +104,9 @@ export default function ExpensesScreen({
   const [amount, setAmount] = useState("");
   const [entryDate, setEntryDate] = useState(indiaToday());
   const [entryCategory, setEntryCategory] = useState<ExpenseCategory>("MISC");
-  const [picked, setPicked] = useState<{ uri: string; mime: string } | null>(
-    null
-  );
-  const [createdId, setCreatedId] = useState<string | null>(null);
+  const [picked, setPicked] = useState<ExpenseReceipt | null>(null);
+  const [savedExpense, setSavedExpense] = useState<ExpenseRow | null>(null);
+  useEffect(() => () => releaseReceipt(picked?.uri), [picked]);
   const [reject, setReject] = useState<ExpenseRow | null>(null);
   const [reason, setReason] = useState("");
   const [payment, setPayment] = useState<ExpenseRow | null>(null);
@@ -182,7 +181,7 @@ export default function ExpensesScreen({
   };
   const closeCreate = () => {
     setCreateOpen(false);
-    setCreatedId(null);
+    setSavedExpense(null);
     setTitle("");
     setDescription("");
     setAmount("");
@@ -191,21 +190,39 @@ export default function ExpensesScreen({
     setEntryCategory("MISC");
     setActionError("");
   };
+  const dismissCreate = () => {
+    closeCreate();
+    if (savedExpense) {
+      setNotice("Expense saved. You can attach a receipt later from the expense details.");
+      void refresh();
+    }
+  };
+  const chooseReceipt = (existing?: ExpenseRow) =>
+    run(async () => {
+      const image = await pickExpenseReceipt();
+      if (!image) return;
+      setPicked(image);
+      if (existing) {
+        setDetail(null);
+        setSavedExpense(existing);
+        setCreateOpen(true);
+      }
+    });
   const save = () =>
     run(async () => {
-      if (!title.trim()) throw new Error("Enter an expense title.");
-      const value = expenseInputAmount(amount);
-      const date = new Date(`${entryDate}T00:00:00Z`);
-      if (
-        !/^\d{4}-\d{2}-\d{2}$/.test(entryDate) ||
-        Number.isNaN(date.getTime()) ||
-        date.toISOString().slice(0, 10) !== entryDate
-      )
-        throw new Error("Enter the expense date as YYYY-MM-DD.");
-      // Preserve the created record on an upload failure so retry cannot duplicate the expense.
-      let id = createdId;
-      if (!id) {
-        const row = await founderDb.createExpense({
+      // Retrying or adding a receipt later must never create another expense.
+      let row = savedExpense;
+      if (!row) {
+        if (!title.trim()) throw new Error("Enter an expense title.");
+        const value = expenseInputAmount(amount);
+        const date = new Date(`${entryDate}T00:00:00Z`);
+        if (
+          !/^\d{4}-\d{2}-\d{2}$/.test(entryDate) ||
+          Number.isNaN(date.getTime()) ||
+          date.toISOString().slice(0, 10) !== entryDate
+        )
+          throw new Error("Enter the expense date as YYYY-MM-DD.");
+        row = await founderDb.createExpense({
           title: title.trim(),
           description: description.trim(),
           amount: value,
@@ -214,19 +231,14 @@ export default function ExpensesScreen({
           receipt_url: null,
           created_by_founder_id: founder?.id || null,
         });
-        id = row.id;
-        setCreatedId(id);
+        if (picked) setSavedExpense(row);
       }
-      if (picked)
-        await founderDb.uploadExpenseReceipt(
-          picked.uri,
-          founder?.id || "admin",
-          id,
-          picked.mime
-        );
+      if (picked) await founderDb.uploadExpenseReceipt(row.id, picked);
       closeCreate();
       setNotice(
-        "Expense submitted for approval. It will post to Books when approved."
+        savedExpense
+          ? `Receipt attached to ${row.title}.`
+          : "Expense submitted for approval. It will post to Books when approved."
       );
       await refresh();
     });
@@ -636,6 +648,14 @@ export default function ExpensesScreen({
                 disabled={busy}
                 onPress={() => void viewReceipt(detail)}
               />
+            ) : canCreate && detail.status !== "REJECTED" ? (
+              <Action
+                label="Attach receipt image"
+                secondary
+                disabled={busy}
+                icon={<Paperclip size={15} color={colors.primary} />}
+                onPress={() => void chooseReceipt(detail)}
+              />
             ) : (
               <Text style={{ color: colors.textSecondary }}>
                 No receipt attached
@@ -645,6 +665,7 @@ export default function ExpensesScreen({
               <Action
                 label="View in Books"
                 secondary
+                disabled={busy}
                 onPress={() => {
                   setDetail(null);
                   openBooks();
@@ -656,26 +677,23 @@ export default function ExpensesScreen({
       )}
       {createOpen && (
         <Dialog
-          title={createdId ? "Finish receipt upload" : "New expense"}
+          title={savedExpense ? "Finish receipt upload" : "New expense"}
           busy={busy}
-          onClose={closeCreate}
+          onClose={dismissCreate}
           footer={
             <>
               <Action
-                label={createdId ? "Keep expense without receipt" : "Cancel"}
+                label={savedExpense ? "Continue without image" : "Cancel"}
                 secondary
                 disabled={busy}
-                onPress={() => {
-                  closeCreate();
-                  void refresh();
-                }}
+                onPress={dismissCreate}
               />
               <Action
                 label={
                   busy
                     ? "Saving…"
-                    : createdId
-                    ? "Retry receipt upload"
+                    : savedExpense
+                    ? actionError ? "Retry receipt upload" : "Upload receipt"
                     : "Submit for approval"
                 }
                 disabled={busy}
@@ -686,13 +704,13 @@ export default function ExpensesScreen({
         >
           <Notice
             text={
-              createdId
-                ? "The expense has been saved. Retry the receipt upload or keep the entry without a receipt."
+              savedExpense
+                ? `${savedExpense.title} is already saved. Upload the receipt now or attach it later from the expense details.`
                 : "Approval records the expense in Nexsyrus Books. Reimbursement is recorded separately."
             }
           />
           {!!actionError && <Notice error text={actionError} />}
-          {!createdId && (
+          {!savedExpense && (
             <>
               <Field
                 label="Expense title"
@@ -734,27 +752,29 @@ export default function ExpensesScreen({
             secondary
             disabled={busy}
             icon={<Paperclip size={15} color={colors.primary} />}
-            onPress={() =>
-              void run(async () => {
-                const result = await DocumentPicker.getDocumentAsync({
-                  type: "image/*",
-                  copyToCacheDirectory: true,
-                });
-                if (!result.canceled && result.assets?.[0]) {
-                  const file = result.assets[0];
-                  setPicked({
-                    uri: file.uri,
-                    mime: file.mimeType || "image/jpeg",
-                  });
-                }
-              })
-            }
+            onPress={() => void chooseReceipt()}
           />
+          {!picked && (
+            <Text style={{ color: colors.textSecondary }}>
+              Optional. Choose a JPG, PNG or WebP image.
+            </Text>
+          )}
           {picked && (
             <Image
               source={{ uri: picked.uri }}
               style={{ width: "100%", height: 160, borderRadius: 12 }}
               resizeMode="contain"
+            />
+          )}
+          {picked && !savedExpense && (
+            <Action
+              label="Remove receipt image"
+              secondary
+              disabled={busy}
+              onPress={() => {
+                setPicked(null);
+                setActionError("");
+              }}
             />
           )}
         </Dialog>

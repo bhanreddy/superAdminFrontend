@@ -27,6 +27,7 @@ test('every discovered protected route renders its guard for every role; unknown
       const content = textOf(screen.root);
       assert.ok(content.includes('AUTHORIZED_CONTENT') || content.includes('Access Restricted'), `${role} ${pathname}`);
       if ((role === 'CA' || role === 'CA_LEAD') && !/^\/books(?:\/|$)|^\/(?:connect|notifications)$|^\/$/.test(pathname)) assert.match(content, /Access Restricted/, `${role} ${pathname}`);
+      if (pathname === '/account' && role !== 'CA' && role !== 'CA_LEAD') assert.match(content, /AUTHORIZED_CONTENT/, role);
       if (role === 'FOUNDER') assert.match(content, /AUTHORIZED_CONTENT/, pathname);
       if (pathname === '/sales/approvals') assert.match(content, ['FOUNDER','SUPER_ADMIN','SALES_MANAGER'].includes(role) ?
         /AUTHORIZED_CONTENT/ : /Access Restricted/,role);

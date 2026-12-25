@@ -408,7 +408,11 @@ export const superAdminApi = {
   ...checklistApi,
 
   // --- Support / Complaints Desk ---
-  getSupportTickets: async (params?: { school_id?: number; status?: string; priority?: string; assigned_to?: string }) => {
+  getSupportSchools: async () => {
+    const response = await superAdminClient.get<{ success: boolean; data: { id: number; name: string; can_create: boolean }[] }>('/api/super-admin/support/schools');
+    return response.data;
+  },
+  getSupportTickets: async (params?: { scope?: 'mine' | 'assigned' | 'school' | 'all'; school_id?: number; status?: string; priority?: string; assigned_to?: string }) => {
     const response = await superAdminClient.get('/api/super-admin/support/tickets', { params });
     return response.data;
   },
@@ -471,13 +475,10 @@ export const founderApi = {
     const response = await superAdminClient.post(`/api/super-admin/founder/expenses/${id}/reject`, { approver_founder_id: approverFounderId, reason });
     return response.data;
   },
-  uploadReceipt: async (expenseId: string, file: any, founderId: string) => {
-    const formData = new FormData();
-    formData.append('file', file);
-    formData.append('founder_id', founderId);
-    const response = await superAdminClient.post(`/api/super-admin/founder/expenses/${expenseId}/receipt`, formData, {
-      headers: { 'Content-Type': 'multipart/form-data' },
-    });
+  uploadReceipt: async (expenseId: string, formData: FormData) => {
+    const response = await superAdminClient.post<{ path: string }>(
+      `/api/super-admin/founder/expenses/${expenseId}/receipt`, formData, { timeout: 120000 },
+    );
     return response.data;
   },
   getReceiptUrl: async (expenseId: string, expires = 3600) => {

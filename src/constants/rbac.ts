@@ -118,6 +118,7 @@ export const PERMISSIONS = {
   REQUIREMENTS_CREATE: 'requirements.create',
   REQUIREMENTS_MANAGE: 'requirements.manage',
   COMPLAINTS_READ: 'complaints.read',
+  COMPLAINTS_READ_ALL: 'complaints.read.all',
   COMPLAINTS_CREATE: 'complaints.create',
   COMPLAINTS_UPDATE_ASSIGNED: 'complaints.update.assigned',
   COMPLAINTS_MANAGE: 'complaints.manage',

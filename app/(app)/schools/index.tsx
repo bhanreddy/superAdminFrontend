@@ -7,7 +7,7 @@ import { useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import {
   Plus, Building2, Eye, Power, School, CheckCircle2, XCircle,
-  TrendingUp, Hash, Terminal, Settings
+  TrendingUp, Hash, Terminal, Settings, BookOpen
 } from 'lucide-react-native';
 import { superAdminApi } from '../../../src/services/apiService';
 import { School as SchoolType } from '../../../src/types/school';
@@ -211,7 +211,7 @@ export default function SchoolsListScreen() {
       key: 'actions', title: '', width: isPhone ? 50 : 80,
       render: (item) => (
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4 }}>
-          {!isPhone && (
+          {!isPhone && can(PERMISSIONS.BUILDS_READ) && (
             <Pressable accessibilityLabel="Open build configuration" accessibilityRole="button"
               onPress={() => goToBuildConfig(item)}
               style={({ pressed, hovered }: any) => [
@@ -234,9 +234,17 @@ export default function SchoolsListScreen() {
           )}
           <KebabMenu items={[
             { label: 'View Details', icon: <Eye size={14} color={colors.textSecondary} />, onPress: () => goToSchool(item) },
-            ...((can(PERMISSIONS.SCHOOLS_UPDATE_ASSIGNED) || can(PERMISSIONS.SCHOOLS_UPDATE_ALL)) ? [
+            ...(can(PERMISSIONS.BUILDS_READ) ? [
               { label: 'Build Config', icon: <Terminal size={14} color={colors.textSecondary} />, onPress: () => goToBuildConfig(item) },
+            ] : []),
+            ...(can(PERMISSIONS.CONFIGS_READ) ? [
+              { label: 'Setup Guide', icon: <BookOpen size={14} color={colors.textSecondary} />,
+                onPress: () => router.push({ pathname: '/(app)/schools/[id]/setup-guide', params: { id: String(item.id) } } as any) },
+            ] : []),
+            ...(can(PERMISSIONS.CONFIGS_MODIFY) ? [
               { label: 'App Config', icon: <Settings size={14} color={colors.textSecondary} />, onPress: () => goToAppConfig(item) },
+            ] : []),
+            ...((can(PERMISSIONS.SCHOOLS_UPDATE_ASSIGNED) || can(PERMISSIONS.SCHOOLS_UPDATE_ALL)) ? [
               { label: item.is_active ? 'Deactivate' : 'Activate', icon: <Power size={14} color={item.is_active ? colors.error : colors.success} />, onPress: () => handleToggle(item), danger: item.is_active },
             ] : []),
             ...(can(PERMISSIONS.SCHOOLS_DELETE) ? [{

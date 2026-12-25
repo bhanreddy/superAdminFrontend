@@ -24,6 +24,7 @@ const ROUTE_POLICIES: RoutePolicy[] = [
   {pattern:/^\/question-bank(?:\/.*)?$/,permission:PERMISSIONS.QUESTION_BANK_READ},
   { pattern: /^\/notifications\/?$/, allowedRoles: Object.values(ROLES) },
   { pattern: /^\/connect\/?$/, allowedRoles: Object.values(ROLES) },
+  { pattern: /^\/account\/?$/, allowedRoles: Object.values(ROLES).filter((role) => role !== 'CA' && role !== 'CA_LEAD') },
   {pattern:/^\/(?:media-qr|smartqr)\/?$/,founderOnly:true},
   { pattern: /^\/sales\/(?:pipeline|performance|deal\/[^/]+)\/?$/, allowedRoles: [...SALES_ROLES, 'TERRITORY_SUPER_ADMIN'] },
   { pattern: /^\/sales\/operations\/?$/, allowedRoles: [...SALES_ROLES] },

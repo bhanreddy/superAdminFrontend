@@ -5,6 +5,8 @@ const React = require("react");
 const { create, act } = require("react-test-renderer");
 const { loader, frontend, textOf } = require("./helpers.cjs");
 const p = (file) => path.join(frontend, file);
+const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a4xQAAAAASUVORK5CYII=", "base64");
+const asset = { uri: "blob:receipt", file: new Blob([png], { type: "image/png" }) };
 const base = {
   id: "expense-1",
   title: "Cloud hosting",
@@ -43,6 +45,7 @@ function env({
   rows = [base],
   createExpense,
   uploadExpenseReceipt,
+  pick = async () => ({ canceled: false, assets: [asset] }),
   canApprove = true,
   isApprover = false,
 } = {}) {
@@ -69,12 +72,8 @@ function env({
         replace: () => {},
       }),
     },
-    "expo-document-picker": {
-      getDocumentAsync: async () => ({
-        canceled: false,
-        assets: [{ uri: "receipt.jpg", mimeType: "image/jpeg" }],
-      }),
-    },
+    "expo-document-picker": { getDocumentAsync: pick },
+    "expo-file-system": {},
     "lucide-react-native": new Proxy({}, { get: () => () => null }),
     [p("src/contexts/ThemeContext.tsx")]: {
       useTheme: () => ({ ...fixtureTheme, colors: { ...fixtureTheme.colors, ...colors }, isDark: false }),
@@ -201,9 +200,11 @@ test("failed receipt upload retries the saved expense without creating another s
   const e = env({
     createExpense: async () => {
       creates++;
-      return { id: "saved" };
+      return { id: "saved", title: "Hosting" };
     },
-    uploadExpenseReceipt: async () => {
+    uploadExpenseReceipt: async (id, receipt) => {
+      assert.equal(id, "saved");
+      assert.equal(receipt.file, asset.file);
       uploads++;
       if (uploads === 1) throw new Error("Upload unavailable");
       return "path";
@@ -225,6 +226,117 @@ test("failed receipt upload retries the saved expense without creating another s
   assert.equal(creates, 1);
   assert.equal(uploads, 2);
   await act(async () => tree.unmount());
+});
+test("continue without an image, then attach to the same saved expense", async () => {
+  const ids = [];
+  const e = env({
+    rows: [{ ...base, id: "saved" }],
+    uploadExpenseReceipt: async (id) => {
+      ids.push(id);
+      if (ids.length === 1) throw new Error("Upload failed");
+      return "receipts/saved.png";
+    },
+  });
+  const Screen = e.load(p("src/screens/founder/ExpensesScreen.tsx")).default;
+  let tree;
+  await act(async () => { tree = create(React.createElement(Screen)); });
+  await press(tree, "New expense");
+  await field(tree, "Expense title", base.title);
+  await field(tree, "Amount (INR)", "120.55");
+  await press(tree, "Attach receipt image");
+  await press(tree, "Submit for approval");
+  await press(tree, "Continue without image");
+  assert.match(textOf(tree.toJSON()), /attach a receipt later/);
+  assert.deepEqual(e.calls.map(c => c.type), ["create", "refresh"]);
+  await press(tree, "View expense Cloud hosting");
+  await press(tree, "Attach receipt image");
+  await press(tree, "Upload receipt");
+  assert.match(textOf(tree.toJSON()), /Receipt attached to Cloud hosting/);
+  assert.deepEqual(e.calls.map(c => c.type), ["create", "refresh", "refresh"]);
+  assert.deepEqual(ids, ["saved", "saved"]);
+  await act(async () => tree.unmount());
+});
+test("unsupported images are flagged before saving and an optional image can be removed", async () => {
+  let selections = 0, uploads = 0;
+  const invalid = { ...asset, file: new Blob(["not an image"], { type: "image/jpeg" }) };
+  const e = env({
+    pick: async () => ({ canceled: false, assets: [selections++ ? asset : invalid] }),
+    uploadExpenseReceipt: async () => { uploads++; },
+  });
+  const Screen = e.load(p("src/screens/founder/ExpensesScreen.tsx")).default;
+  let tree;
+  await act(async () => { tree = create(React.createElement(Screen)); });
+  await press(tree, "New expense");
+  await field(tree, "Expense title", base.title);
+  await field(tree, "Amount (INR)", "120.55");
+  await press(tree, "Attach receipt image");
+  assert.match(textOf(tree.toJSON()), /Choose a JPG, PNG or WebP receipt/);
+  assert.equal(e.calls.length, 0);
+  await press(tree, "Attach receipt image");
+  await press(tree, "Remove receipt image");
+  await press(tree, "Submit for approval");
+  assert.equal(uploads, 0);
+  assert.deepEqual(e.calls.map(c => c.type), ["create", "refresh"]);
+  await act(async () => tree.unmount());
+});
+test("approvers can review expenses but cannot attach receipts", async () => {
+  const e = env({ isApprover: true });
+  const Screen = e.load(p("src/screens/founder/ExpensesScreen.tsx")).default;
+  let tree;
+  await act(async () => { tree = create(React.createElement(Screen, { approvalsOnly: true })); });
+  await press(tree, "View expense Cloud hosting");
+  assert.equal(tree.root.findAllByProps({ accessibilityLabel: "Attach receipt image" }).length, 0);
+  await act(async () => tree.unmount());
+});
+test("web sends the selected bytes with the actual format even when the provider mislabels them", async () => {
+  const file = new Blob([png], { type: "image/jpeg" });
+  let sent;
+  const load = loader({
+    "react-native": native,
+    "expo-file-system": {},
+    "expo-document-picker": { getDocumentAsync: async (options) => {
+      assert.equal(options.base64, false);
+      return { canceled: false, assets: [{ ...asset, file }] };
+    } },
+    [p("src/api/tokens.ts")]: {},
+    [p("src/api/crmClient.ts")]: {},
+    [p("src/api/superAdminClient.ts")]: { superAdminClient: {
+      post: async (url, body) => {
+        sent = { url, file: body.get("file") };
+        return { data: { path: "receipts/saved.png" } };
+      },
+    } },
+  });
+  const picked = await load(p("src/services/expenseReceipt.ts")).pickExpenseReceipt();
+  const result = await load(p("src/services/founderSupabase.ts")).uploadExpenseReceipt("saved", picked);
+  assert.equal(sent.url, "/api/super-admin/founder/expenses/saved/receipt");
+  assert.equal(sent.file.name, "receipt.png");
+  assert.equal(sent.file.type, "image/png");
+  assert.deepEqual(Buffer.from(await sent.file.arrayBuffer()), png);
+  assert.equal(result, "receipts/saved.png");
+});
+test("native uploads a cached file URI and releases the header reader before uploading", async (t) => {
+  const uri = "file:///cache/photo.jpg";
+  let closed = false, sent;
+  const load = loader({
+    "react-native": { Platform: { OS: "android" } },
+    "expo-document-picker": { getDocumentAsync: async () => ({ canceled: false, assets: [{ uri }] }) },
+    "expo-file-system": { File: class {
+      constructor(path) { assert.equal(path, uri); }
+      open() {
+        return { readBytes: (count) => Buffer.from("ffd8ffe000104a4649460001", "hex").subarray(0, count),
+          close: () => { closed = true; } };
+      }
+    } },
+    [p("src/services/apiService.ts")]: { founderApi: {
+      uploadReceipt: async () => ({ path: "receipts/saved.jpg" }),
+    } },
+  });
+  const picked = await load(p("src/services/expenseReceipt.ts")).pickExpenseReceipt();
+  assert.equal(closed, true);
+  t.mock.method(FormData.prototype, "append", (key, file) => { sent = { key, file }; });
+  await load(p("src/services/founderSupabase.ts")).uploadExpenseReceipt("saved", picked);
+  assert.deepEqual(sent, { key: "file", file: { uri, name: "receipt.jpg", type: "image/jpeg" } });
 });
 test("approval-only view has no create action and filtered empty states do not invent new entries", async () => {
   const e = env({ rows: [], isApprover: true });

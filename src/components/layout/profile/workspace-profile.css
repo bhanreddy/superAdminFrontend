@@ -380,6 +380,22 @@
 .workspace-id-photo .workspace-id-photo-status { min-height: 1.5em; margin: 6px 3px 0; font-size: 12px; color: var(--id-muted); }
 .workspace-id-photo-status[data-error='true'] { color: var(--id-error); }
 
+.workspace-id-password {
+  appearance: none;
+  cursor: pointer;
+  width: 100%;
+  min-height: 52px;
+  color: var(--id-text);
+  text-align: start;
+  font-size: 13px;
+  font-family: inherit;
+  font-weight: 700;
+}
+
+.workspace-id-password > span:not(.workspace-id-photo-icon) { flex: 1; }
+.workspace-id-password > svg { color: var(--id-muted); }
+.workspace-id-password:hover { border-color: var(--id-accent); }
+
 @media (max-width: 560px) {
   .workspace-id-dialog { border-radius: 0; }
 }
