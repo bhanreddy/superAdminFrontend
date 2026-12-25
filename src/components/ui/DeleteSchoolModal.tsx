@@ -162,11 +162,9 @@ export function DeleteSchoolModal({ visible, onClose, onConfirm, school }: Props
         ]}>
           {step < 3 && (
             <MotionPressable accessibilityLabel="Close dialog" accessibilityRole="button"
-              style={({ pressed, hovered }: any) => [
+              hoverColor={colors.hover}
+              style={({ pressed }) => [
                 st.closeBtn,
-                {
-                  backgroundColor: hovered ? colors.hover : 'transparent',
-                },
                 pressed && { opacity: 0.6 },
               ]}
               onPress={onClose}

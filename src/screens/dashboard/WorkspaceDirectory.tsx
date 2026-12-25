@@ -175,10 +175,11 @@ const WorkspaceTile = React.memo(function WorkspaceTile({
         accessibilityState={{ selected: starred }}
         aria-pressed={starred}
         onPress={() => onStar(entry.route)}
-        style={({ hovered, focused }) => [
+        hoverColor={star.panel}
+        style={({ focused }) => [
           styles.star,
           !list && styles.gridStar,
-          (hovered || focused) && { backgroundColor: star.panel },
+          focused && { backgroundColor: star.panel },
         ]}
       >
         <Star

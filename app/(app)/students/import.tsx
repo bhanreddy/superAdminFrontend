@@ -23,6 +23,7 @@ import { superAdminApi } from '../../../src/services/apiService';
 import { School } from '../../../src/types/school';
 import { useTheme } from '../../../src/contexts/ThemeContext';
 import { ScreenHeader } from '../../../src/components/ui/ScreenHeader';
+import { liquidBackdropProps } from '../../../src/components/ui/liquidMaterial';
 import {
   Upload,
   FileCheck,
@@ -179,7 +180,7 @@ function SchoolPicker({ schools, selectedId, onSelect, isDark }: SchoolPickerPro
         animationType="fade"
         onRequestClose={() => setOpen(false)}
       >
-        <Pressable accessibilityRole="button" style={styles.backdrop} onPress={() => setOpen(false)}>
+        <Pressable {...liquidBackdropProps} accessibilityRole="button" style={styles.backdrop} onPress={() => setOpen(false)}>
           <View style={[styles.sheet, {
             backgroundColor: sheetBg,
             borderColor: sheetBorder,

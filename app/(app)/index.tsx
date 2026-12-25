@@ -1,7 +1,7 @@
 import React from 'react';
 import { Redirect } from 'expo-router';
 import { useAuth } from '../../src/hooks/useAuth';
-import { isFounderOrSuperAdmin } from '../../src/constants/rbac';
+import { isFounderOrSuperAdmin, isTaskWorkspaceRole } from '../../src/constants/rbac';
 import SalesHome from '../../src/screens/sales/SalesHome';
 import {workspaceEnabled} from '../../src/services/salesWorkspace';
 import ExecutiveDashboard from '../../src/screens/dashboard/ExecutiveDashboard';
@@ -18,6 +18,7 @@ import { Busy, Page } from '../../src/screens/territory/territoryUi';
 export default function DashboardScreen() {
   const { role, mustChangePassword } = useAuth();
   const { today, loading } = useTerritory();
+  if (isTaskWorkspaceRole(role)) return <Redirect href={'/(app)/tasks' as never} />;
   if (role === 'CA' || role === 'CA_LEAD')
     return (
       <Redirect

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Platform,
   Pressable,
   type PressableProps,
   type PressableStateCallbackType,
@@ -30,6 +31,8 @@ export interface MotionPressableProps
     | ((state: InteractionState) => StyleProp<ViewStyle>);
   /** Lift is reserved for cards; controls stay anchored to their layout. */
   lift?: boolean;
+  /** On web, paint the hover color on the sweep, leaving the resting background intact. */
+  hoverColor?: string;
 }
 
 /** One transform-only interaction contract for navigation, cards and controls. */
@@ -39,6 +42,7 @@ export const MotionPressable = React.memo(
       children,
       style,
       lift = false,
+      hoverColor,
       disabled,
       onPressIn,
       onPressOut,
@@ -75,6 +79,11 @@ export const MotionPressable = React.memo(
       transform: [{ translateY: y.value }, { scale: scale.value }],
     }));
     const state = { pressed, hovered, focused };
+    const hoverStyle = hoverColor
+      ? Platform.OS === 'web'
+        ? ({ '--liquid-color': hoverColor } as ViewStyle)
+        : hovered && !disabled && { backgroundColor: hoverColor }
+      : null;
     return (
       <AnimatedPressable
         {...props}
@@ -105,7 +114,7 @@ export const MotionPressable = React.memo(
           setPressed(false);
           onBlur?.(event);
         }}
-        style={[typeof style === 'function' ? style(state) : style, motion]}
+        style={[typeof style === 'function' ? style(state) : style, hoverStyle, motion]}
       >
         {children}
       </AnimatedPressable>

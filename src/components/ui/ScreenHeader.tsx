@@ -5,7 +5,6 @@ import {
   Text,
   StyleSheet,
   Pressable,
-  Platform,
   useWindowDimensions,
 } from 'react-native';
 import { ChevronLeft } from 'lucide-react-native';
@@ -61,21 +60,13 @@ export const ScreenHeader = React.memo(function ScreenHeader({
             accessibilityRole="button"
             accessibilityLabel="Go back"
             onPress={() =>
-              router.canGoBack() ? router.back() : router.replace('/(app)/')
+              router.canGoBack() ? router.back() : router.replace('/(app)')
             }
-            style={({ pressed, hovered }: any) => [
+            hoverColor={colors.hover}
+            style={({ pressed }) => [
               styles.backBtn,
-              {
-                backgroundColor: hovered ? colors.hover : colors.clayInnerLight,
-              },
-
+              { backgroundColor: colors.clayInnerLight },
               pressed && { opacity: 0.75 },
-              Platform.OS === 'web'
-                ? ({
-                    cursor: 'pointer',
-                    transition: 'background-color 120ms ease',
-                  } as any)
-                : {},
             ]}
             hitSlop={8}
           >

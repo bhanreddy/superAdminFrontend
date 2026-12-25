@@ -38,11 +38,11 @@ export const chapterStyles = `
 .sp-wall-actions { flex-shrink: 0; display: grid; gap: 10px; justify-items: end; }
 .sp-wall-actions > span, .sp-count { color: #b8c5d4; font-size: 13px; font-variant-numeric: tabular-nums; }
 .sp-dialog .sp-wall-start {
+  --liquid-color: #ffe5b4;
   background: var(--gold); color: #222326; border: none;
   font-weight: 750; font-size: 14px; padding-inline: 16px;
 }
 .sp-wall-start span { margin-left: 7px; }
-.sp-dialog .sp-wall-start:hover { background: #ffe5b4; }
 .sp-chapters { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: clamp(10px, 1.25vw, 18px);  }
 .sp-dialog .sp-chapters > button {
   display: flex; flex-direction: column; padding: 0; border: 1px solid #344558; text-align: start;
@@ -78,7 +78,7 @@ export const chapterStyles = `
 .sp-admin dd { white-space: nowrap; margin: 0; font: 400 2.2cqw/1.15 Georgia,serif; }
 .sp-admin .sp-request { font-size: 1.05cqw; color: #46566b; margin-bottom: 0; }
 .sp-admin button { margin-top: .9cqw; background: #192b46; color: white; font-weight: 650; }
-.sp-admin button:hover { background: #344964; }
+.sp-admin button { --liquid-color: #344964; }
 .sp-adoption { display: grid; grid-template-columns: .85fr 1fr; gap: 2cqw; align-items: center; }
 .sp-adoption img { display: block; width: 100%; height: auto; max-height: 22cqw; object-fit: cover; border-radius: 10px; }
 .sp-slide.adopt .sp-adoption .sp-plan { display: block; }
@@ -117,7 +117,7 @@ export const chapterStyles = `
 .sp-demo-controls button {
   font-size: 1em; font-weight: 650; min-height: 38px; color: #243b55; background: white; border: 1px solid #bccbda;
 }
-.sp-demo-controls button:hover { background: #dce7f2; }
+.sp-demo-controls button:not([aria-pressed=true]) { --liquid-color: #dce7f2; }
 .sp-demo-controls button[aria-pressed=true] { background: #203a56; border-color: #203a56; color: white; }
 .sp-demo-frame { padding: 1cqw 1.35cqw 1.35cqw; }
 .sp-demo-frame.has-picture { display: grid; align-items: center; gap: 1.1cqw; }

@@ -69,7 +69,7 @@ function RootLayoutInner() {
       }
     } else if (session && hasAppAccess) {
       if (inAuthGroup || onClusterSelector) {
-        router.replace('/(app)/');
+        router.replace('/(app)');
       }
     }
   }, [session, loading, hasAppAccess, segments, router, splashDone, isClusterReady, selectedCluster, role, mustChangePassword]);

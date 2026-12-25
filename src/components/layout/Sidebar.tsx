@@ -172,6 +172,12 @@ function getNavGroupsForRole(
         title: 'MANAGEMENT',
         items: [
           {
+            key: 'smartqr',
+            label: 'NexMaxx SmartQR',
+            icon: (c, s) => <QrCode size={s} color={c} strokeWidth={1.8} />,
+            route: '/(app)/smartqr',
+          },
+          {
             key: 'media-qr',
             label: 'Media QR Manager',
             icon: (c, s) => <QrCode size={s} color={c} strokeWidth={1.8} />,
@@ -844,6 +850,7 @@ function organizeFounderNavigation(groups: NavGroup[], hasTerritory: boolean): N
     'dashboard',
     ...(hasTerritory ? ['territory'] : []),
     'connect',
+    'tasks',
     'schools',
     'books',
     'crm',
@@ -889,7 +896,7 @@ function organizeFounderNavigation(groups: NavGroup[], hasTerritory: boolean): N
     },
     {
       title: 'Content & learning',
-      keys: ['question-bank', 'media-qr', 'content-studio', 'festival-posters'],
+      keys: ['question-bank', 'smartqr', 'media-qr', 'content-studio', 'festival-posters'],
     },
     {
       title: 'Platform & security',
@@ -966,6 +973,9 @@ export const Sidebar = React.memo(function Sidebar({
         {key:'territory',label:'SchoolIMS Territories',icon:(c,s)=><School color={c} size={s}/>,route:'/(app)/territory'},
       ] });
     }
+    if (can('tasks.read')) groups.splice(1, 0, { items: [
+      {key:'tasks',label:'Tasks & Progress',icon:(c,s)=><CheckSquare color={c} size={s}/>,route:'/(app)/tasks'},
+    ] });
     if (role)
       groups.splice(1, 0, {
         items: [
@@ -1289,15 +1299,8 @@ export const Sidebar = React.memo(function Sidebar({
               : 'Collapse navigation'
           }
           onPress={onToggle}
-          style={({ hovered, pressed }: any) => [
-            styles.collapse,
-            {
-              backgroundColor: hovered
-                ? colors.sidebarItemHover
-                : 'transparent',
-              opacity: pressed ? 0.8 : 1,
-            },
-          ]}
+          hoverColor={colors.sidebarItemHover}
+          style={({ pressed }) => [styles.collapse, { opacity: pressed ? 0.8 : 1 }]}
         >
           {collapsed ? (
             <PanelLeftOpen size={19} color={colors.sidebarTextMuted} />

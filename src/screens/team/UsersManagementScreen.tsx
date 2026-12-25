@@ -44,23 +44,17 @@ import {
 import { useTheme, clayStyle } from '../../contexts/ThemeContext';
 import { useAuth } from '../../hooks/useAuth';
 import { superAdminApi } from '../../services/apiService';
-import { ROLE_LABELS, ROLE_BADGE_COLORS, Role, PERMISSIONS, canManageRole } from '../../constants/rbac';
+import { ROLE_LABELS, ROLE_BADGE_COLORS, Role, PERMISSIONS, isTaskWorkspaceRole, canManageRole } from '../../constants/rbac';
 import { RouteGuard } from '../../components/auth/RouteGuard';
 import { bottomTabPad } from '../founder/founderUi';
+import { AccountEditor, AccountModal } from './AccountModal';
+import { Account, groups, suggestedWorkforce } from './teamRoles';
 
-interface InternalUserItem {
-  id: string;
-  employee_id: string;
-  full_name: string;
-  email: string;
-  phone?: string | null;
-  role: Role;
-  job_title?: string | null;
-  status: 'ACTIVE' | 'INACTIVE' | 'SUSPENDED' | 'INVITED';
-  manager_id?: string | null;
+const availableRoles = groups.flatMap((group) => group.roles);
+
+interface InternalUserItem extends Account {
   manager_name?: string | null;
   manager_employee_id?: string | null;
-  territory?: string | null;
   assigned_schools?: { school_id: number; school_name?: string; school_code?: string }[];
   assigned_school_ids?: number[];
   assigned_schools_count?: number;
@@ -76,7 +70,9 @@ interface SchoolItem {
 
 export default function UsersManagementScreen() {
   const { colors, isDark, clayShadows } = useTheme();
-  const { user, role, can } = useAuth();
+  const { can } = useAuth();
+  const canSetAccess = can(PERMISSIONS.TASKS_ADMIN) && can(PERMISSIONS.TASKS_READ);
+  const canAssign = canSetAccess || (can(PERMISSIONS.TASKS_MANAGE) && can(PERMISSIONS.TASKS_READ));
 
   const [activeTab, setActiveTab] = useState<'DIRECTORY' | 'HIERARCHY'>('DIRECTORY');
   const [users, setUsers] = useState<InternalUserItem[]>([]);
@@ -87,7 +83,7 @@ export default function UsersManagementScreen() {
   const [roleFilter, setRoleFilter] = useState<string>('ALL');
 
   // Modals
-  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [editor, setEditor] = useState<AccountEditor | null>(null);
   const [showAssignModal, setShowAssignModal] = useState(false);
   const [showResetModal, setShowResetModal] = useState(false);
   const [showPermissionsModal, setShowPermissionsModal] = useState(false);
@@ -95,24 +91,10 @@ export default function UsersManagementScreen() {
   const [showDeactivateModal, setShowDeactivateModal] = useState(false);
 
   const [selectedUser, setSelectedUser] = useState<InternalUserItem | null>(null);
-  const [editingUser, setEditingUser] = useState<InternalUserItem | null>(null);
   const [deactivatingUser, setDeactivatingUser] = useState<InternalUserItem | null>(null);
   const [userImpact, setUserImpact] = useState<any>(null);
   const [loadingImpact, setLoadingImpact] = useState(false);
   const [effectivePermissions, setEffectivePermissions] = useState<string[]>([]);
-
-  // Form states
-  const [formName, setFormName] = useState('');
-  const [formEmail, setFormEmail] = useState('');
-  const [formPhone, setFormPhone] = useState('');
-  const [formEmpId, setFormEmpId] = useState('');
-  const [formRole, setFormRole] = useState<Role>('SALES_EXECUTIVE');
-  const [formJobTitle, setFormJobTitle] = useState('');
-  const [formPassword, setFormPassword] = useState('');
-  const [formManagerId, setFormManagerId] = useState('');
-  const [formTerritory, setFormTerritory] = useState('');
-  const [formStatus, setFormStatus] = useState<'ACTIVE' | 'INACTIVE' | 'SUSPENDED' | 'INVITED'>('ACTIVE');
-  const [creating, setCreating] = useState(false);
 
   // Deactivation transfer states
   const [reassignReportsTo, setReassignReportsTo] = useState('');
@@ -136,18 +118,14 @@ export default function UsersManagementScreen() {
   const loadData = useCallback(async () => {
     try {
       setLoading(true);
-      const [usrRes, schRes, hierRes] = await Promise.all([
+      const [usrRes, hierRes] = await Promise.all([
         superAdminApi.getInternalUsers(),
-        superAdminApi.getSchools(),
         superAdminApi.getUserHierarchy().catch(() => null),
       ]);
 
       if (usrRes?.success && Array.isArray(usrRes.data)) {
         setUsers(usrRes.data);
       }
-      const rawSch: any = schRes;
-      const schList = Array.isArray(rawSch) ? rawSch : Array.isArray(rawSch?.data) ? rawSch.data : [];
-      setSchools(schList);
       if (hierRes?.success && hierRes.data) {
         setHierarchyData(hierRes.data);
       }
@@ -169,118 +147,14 @@ export default function UsersManagementScreen() {
     const matchesSearch =
       !q ||
       u.full_name?.toLowerCase().includes(q) ||
+      ROLE_LABELS[u.role]?.toLowerCase().includes(q) ||
       u.email?.toLowerCase().includes(q) ||
       u.employee_id?.toLowerCase().includes(q) ||
       (u.job_title && u.job_title.toLowerCase().includes(q));
     return matchesRole && matchesSearch;
   });
 
-  // Eligible managers for the currently selected formRole
-  const eligibleManagers = users.filter((m) => {
-    if (editingUser && m.id === editingUser.id) return false;
-    if (m.status !== 'ACTIVE') return false;
-    return canManageRole(m.role, formRole);
-  });
-
-  // Create or Update User
-  const handleCreateUser = async () => {
-    if (!formName.trim() || (!editingUser && (!formEmail.trim() || !formEmpId.trim() || !formPassword))) {
-      const msg = 'Please fill full name, employee ID, email, and password.';
-      if (Platform.OS === 'web') window.alert(msg);
-      else Alert.alert('Validation Error', msg);
-      return;
-    }
-
-    // Manager validation for active non-root roles
-    const isRoot = formRole === 'FOUNDER' || formRole === 'SUPER_ADMIN';
-    if (formStatus === 'ACTIVE' && !isRoot && !formManagerId) {
-      const msg = 'Active non-root employees must have an eligible reporting manager selected.';
-      if (Platform.OS === 'web') window.alert(msg);
-      else Alert.alert('Validation Error', msg);
-      return;
-    }
-
-    try {
-      setCreating(true);
-      const res = editingUser
-        ? await superAdminApi.updateInternalUser(editingUser.id, {
-            full_name: formName.trim(),
-            phone: formPhone.trim() || null,
-            role: formRole,
-            job_title: formJobTitle.trim() || null,
-            manager_id: formManagerId || null,
-            territory: formTerritory.trim() || null,
-            status: formStatus,
-          })
-        : await superAdminApi.createInternalUser({
-            full_name: formName.trim(),
-            email: formEmail.trim(),
-            phone: formPhone.trim() || undefined,
-            employee_id: formEmpId.trim(),
-            role: formRole,
-            job_title: formJobTitle.trim() || undefined,
-            password: formPassword,
-            manager_id: formManagerId || undefined,
-            territory: formTerritory.trim() || undefined,
-            status: formStatus,
-          });
-
-      if (res?.success) {
-        setShowCreateModal(false);
-        setFormName('');
-        setFormEmail('');
-        setFormPhone('');
-        setFormEmpId('');
-        setFormPassword('');
-        setFormJobTitle('');
-        setFormStatus('ACTIVE');
-        setEditingUser(null);
-        await loadData();
-      } else {
-        const msg = res?.error || 'Failed to save user.';
-        if (Platform.OS === 'web') window.alert(msg);
-        else Alert.alert('Error', msg);
-      }
-    } catch (err: any) {
-      const msg = err?.response?.data?.error || err.message || 'Create user error';
-      if (Platform.OS === 'web') window.alert(msg);
-      else Alert.alert('Error', msg);
-    } finally {
-      setCreating(false);
-    }
-  };
-
-  const openEditUser = (target: InternalUserItem) => {
-    setEditingUser(target);
-    setFormName(target.full_name || '');
-    setFormEmail(target.email || '');
-    setFormPhone(target.phone || '');
-    setFormEmpId(target.employee_id || '');
-    setFormRole(target.role);
-    setFormJobTitle(target.job_title || '');
-    setFormPassword('');
-    setFormManagerId(target.manager_id || '');
-    setFormTerritory(target.territory || '');
-    setFormStatus(target.status);
-    setShowCreateModal(true);
-  };
-
-  const openCreateUser = () => {
-    setEditingUser(null);
-    setFormName('');
-    setFormEmail('');
-    setFormPhone('');
-    setFormEmpId('');
-    setFormRole('SALES_EXECUTIVE');
-    setFormJobTitle('');
-    setFormPassword('');
-    // Auto-select first active founder or sales manager if available
-    const defaultManager = users.find((u) => u.status === 'ACTIVE' && canManageRole(u.role, 'SALES_EXECUTIVE'));
-    setFormManagerId(defaultManager?.id || '');
-    setFormTerritory('');
-    setFormStatus('ACTIVE');
-    setShowCreateModal(true);
-  };
+  const openEditUser = (target: InternalUserItem) => setEditor({ edit: target });
 
   // Open Details Modal
   const openUserDetails = async (target: InternalUserItem) => {
@@ -370,7 +244,21 @@ export default function UsersManagementScreen() {
   };
 
   // Open Assign Schools Modal
-  const openAssignModal = (u: InternalUserItem) => {
+  const openAssignModal = async (u: InternalUserItem) => {
+    // A technical account can be created even if the school directory is unavailable.
+    try {
+      const result = await superAdminApi.getSchools();
+      const schools = Array.isArray(result) ? result : result.data;
+      if (!Array.isArray(schools) || (!Array.isArray(result) && result.cluster_unreachable)) {
+        throw new Error('School directory unavailable.');
+      }
+      setSchools(schools as SchoolItem[]);
+    } catch {
+      const message = 'Could not load schools. Try again before editing assignments.';
+      if (Platform.OS === 'web') window.alert(message);
+      else Alert.alert('School directory', message);
+      return;
+    }
     setSelectedUser(u);
     const existing = u.assigned_school_ids || (u.assigned_schools?.map((s) => s.school_id) ?? []);
     setSelectedSchoolIds(existing);
@@ -419,6 +307,8 @@ export default function UsersManagementScreen() {
 
   const openPermissionsModal = async (target: InternalUserItem) => {
     setSelectedUser(target);
+    setPermissionCatalog([]);
+    setPermissionModes({});
     setShowPermissionsModal(true);
     try {
       const [catalogRes, userRes] = await Promise.all([
@@ -461,31 +351,15 @@ export default function UsersManagementScreen() {
     }
   };
 
-  const availableRoles: Role[] = [
-    'SALES_MANAGER',
-    'SALES_EXECUTIVE',
-    'IMPLEMENTATION_MANAGER',
-    'IMPLEMENTATION_EXECUTIVE',
-    'SUPPORT_MANAGER',
-    'SUPPORT_EXECUTIVE',
-    'OPERATIONS_MANAGER',
-    'ACCOUNTS_MANAGER',
-    'TECHNICAL_SUPPORT',
-    'QA',
-    'DEPLOYMENT_MANAGER',
-    'VIEW_ONLY_ADMIN',
-    'FOUNDER',
-  ];
-
   return (
     <RouteGuard anyPermissions={[PERMISSIONS.USERS_MANAGE, PERMISSIONS.USERS_READ_TEAM]}>
       <View style={[styles.root, { backgroundColor: colors.background }]}>
         <ScrollView contentContainerStyle={[styles.content, { paddingBottom: bottomTabPad }]}>
           {/* Header */}
           <ScreenHeader
-            title="Employee Hierarchy & Accountability"
+            title="Team Management"
             subtitle="Manage people, reporting lines, and delegated responsibilities."
-            rightAction={can(PERMISSIONS.USERS_CREATE) && <Button title="Add Employee" onPress={openCreateUser} />}
+            rightAction={can(PERMISSIONS.USERS_CREATE) && <Button title="Add Employee" onPress={() => setEditor({})} />}
           />
 
           {/* View Mode Switcher: Directory vs Hierarchy */}
@@ -593,6 +467,7 @@ export default function UsersManagementScreen() {
                       text: colors.textPrimary,
                     };
                     const isActive = u.status === 'ACTIVE';
+                    const taskRole = isTaskWorkspaceRole(u.role);
                     const assignedCount = u.assigned_schools_count ?? u.assigned_school_ids?.length ?? 0;
 
                     return (
@@ -666,19 +541,27 @@ export default function UsersManagementScreen() {
                           )}
                         </View>
 
-                        {/* School Portfolio Scope */}
-                        <View
-                          style={[
-                            styles.schoolScopeBox,
-                            { backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : '#F3F4F6' },
-                          ]}
-                        >
-                          <School size={14} color={colors.primary} />
-                          <Text style={[styles.schoolScopeText, { color: colors.textPrimary }]}>
-                            {assignedCount} Assigned School{assignedCount === 1 ? '' : 's'}
-                            {u.direct_reports_count ? ` • ${u.direct_reports_count} Direct Reports` : ''}
-                          </Text>
-                        </View>
+                        {taskRole && !assignedCount ? (
+                          <View style={[styles.schoolScopeBox, { backgroundColor: colors.inputBg }]}>
+                            <CheckSquare size={14} color={colors.primary} />
+                            <Text style={[styles.schoolScopeText, { color: colors.textPrimary }]}>
+                              Tasks &amp; Progress{u.direct_reports_count ? ` • ${u.direct_reports_count} Direct Reports` : ''}
+                            </Text>
+                          </View>
+                        ) : (
+                          <View
+                            style={[
+                              styles.schoolScopeBox,
+                              { backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : '#F3F4F6' },
+                            ]}
+                          >
+                            <School size={14} color={colors.primary} />
+                            <Text style={[styles.schoolScopeText, { color: colors.textPrimary }]}>
+                              {assignedCount} Assigned School{assignedCount === 1 ? '' : 's'}
+                              {u.direct_reports_count ? ` • ${u.direct_reports_count} Direct Reports` : ''}
+                            </Text>
+                          </View>
+                        )}
 
                         {/* Action Buttons */}
                         <View style={styles.userCardActions}>
@@ -690,7 +573,27 @@ export default function UsersManagementScreen() {
                             <Text style={[styles.cardActionText, { color: colors.primary }]}>Details</Text>
                           </Pressable>
 
-                          {can(PERMISSIONS.SCHOOLS_ASSIGN) && (
+                          {isActive && !!suggestedWorkforce(u.role) && canAssign && (
+                            <Pressable accessibilityRole="button" accessibilityLabel={'Assign tasks to ' + u.full_name}
+                              style={[styles.cardActionBtn, { backgroundColor: colors.primaryFill, borderColor: colors.primaryFill }]}
+                              onPress={() => setEditor({ assign: u })}
+                            >
+                              <CheckSquare size={13} color="#FFFFFF" />
+                              <Text style={[styles.cardActionText, { color: '#FFFFFF' }]}>Assign tasks</Text>
+                            </Pressable>
+                          )}
+
+                          {(taskRole || !!suggestedWorkforce(u.role)) && canSetAccess && isActive && (
+                            <Pressable accessibilityRole="button"
+                              style={[styles.cardActionBtn, { borderColor: colors.border }]}
+                              onPress={() => setEditor({ access: u })}
+                            >
+                              <CheckSquare size={13} color={colors.primary} />
+                              <Text style={[styles.cardActionText, { color: colors.primary }]}>Task access</Text>
+                            </Pressable>
+                          )}
+
+                          {(!taskRole || assignedCount > 0) && can(PERMISSIONS.SCHOOLS_ASSIGN) && (
                             <Pressable accessibilityRole="button"
                               style={[styles.cardActionBtn, { borderColor: colors.border }]}
                               onPress={() => openAssignModal(u)}
@@ -829,7 +732,7 @@ export default function UsersManagementScreen() {
                   <View style={[styles.emptyBox, { borderColor: colors.border }]}>
                     <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>No Department Managers</Text>
                     <Text style={[styles.emptySub, { color: colors.textSecondary }]}>
-                      Add a Sales Manager or Support Manager to establish delegated supervision.
+                      Add a Technical Lead or a department manager to supervise team members.
                     </Text>
                   </View>
                 ) : (
@@ -880,20 +783,20 @@ export default function UsersManagementScreen() {
                               >
                                 <View style={styles.subLeft}>
                                   <ArrowRight size={14} color={colors.info} />
-                                  <View>
+                                  <View style={{ flex: 1 }}>
                                     <Text style={[styles.subName, { color: colors.textPrimary }]}>{sub.full_name}</Text>
                                     <Text style={[styles.subMeta, { color: colors.textSecondary }]}>
-                                      {sub.employee_id} {sub.job_title ? `• ${sub.job_title}` : ''}
+                                      {sub.employee_id} • {sub.job_title || ROLE_LABELS[sub.role as Role] || sub.role}
                                     </Text>
                                   </View>
                                 </View>
                                 <View style={styles.subRight}>
-                                  <View style={[styles.schoolPill, { backgroundColor: colors.infoDim }]}>
+                                  {!isTaskWorkspaceRole(sub.role) && <View style={[styles.schoolPill, { backgroundColor: colors.infoDim }]}>
                                     <School size={11} color={brandColors.violet} />
                                     <Text style={[styles.schoolPillText, { color: brandColors.violet }]}>
                                       {sub.assigned_schools_count || 0} School{sub.assigned_schools_count === 1 ? '' : 's'}
                                     </Text>
-                                  </View>
+                                  </View>}
                                   <ChevronRight size={14} color={colors.textSecondary} />
                                 </View>
                               </Pressable>
@@ -906,13 +809,13 @@ export default function UsersManagementScreen() {
                 )}
               </View>
 
-              {/* Direct Founder Executives (Founder -> Sales Executive) */}
+              {/* Direct reports to platform leadership */}
               {(hierarchyData?.directExecutives || []).length > 0 && (
                 <View style={styles.hierarchySection}>
                   <View style={styles.sectionHeaderRow}>
                     <Briefcase size={18} color="#335F90" />
                     <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
-                      Direct Founder Reports (Founder → Sales Executive)
+                      Direct reports to founders and super admins
                     </Text>
                   </View>
                   <View style={styles.hierarchyGrid}>
@@ -933,12 +836,12 @@ export default function UsersManagementScreen() {
                           <View style={{ flex: 1 }}>
                             <Text style={[styles.userName, { color: colors.textPrimary }]}>{sub.full_name}</Text>
                             <Text style={[styles.userEmpId, { color: colors.textSecondary }]}>
-                              {sub.employee_id} {sub.job_title ? `• ${sub.job_title}` : ''}
+                              {sub.employee_id} • {sub.job_title || ROLE_LABELS[sub.role as Role] || sub.role}
                             </Text>
                           </View>
                         </View>
                         <Text style={[styles.treeScopeText, { color: colors.textSecondary }]}>
-                          Reports directly to Founder • {sub.assigned_schools_count || 0} assigned schools
+                          {ROLE_LABELS[sub.role as Role] || sub.role} • Reports to {sub.manager_name}
                         </Text>
                       </Pressable>
                     ))}
@@ -990,225 +893,16 @@ export default function UsersManagementScreen() {
             </View>
           )}
 
-          {/* Modal: Create / Edit User */}
-          <Modal visible={showCreateModal} transparent animationType="fade">
-            <View style={styles.modalOverlay}>
-              <View
-                style={[
-                  styles.modalCard,
-                  { backgroundColor: isDark ? experienceColors.dark.surface : brandColors.white, borderColor: colors.border },
-                ]}
-              >
-                <View style={styles.modalHeader}>
-                  <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>
-                    {editingUser ? 'Edit Employee Account' : 'Create Employee Account'}
-                  </Text>
-                  <Pressable accessibilityLabel="Close dialog" accessibilityRole="button" onPress={() => setShowCreateModal(false)}>
-                    <X size={20} color={colors.textSecondary} />
-                  </Pressable>
-                </View>
-
-                <ScrollView style={styles.modalForm}>
-                  <Text style={[styles.formLabel, { color: colors.textSecondary }]}>Full Name *</Text>
-                  <TextInput
-                    style={[styles.formInput, { color: colors.textPrimary, borderColor: colors.border }]}
-                    placeholder="e.g. Rajesh Kumar"
-                    placeholderTextColor={colors.textSecondary}
-                    value={formName}
-                    onChangeText={setFormName}
-                  />
-
-                  <Text style={[styles.formLabel, { color: colors.textSecondary }]}>Job Title / Operational Function</Text>
-                  <TextInput
-                    style={[styles.formInput, { color: colors.textPrimary, borderColor: colors.border }]}
-                    placeholder="e.g. Senior Enterprise Sales Executive"
-                    placeholderTextColor={colors.textSecondary}
-                    value={formJobTitle}
-                    onChangeText={setFormJobTitle}
-                  />
-
-                  {!editingUser && (
-                    <>
-                      <Text style={[styles.formLabel, { color: colors.textSecondary }]}>Corporate Email *</Text>
-                      <TextInput
-                        style={[styles.formInput, { color: colors.textPrimary, borderColor: colors.border }]}
-                        placeholder="name@nexsyrus.com"
-                        placeholderTextColor={colors.textSecondary}
-                        keyboardType="email-address"
-                        autoCapitalize="none"
-                        value={formEmail}
-                        onChangeText={setFormEmail}
-                      />
-                    </>
-                  )}
-
-                  <Text style={[styles.formLabel, { color: colors.textSecondary }]}>Phone Number</Text>
-                  <TextInput
-                    style={[styles.formInput, { color: colors.textPrimary, borderColor: colors.border }]}
-                    placeholder="+919876543210"
-                    placeholderTextColor={colors.textSecondary}
-                    keyboardType="phone-pad"
-                    value={formPhone}
-                    onChangeText={setFormPhone}
-                  />
-
-                  {!editingUser && (
-                    <>
-                      <Text style={[styles.formLabel, { color: colors.textSecondary }]}>Employee ID *</Text>
-                      <TextInput
-                        style={[styles.formInput, { color: colors.textPrimary, borderColor: colors.border }]}
-                        placeholder="e.g. SE-015"
-                        placeholderTextColor={colors.textSecondary}
-                        value={formEmpId}
-                        onChangeText={setFormEmpId}
-                      />
-                    </>
-                  )}
-
-                  <Text style={[styles.formLabel, { color: colors.textSecondary }]}>Assigned Permission Role *</Text>
-                  <View style={styles.rolePickerWrap}>
-                    {availableRoles.map((r) => (
-                      <Pressable accessibilityRole="button"
-                        key={r}
-                        style={[
-                          styles.roleOption,
-                          formRole === r && { backgroundColor: colors.primaryFill, borderColor: colors.primary },
-                          formRole !== r && { borderColor: colors.border },
-                        ]}
-                        onPress={() => {
-                          setFormRole(r);
-                          // Revalidate manager selection
-                          if (formManagerId) {
-                            const mgr = users.find((u) => u.id === formManagerId);
-                            if (mgr && !canManageRole(mgr.role, r)) {
-                              setFormManagerId('');
-                            }
-                          }
-                        }}
-                      >
-                        <Text style={[styles.roleOptionText, { color: formRole === r ? '#FFFFFF' : colors.textPrimary }]}>
-                          {ROLE_LABELS[r]}
-                        </Text>
-                      </Pressable>
-                    ))}
-                  </View>
-
-                  {/* Reporting Manager Dropdown */}
-                  <Text style={[styles.formLabel, { color: colors.textSecondary }]}>
-                    Reporting Manager * {formRole !== 'FOUNDER' && formRole !== 'SUPER_ADMIN' ? '(Required)' : '(Optional)'}
-                  </Text>
-                  <View style={styles.rolePickerWrap}>
-                    {(formRole === 'FOUNDER' || formRole === 'SUPER_ADMIN') && (
-                      <Pressable accessibilityRole="button"
-                        style={[
-                          styles.roleOption,
-                          !formManagerId && { backgroundColor: colors.primaryFill, borderColor: colors.primary },
-                          formManagerId ? { borderColor: colors.border } : null,
-                        ]}
-                        onPress={() => setFormManagerId('')}
-                      >
-                        <Text style={[styles.roleOptionText, { color: !formManagerId ? '#FFFFFF' : colors.textPrimary }]}>
-                          No Manager (Root)
-                        </Text>
-                      </Pressable>
-                    )}
-                    {eligibleManagers.map((manager) => (
-                      <Pressable accessibilityRole="button"
-                        key={manager.id}
-                        style={[
-                          styles.roleOption,
-                          formManagerId === manager.id && { backgroundColor: colors.primaryFill, borderColor: colors.primary },
-                          formManagerId !== manager.id && { borderColor: colors.border },
-                        ]}
-                        onPress={() => setFormManagerId(manager.id)}
-                      >
-                        <Text
-                          style={[
-                            styles.roleOptionText,
-                            { color: formManagerId === manager.id ? '#FFFFFF' : colors.textPrimary },
-                          ]}
-                        >
-                          {manager.full_name} ({ROLE_LABELS[manager.role] || manager.role})
-                        </Text>
-                      </Pressable>
-                    ))}
-                  </View>
-                  {eligibleManagers.length === 0 && formRole !== 'FOUNDER' && formRole !== 'SUPER_ADMIN' && (
-                    <Text style={{ fontSize: 11, color: colors.warning, marginTop: 4 }}>
-                      ⚠️ No eligible active managers found for this role. Create or activate a {formRole.replace('_EXECUTIVE', '_MANAGER')} or select Founder.
-                    </Text>
-                  )}
-
-                  <Text style={[styles.formLabel, { color: colors.textSecondary }]}>Territory</Text>
-                  <TextInput
-                    style={[styles.formInput, { color: colors.textPrimary, borderColor: colors.border }]}
-                    placeholder="e.g. Hyderabad Central"
-                    placeholderTextColor={colors.textSecondary}
-                    value={formTerritory}
-                    onChangeText={setFormTerritory}
-                  />
-
-                  <Text style={[styles.formLabel, { color: colors.textSecondary }]}>Account Status *</Text>
-                  <View style={styles.rolePickerWrap}>
-                    {(['ACTIVE', 'INACTIVE', 'SUSPENDED', 'INVITED'] as const).map((statusOption) => (
-                      <Pressable accessibilityRole="button"
-                        key={statusOption}
-                        style={[
-                          styles.roleOption,
-                          formStatus === statusOption && { backgroundColor: colors.primaryFill, borderColor: colors.primary },
-                          formStatus !== statusOption && { borderColor: colors.border },
-                        ]}
-                        onPress={() => setFormStatus(statusOption)}
-                      >
-                        <Text
-                          style={[
-                            styles.roleOptionText,
-                            { color: formStatus === statusOption ? '#FFFFFF' : colors.textPrimary },
-                          ]}
-                        >
-                          {statusOption}
-                        </Text>
-                      </Pressable>
-                    ))}
-                  </View>
-
-                  {!editingUser && (
-                    <>
-                      <Text style={[styles.formLabel, { color: colors.textSecondary }]}>Initial Password *</Text>
-                      <TextInput
-                        style={[styles.formInput, { color: colors.textPrimary, borderColor: colors.border }]}
-                        placeholder="Minimum 8 characters"
-                        placeholderTextColor={colors.textSecondary}
-                        value={formPassword}
-                        onChangeText={setFormPassword}
-                        secureTextEntry
-                      />
-                    </>
-                  )}
-                </ScrollView>
-
-                <View style={styles.modalFooter}>
-                  <Pressable accessibilityRole="button"
-                    style={[styles.cancelBtn, { borderColor: colors.border }]}
-                    onPress={() => setShowCreateModal(false)}
-                  >
-                    <Text style={[styles.cancelBtnText, { color: colors.textSecondary }]}>Cancel</Text>
-                  </Pressable>
-                  <Pressable accessibilityRole="button"
-                    style={[styles.submitBtn, { backgroundColor: colors.primaryFill }]}
-                    onPress={handleCreateUser}
-                    disabled={creating}
-                  >
-                    {creating ? (
-                      <ActivityIndicator size="small" color="#FFFFFF" />
-                    ) : (
-                      <Text style={styles.submitBtnText}>{editingUser ? 'Save Changes' : 'Create Account'}</Text>
-                    )}
-                  </Pressable>
-                </View>
-              </View>
-            </View>
-          </Modal>
+          {editor && (
+            <AccountModal
+              editor={editor}
+              users={users}
+              canSetAccess={canSetAccess}
+              canAssign={canAssign}
+              close={() => setEditor(null)}
+              refresh={loadData}
+            />
+          )}
 
           {/* Modal: Employee Details & Effective Permissions */}
           <Modal visible={showDetailsModal} transparent animationType="fade">
@@ -1254,10 +948,10 @@ export default function UsersManagementScreen() {
                       <Text style={[styles.detailLabel, { color: colors.textSecondary }]}>Direct Reports:</Text>
                       <Text style={[styles.detailValue, { color: colors.textPrimary }]}>{selectedUser?.direct_reports_count || 0} employees</Text>
                     </View>
-                    <View style={styles.detailRow}>
+                    {(!isTaskWorkspaceRole(selectedUser?.role) || !!selectedUser?.assigned_schools_count) && <View style={styles.detailRow}>
                       <Text style={[styles.detailLabel, { color: colors.textSecondary }]}>Assigned Schools:</Text>
                       <Text style={[styles.detailValue, { color: colors.textPrimary }]}>{selectedUser?.assigned_schools_count ?? selectedUser?.assigned_school_ids?.length ?? 0} schools</Text>
-                    </View>
+                    </View>}
                   </View>
 
                   <Text style={[styles.formLabel, { color: colors.textSecondary, marginTop: 16 }]}>
@@ -1355,7 +1049,7 @@ export default function UsersManagementScreen() {
                           </Text>
                           <View style={styles.rolePickerWrap}>
                             {users
-                              .filter((u) => u.id !== deactivatingUser?.id && u.status === 'ACTIVE' && (u.role === 'FOUNDER' || u.role.endsWith('_MANAGER')))
+                              .filter((u) => u.id !== deactivatingUser?.id && u.status === 'ACTIVE' && userImpact.directReports.every((r: Account) => canManageRole(u.role, r.role)))
                               .map((mgr) => (
                                 <Pressable accessibilityRole="button"
                                   key={mgr.id}
@@ -1383,7 +1077,7 @@ export default function UsersManagementScreen() {
                           </Text>
                           <View style={styles.rolePickerWrap}>
                             {users
-                              .filter((u) => u.id !== deactivatingUser?.id && u.status === 'ACTIVE')
+                              .filter((u) => u.id !== deactivatingUser?.id && u.status === 'ACTIVE' && !isTaskWorkspaceRole(u.role))
                               .map((emp) => (
                                 <Pressable accessibilityRole="button"
                                   key={emp.id}
@@ -1628,7 +1322,7 @@ export default function UsersManagementScreen() {
                   <Text style={[styles.formLabel, { color: colors.textSecondary }]}>
                     Inherit uses the selected role's default permission.
                   </Text>
-                  {permissionCatalog.map((permission) => (
+                  {permissionCatalog.filter((key) => !isTaskWorkspaceRole(selectedUser?.role) || key.startsWith('tasks.')).map((permission) => (
                     <View key={permission} style={[styles.schoolCheckRow, { borderColor: colors.border }]}>
                       <Text style={[styles.schoolCheckName, { color: colors.textPrimary, flex: 1 }]}>{permission}</Text>
                       <View style={styles.rolePickerWrap}>
@@ -1669,7 +1363,7 @@ export default function UsersManagementScreen() {
                   <Pressable accessibilityRole="button"
                     style={[styles.submitBtn, { backgroundColor: colors.primaryFill }]}
                     onPress={handleSavePermissions}
-                    disabled={savingPermissions}
+                    disabled={savingPermissions || !permissionCatalog.length}
                   >
                     {savingPermissions ? (
                       <ActivityIndicator size="small" color="#FFFFFF" />
@@ -1901,7 +1595,7 @@ const styles = StyleSheet.create({
     borderRadius: workspaceUi.cardRadius,
     borderWidth: 1,
   },
-  subLeft: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  subLeft: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
   subName: { fontSize: 13, fontWeight: '700' },
   subMeta: { fontSize: 11 },
   subRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },

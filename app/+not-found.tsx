@@ -8,6 +8,6 @@ export default function NotFoundScreen() {
   const router = useRouter();
   const { colors } = useTheme();
   return <View style={{ flex: 1, justifyContent: 'center', backgroundColor: colors.background }}>
-    <EmptyState title="Page not found" description="This link may be incomplete or the page may have moved." actionLabel="Open dashboard" onAction={() => router.replace('/(app)/')} />
+    <EmptyState title="Page not found" description="This link may be incomplete or the page may have moved." actionLabel="Open dashboard" onAction={() => router.replace('/(app)')} />
   </View>;
 }

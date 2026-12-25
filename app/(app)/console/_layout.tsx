@@ -13,7 +13,7 @@ export default function ConsoleStackLayout() {
   useEffect(() => {
     if (loading) return;
     if (!canUseConsole) {
-      router.replace('/(app)/');
+      router.replace('/(app)');
     }
   }, [loading, canUseConsole, router]);
 

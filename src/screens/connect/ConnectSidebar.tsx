@@ -37,7 +37,7 @@ export function ConnectSidebar(props: Props) {
   const channels = context.channels.filter(c => c.joined && !c.archived_at && matches(c.name, c.unread_count));
   const direct = context.direct_messages.filter(d => matches(d.name, d.unread_count));
   const unread = [...context.channels.filter(c => c.joined), ...context.direct_messages].reduce((n, c) => n + Number(c.unread_count || 0), 0);
-  const utility = (label: string, Icon: typeof Search, onPress: () => void, count?: number) => <MotionPressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ hovered, pressed }) => [s.utility, { backgroundColor: hovered || pressed ? colors.hover : 'transparent' }]}>
+  const utility = (label: string, Icon: typeof Search, onPress: () => void, count?: number) => <MotionPressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hoverColor={colors.hover} style={({ pressed }) => [s.utility, { backgroundColor: pressed ? colors.hover : 'transparent' }]}>
     <Icon size={18} color={colors.textSecondary} /><Text style={[s.utilityLabel, { color: colors.textPrimary }]}>{label}</Text>
     {!!count && <Text style={[s.count, { color: tone.accent, backgroundColor: tone.cover }]}>{count > 99 ? '99+' : count}</Text>}
   </MotionPressable>;
@@ -75,7 +75,7 @@ export function ConnectSidebar(props: Props) {
       </View>
       {heading('Channels', channelsOpen, () => setChannelsOpen(!channelsOpen), context.can_manage ? props.onCreate : undefined)}
       {channelsOpen && <>
-        {channels.map(c => <MotionPressable key={c.id} accessibilityRole="button" accessibilityLabel={`Open ${c.name}${c.unread_count ? `, ${c.unread_count} unread` : ''}`} accessibilityState={{ selected: active === c.id }} onPress={() => props.onChannel(c)} style={({ hovered, pressed }) => [s.conversation, { backgroundColor: active === c.id ? tone.cover : hovered || pressed ? colors.hover : 'transparent', borderColor: active === c.id ? tone.border : 'transparent' }]}>
+        {channels.map(c => <MotionPressable key={c.id} accessibilityRole="button" accessibilityLabel={`Open ${c.name}${c.unread_count ? `, ${c.unread_count} unread` : ''}`} accessibilityState={{ selected: active === c.id }} onPress={() => props.onChannel(c)} hoverColor={active === c.id ? undefined : colors.hover} style={({ pressed }) => [s.conversation, { backgroundColor: active === c.id ? tone.cover : pressed ? colors.hover : 'transparent', borderColor: active === c.id ? tone.border : 'transparent' }]}>
           {c.visibility === 'private' ? <Lock size={16} color={active === c.id ? tone.accent : colors.textSecondary} /> : <Hash size={18} color={active === c.id ? tone.accent : colors.textSecondary} />}
           <Text numberOfLines={1} style={{ flex: 1, color: active === c.id ? tone.accent : colors.textPrimary, fontSize: 14, fontWeight: active === c.id || c.unread_count ? '700' : '500' }}>{c.name}</Text>
           {!!c.unread_count && <Text style={[s.count, { backgroundColor: colors.primaryFill, color: colors.onPrimary }]}>{c.unread_count > 99 ? '99+' : c.unread_count}</Text>}
@@ -86,7 +86,7 @@ export function ConnectSidebar(props: Props) {
       <View style={{ height: 12 }} />
       {heading('Direct messages', dmsOpen, () => setDmsOpen(!dmsOpen), props.onCompose)}
       {dmsOpen && <>
-        {direct.map(d => <MotionPressable key={d.id} accessibilityRole="button" accessibilityLabel={`Open DM with ${d.name}`} accessibilityState={{ selected: active === d.id }} onPress={() => props.onConversation(d.id)} style={({ hovered, pressed }) => [s.conversation, { backgroundColor: active === d.id ? tone.cover : hovered || pressed ? colors.hover : 'transparent', borderColor: active === d.id ? tone.border : 'transparent' }]}>
+        {direct.map(d => <MotionPressable key={d.id} accessibilityRole="button" accessibilityLabel={`Open DM with ${d.name}`} accessibilityState={{ selected: active === d.id }} onPress={() => props.onConversation(d.id)} hoverColor={active === d.id ? undefined : colors.hover} style={({ pressed }) => [s.conversation, { backgroundColor: active === d.id ? tone.cover : pressed ? colors.hover : 'transparent', borderColor: active === d.id ? tone.border : 'transparent' }]}>
           <ConnectAvatar name={d.name} small colors={colors} /><Text numberOfLines={1} style={{ flex: 1, color: active === d.id ? tone.accent : colors.textPrimary, fontSize: 14, fontWeight: d.unread_count || active === d.id ? '700' : '500' }}>{d.name}</Text>
           {!!d.unread_count && <Text style={[s.count, { backgroundColor: colors.primaryFill, color: colors.onPrimary }]}>{d.unread_count > 99 ? '99+' : d.unread_count}</Text>}
         </MotionPressable>)}

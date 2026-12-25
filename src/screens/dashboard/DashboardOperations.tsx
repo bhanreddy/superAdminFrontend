@@ -70,11 +70,11 @@ export function ReviewQueue({
             accessibilityRole="button"
             accessibilityLabel={`${label}, ${value}. ${detail}`}
             onPress={() => onNavigate(route)}
-            style={({ pressed, hovered }: any) => [
+            hoverColor={p.inset}
+            style={({ pressed }) => [
               st.queueRow,
               {
                 opacity: pressed ? 0.7 : 1,
-                backgroundColor: hovered ? p.inset : 'transparent',
               },
             ]}
           >
@@ -409,12 +409,12 @@ export function DashboardLaunchpad({
               accessibilityRole="button"
               accessibilityLabel={label}
               onPress={() => (route ? onNavigate(route) : onBrowse())}
-              style={({ hovered }: any) => [
+              hoverColor={p.inset}
+              style={[
                 st.launchRow,
                 {
                   borderColor: p.line,
                   borderTopWidth: i ? 1 : 0,
-                  backgroundColor: hovered ? p.inset : 'transparent',
                 },
               ]}
             >

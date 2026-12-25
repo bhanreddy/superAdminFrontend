@@ -17,8 +17,11 @@ import { TerritoryProvider } from "../../src/contexts/TerritoryProvider";
  * Detail screens fill the content area; root SafeAreaView handles insets.
  */
 export default function AppLayout() {
-  const { user, role, permissions, assignedSchools } = useAuth();
+  const { user, role, permissions, assignedSchools, loading } = useAuth();
   const { selectedCluster } = useCluster();
+  // Mount the keyed navigator once after session restore so a cold task link
+  // does not reset to the dashboard when the guest identity changes.
+  if (loading) return null;
   return (
     <NotificationProvider
       key={`${user?.id || "guest"}:${selectedCluster?.cluster_id || "default"}:${role}:${permissions.join(",")}:${assignedSchools.join(",")}`}

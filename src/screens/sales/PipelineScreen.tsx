@@ -125,11 +125,12 @@ const DealRow = React.memo(function DealRow({
       accessibilityRole="button"
       accessibilityLabel={`Open ${item.name}, ${label(badge)}`}
       onPress={() => open(item.id)}
+      hoverColor={palette.inset}
       style={({ focused, hovered }) => [
         ui.panel,
         table && styles.table,
         {
-          backgroundColor: focused || hovered ? palette.inset : palette.surface,
+          backgroundColor: focused ? palette.inset : palette.surface,
           borderColor: focused || hovered ? palette.action : palette.line,
         },
       ]}

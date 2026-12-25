@@ -61,11 +61,14 @@ export function FinanceAction({ label, icon: Icon, onPress, secondary = false, d
     accessibilityLabel={label}
     disabled={disabled}
     onPress={onPress}
-    style={({ hovered }) => [styles.action, {
+    hoverColor={onHero
+      ? secondary ? '#FFFFFF28' : '#D0F8E8'
+      : secondary ? colors.hover : colors.primaryHover}
+    style={[styles.action, {
       opacity: disabled ? 0.5 : 1,
       backgroundColor: onHero
-        ? secondary ? (hovered ? '#FFFFFF28' : '#FFFFFF12') : hovered ? '#D0F8E8' : '#AFEBCE'
-        : secondary ? (hovered ? colors.hover : colors.surface) : hovered ? colors.primaryHover : colors.primaryFill,
+        ? secondary ? '#FFFFFF12' : '#AFEBCE'
+        : secondary ? colors.surface : colors.primaryFill,
       borderColor: onHero ? '#FFFFFF32' : secondary ? colors.border : 'transparent',
     }]}
   >
@@ -158,7 +161,8 @@ export function FinanceTabs<T extends string>({ items, value, onChange, label }:
         accessibilityState={{ selected }}
         aria-selected={selected}
         onPress={() => onChange(key)}
-        style={({ hovered }) => [styles.tab, hovered && !selected && { backgroundColor: colors.hover }]}
+        hoverColor={colors.hover}
+        style={styles.tab}
       >
         {Icon && width >= 420 && <Icon size={16} color={tone} />}
         <Text style={[styles.tabLabel, { color: tone }]}>{text}</Text>

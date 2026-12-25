@@ -477,13 +477,12 @@ export default function ExpensesScreen({
                   setActionError("");
                   setDetail(row);
                 }}
-                style={({ pressed, hovered }) => [
+                hoverColor={colors.hover}
+                style={({ pressed }) => [
                   s.expenseRow,
                   {
                     borderColor: colors.border,
-                    backgroundColor: pressed || hovered
-                      ? colors.hover
-                      : "transparent",
+                    backgroundColor: pressed ? colors.hover : "transparent",
                   },
                   compact && { flexDirection: "column", gap: 14 },
                 ]}

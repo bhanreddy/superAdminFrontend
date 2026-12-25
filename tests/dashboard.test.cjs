@@ -311,6 +311,14 @@ function workspaceFixture({
     data,
   };
 }
+test('executive phone dashboard goes straight to the scan editor with no QR in the URL', () => {
+  const f=workspaceFixture({width:390});
+  let screen;
+  act(()=>{screen=create(React.createElement(f.Screen));});
+  act(()=>pressable(screen.root,'Scan a book QR to edit its lesson').props.onPress());
+  assert.deepEqual(JSON.parse(JSON.stringify(f.calls[0])),{pathname:'/(app)/smartqr',params:{scan:'1'}});
+  act(()=>screen.unmount());
+});
 test('finance failure preserves the school portfolio and shows no replacement revenue', () => {
   const f = workspaceFixture({ financeError: true });
   let screen;

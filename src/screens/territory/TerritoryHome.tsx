@@ -276,12 +276,14 @@ const SchoolResult = React.memo(function SchoolResult({ item, wide, onOpen }: {
         <CalendarDays size={18} color={palette.action}/>{!wide && <Text style={[styles.actionText,{color:palette.action}]}>Visit</Text>}
       </MotionPressable>
       <MotionPressable accessibilityRole="button" accessibilityLabel={`Location for ${item.school_name}`}
-        onPress={() => onOpen(item.account_id, 'map')} style={({ hovered, focused }) => [styles.rowAction, (hovered || focused) && { backgroundColor: palette.inset }]}>
+        onPress={() => onOpen(item.account_id, 'map')} hoverColor={palette.inset}
+        style={({ focused }) => [styles.rowAction, focused && { backgroundColor: palette.inset }]}>
         {verified ? <CircleCheck size={18} color={palette.action} /> : <MapPin size={18} color={palette.action} />}
         {!wide && <Text style={[styles.actionText, { color: palette.action }]}>Location</Text>}
       </MotionPressable>
       {item.has_mobile && <MotionPressable accessibilityRole="button" accessibilityLabel={`WhatsApp for ${item.school_name}`}
-        onPress={() => onOpen(item.account_id, 'outreach')} style={({ hovered, focused }) => [styles.rowAction, (hovered || focused) && { backgroundColor: palette.inset }]}>
+        onPress={() => onOpen(item.account_id, 'outreach')} hoverColor={palette.inset}
+        style={({ focused }) => [styles.rowAction, focused && { backgroundColor: palette.inset }]}>
         <MessageCircle size={18} color={palette.action} />
         {!wide && <Text style={[styles.actionText, { color: palette.action }]}>WhatsApp</Text>}
       </MotionPressable>}

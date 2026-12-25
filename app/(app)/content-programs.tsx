@@ -133,7 +133,7 @@ export default function ManageContent() {
       <View style={themedStyles.header}>
         <Pressable accessibilityRole="button"
           style={({ pressed }) => [styles.backBtn, ...pressableWebStyles(pressed, { pressedOpacity: 0.85 })]}
-          onPress={() => navigateBack(router, '/(app)/')}
+          onPress={() => navigateBack(router)}
         >
           <Text style={themedStyles.backBtnText}>←</Text>
         </Pressable>

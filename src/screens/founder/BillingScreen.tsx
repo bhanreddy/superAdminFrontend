@@ -43,6 +43,7 @@ import {
 } from 'lucide-react-native';
 import { MotionSection } from '../../components/ui/MotionSection';
 import { MotionPressable } from '../../components/ui/MotionPressable';
+import { liquidBackdropProps } from '../../components/ui/liquidMaterial';
 import { FinanceAction, FinanceEmpty, FinanceHeader, FinanceMetrics, FinanceScroll, FinanceTabs } from '../finance/FinanceUi';
 import { Select as BooksSelect } from '../books/BooksUi';
 import { Input } from '../../components/ui/Input';
@@ -416,7 +417,7 @@ export default function BillingScreen() {
                     : <FinanceAction label="New document" onPress={() => setShowCreate(true)} />} />
               ) : docs.map((d) => (
                 <MotionPressable accessibilityRole="button" accessibilityLabel={`Open ${d.document_number}`} key={d.id} onPress={() => setDetail(d)}
-                  style={({ pressed, hovered }) => [st.docRow, { borderColor: colors.border, backgroundColor: pressed || hovered ? colors.hover : colors.surface }]}>
+                  hoverColor={colors.hover} style={({ pressed }) => [st.docRow, { borderColor: colors.border, backgroundColor: pressed ? colors.hover : colors.surface }]}>
                   {!compact && <View style={[st.schoolAvatar, { backgroundColor: colors.infoDim }]}><ReceiptText size={19} color={colors.info} /></View>}
                   <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
                     <Text style={[st.docNumber, { color: colors.textPrimary }]} numberOfLines={1}>{d.document_number}</Text>
@@ -533,7 +534,8 @@ function SubscriptionClientCard({ client, onChanged, compact }: { client: Billin
         aria-expanded={expanded}
         accessibilityLabel={`${client.name}, monthly fee ${money(client.monthly_fee)}, ${client.is_active ? 'active' : 'inactive'}`}
         onPress={() => setExpanded((value) => !value)}
-        style={({ pressed, hovered }) => [st.clientSummary, { backgroundColor: expanded || pressed || hovered ? colors.hover : colors.surface }]}
+        hoverColor={colors.hover}
+        style={({ pressed }) => [st.clientSummary, { backgroundColor: expanded || pressed ? colors.hover : colors.surface }]}
       >
         <View style={[st.schoolAvatar, { backgroundColor: client.kind === 'medical' ? colors.infoDim : colors.primaryMuted }]}>
           {client.kind === 'medical' ? <Stethoscope size={19} color={colors.info} /> : <Text style={{ color: colors.primary, fontSize: 15, fontWeight: '800' }}>{client.name.slice(0, 2).toUpperCase()}</Text>}
@@ -641,7 +643,7 @@ function ConfigModal({
   return (
     <Modal visible animationType={reducedMotion ? 'none' : 'fade'} transparent onRequestClose={onClose}>
       <View style={st.modalRoot}>
-        <Pressable accessibilityRole="button" style={st.modalBackdrop} onPress={onClose} />
+        <Pressable {...liquidBackdropProps} accessibilityRole="button" style={st.modalBackdrop} onPress={onClose} />
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           style={[st.modalSheet, { backgroundColor: colors.background, borderColor: colors.border }]}
@@ -868,7 +870,7 @@ function CreateDocumentModal({
   return (
     <Modal visible animationType={reducedMotion ? 'none' : 'fade'} transparent onRequestClose={onClose}>
       <View style={st.modalRoot}>
-        <Pressable accessibilityRole="button" style={st.modalBackdrop} onPress={onClose} />
+        <Pressable {...liquidBackdropProps} accessibilityRole="button" style={st.modalBackdrop} onPress={onClose} />
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           style={[st.modalSheet, { backgroundColor: colors.background, borderColor: colors.border }]}
@@ -955,6 +957,7 @@ function CreateDocumentModal({
                       return (
                         <Pressable
                           key={`${client.kind}:${client.cluster_id}:${client.id}`}
+                          accessibilityRole="button"
                           onPressIn={() => pickClient(client)}
                           style={({ pressed }) => [
                             st.suggestRow,
@@ -1220,7 +1223,7 @@ function DocumentDetailModal({
   return (
     <Modal visible animationType={reducedMotion ? 'none' : 'fade'} transparent onRequestClose={onClose}>
       <View style={st.modalRoot}>
-        <Pressable accessibilityRole="button" style={st.modalBackdrop} onPress={onClose} />
+        <Pressable {...liquidBackdropProps} accessibilityRole="button" style={st.modalBackdrop} onPress={onClose} />
         <View style={[st.modalSheet, { backgroundColor: colors.background, borderColor: colors.border }]}>
           <View style={[st.modalHead, { borderBottomColor: colors.border }]}>
             <View style={{ flex: 1, minWidth: 0 }}>

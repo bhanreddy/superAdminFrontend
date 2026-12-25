@@ -19,7 +19,8 @@ export function FounderSalesHero({ date, next, onCompany }: {
   const { compact, wide } = useSalesLayout();
   const companyLink = (
     <MotionPressable accessibilityRole="button" onPress={onCompany}
-      style={({ hovered, focused }) => [styles.company, (hovered || focused) && styles.companyActive]}>
+      hoverColor={styles.companyActive.backgroundColor}
+      style={({ focused }) => [styles.company, focused && styles.companyActive]}>
       <Text style={styles.companyText}>Company dashboard</Text>
       <ArrowUpRight size={16} color="#D9CFFF" />
     </MotionPressable>

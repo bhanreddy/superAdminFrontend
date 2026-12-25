@@ -72,8 +72,9 @@ export function Choice<T extends string>({items,value,onChange}: {
     {items.map(([key,label]) => {
       const selected = value === key;
       return <MotionPressable key={key} accessibilityRole="button" accessibilityState={{selected}}
-        onPress={() => onChange(key)} style={({hovered,focused}) => [salesStyles.tab,{maxWidth:'100%',
-          backgroundColor:selected || hovered ? palette.inset : palette.surface,
+        onPress={() => onChange(key)} hoverColor={selected ? undefined : palette.inset}
+        style={({focused}) => [salesStyles.tab,{maxWidth:'100%',
+          backgroundColor:selected ? palette.inset : palette.surface,
           borderColor:selected || focused ? palette.action : palette.line,
         }]}>
         <Text style={[salesStyles.tabLabel,{flexShrink:1,color:selected ? palette.action : palette.ink}]}>{label}</Text>

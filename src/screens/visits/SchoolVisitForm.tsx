@@ -103,8 +103,9 @@ function Multiple({ label, items, values = [], onChange, max = items.length }: {
         const disabled = !checked && values.length >= max;
         return <MotionPressable key={key} accessibilityRole="checkbox" accessibilityState={{ checked, disabled }} disabled={disabled}
           onPress={() => onChange(checked ? values.filter((value) => value !== key) : [...values, key])}
-          style={({ hovered, focused }) => [salesStyles.tab, {maxWidth:'100%',
-            backgroundColor: checked || hovered ? palette.inset : palette.surface,
+          hoverColor={checked ? undefined : palette.inset}
+          style={({ focused }) => [salesStyles.tab, {maxWidth:'100%',
+            backgroundColor: checked ? palette.inset : palette.surface,
             borderColor: checked || focused ? palette.action : palette.line,
             opacity: disabled ? 0.5 : 1,
           }]}>

@@ -170,7 +170,8 @@ export default function SalesCommandScreen() {
             const content = <BarRow label={humanize(code)} value={item.value} maximum={maxOccupancy} tone="blue" />;
             return item.drilldown ? <MotionPressable key={code} accessibilityRole="button"
               accessibilityLabel={`${humanize(code)} occupancy, ${displayValue(item)}`} onPress={() => openMetric('current_stage', `${humanize(code)} now`, code)}
-              style={({ focused, hovered }) => [styles.stageLink, (focused || hovered) && { backgroundColor: palette.inset }]}>
+              hoverColor={palette.inset}
+              style={({ focused }) => [styles.stageLink, focused && { backgroundColor: palette.inset }]}>
               <View style={styles.flex}>{content}</View><ChevronRight size={18} color={palette.action} />
             </MotionPressable> : <View key={code} style={styles.stageLink}>{content}</View>;
           })}
@@ -256,7 +257,8 @@ function RecordRow({ title, subtitle, badge, urgent = false, onPress }: {
 }) {
   const { palette } = useSalesLayout();
   return <MotionPressable accessibilityRole="button" accessibilityLabel={[title, badge, subtitle].filter(Boolean).join(', ')} onPress={onPress}
-    style={({ focused, hovered }) => [styles.record, { backgroundColor: focused || hovered ? palette.inset : palette.surface,
+    hoverColor={palette.inset}
+    style={({ focused }) => [styles.record, { backgroundColor: focused ? palette.inset : palette.surface,
       borderColor: focused ? palette.action : palette.line }]}>
     <SalesIcon icon={urgent ? Clock3 : Layers} tone={urgent ? 'honey' : 'blue'} />
     <View style={styles.recordCopy}>

@@ -62,6 +62,7 @@ export const pitchStyles = `
   gap: 4px;
 }
 .sp-dialog button {
+  --liquid-color: #ffffff18;
   border: 0;
   color: inherit;
   background: transparent;
@@ -69,14 +70,12 @@ export const pitchStyles = `
   border-radius: 6px;
   min-height: 44px;
 }
-.sp-dialog button:hover {
-  background: #ffffff18;
-}
 .sp-foot {
   min-height: 56px;
   position: relative;
 }
 .sp-foot .sp-next {
+  --liquid-color: var(--liquid-sweep-color);
   background: var(--paper);
   color: var(--ink);
   font-weight: 700;
@@ -345,8 +344,8 @@ export const pitchStyles = `
   padding: 0.9cqw 1.4cqw;
   font-weight: 650;
 }
-.sp-ledger button:hover {
-  background: #314965;
+.sp-ledger button {
+  --liquid-color: #314965;
 }
 .sp-confirm {
   color: #275c43;

@@ -504,14 +504,15 @@ export function Table({
               key={row.id || row.code || i}
               accessibilityRole={onRow ? 'button' : undefined}
               onPress={onRow ? () => onRow(row) : undefined}
-              style={({ pressed, hovered }) => [
+              hoverColor={onRow ? colors.hover : undefined}
+              style={({ pressed }) => [
                 ui.row,
                 {
                   gap: 0,
                   paddingHorizontal: 18,
                   borderTopWidth: 1,
                   borderColor: colors.border,
-                  backgroundColor: onRow && (pressed || hovered) ? colors.hover : 'transparent',
+                  backgroundColor: onRow && pressed ? colors.hover : 'transparent',
                 },
               ]}
             >

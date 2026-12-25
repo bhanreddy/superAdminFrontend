@@ -54,7 +54,9 @@ function base64(bytes: Uint8Array): string {
   return result;
 }
 export async function downloadConnectFile(file: Attachment): Promise<void> {
-  const bytes = await connectApi.download(file.id);
+  return savePrivateFile(file, await connectApi.download(file.id));
+}
+export async function savePrivateFile(file: Pick<Attachment, 'id' | 'filename' | 'mime'>, bytes: ArrayBuffer): Promise<void> {
   if (Platform.OS === 'web') {
     const url = URL.createObjectURL(new Blob([bytes], { type: file.mime }));
     const anchor = document.createElement('a');

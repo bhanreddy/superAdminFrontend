@@ -19,11 +19,12 @@ type RoutePolicy =
  * fail closed to Founder access until a policy is explicitly added.
  */
 const ROUTE_POLICIES: RoutePolicy[] = [
+  { pattern: /^\/tasks(?:\/.*)?$/, permission: PERMISSIONS.TASKS_READ },
   { pattern: /^\/console\/revenue-os(?:\/.*)?$/, superAdminOnly: true },
   {pattern:/^\/question-bank(?:\/.*)?$/,permission:PERMISSIONS.QUESTION_BANK_READ},
   { pattern: /^\/notifications\/?$/, allowedRoles: Object.values(ROLES) },
   { pattern: /^\/connect\/?$/, allowedRoles: Object.values(ROLES) },
-  {pattern:/^\/media-qr\/?$/,founderOnly:true},
+  {pattern:/^\/(?:media-qr|smartqr)\/?$/,founderOnly:true},
   { pattern: /^\/sales\/(?:pipeline|performance|deal\/[^/]+)\/?$/, allowedRoles: [...SALES_ROLES, 'TERRITORY_SUPER_ADMIN'] },
   { pattern: /^\/sales\/operations\/?$/, allowedRoles: [...SALES_ROLES] },
   { pattern: /^\/sales\/approvals\/?$/, allowedRoles: ['SALES_MANAGER'] },

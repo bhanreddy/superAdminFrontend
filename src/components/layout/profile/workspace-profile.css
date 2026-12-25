@@ -30,6 +30,7 @@
 }
 
 .workspace-profile-trigger {
+  --liquid-color: var(--id-tint);
   display: flex;
   align-items: center;
   gap: 9px;
@@ -127,6 +128,7 @@
 
 .workspace-id-drawer-brand h2 { font-size: 17px; font-weight: 750; }
 .workspace-id-close {
+  --liquid-color: var(--id-tint);
   display: grid;
   place-items: center;
   width: 44px;
@@ -136,7 +138,7 @@
   color: var(--id-muted);
 }
 
-.workspace-id-close:hover { background: var(--id-tint); color: var(--id-accent); }
+.workspace-id-close:hover { color: var(--id-accent); }
 
 .workspace-id-drawer-body {
   flex: 1;
@@ -363,6 +365,7 @@
 .workspace-id-photo-copy p { font-size: 11px; line-height: 1.45; color: var(--id-muted); }
 
 .workspace-id-upload {
+  --liquid-color: #3d268f;
   flex-shrink: 0;
   min-height: 44px;
   padding: 0 12px;
@@ -373,7 +376,6 @@
   font-weight: 680;
 }
 
-.workspace-id-upload:hover { background: #3d268f; }
 .workspace-id-upload:disabled { cursor: wait; opacity: .75; }
 .workspace-id-photo .workspace-id-photo-status { min-height: 1.5em; margin: 6px 3px 0; font-size: 12px; color: var(--id-muted); }
 .workspace-id-photo-status[data-error='true'] { color: var(--id-error); }

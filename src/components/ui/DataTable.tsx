@@ -265,15 +265,10 @@ export function DataTable<T extends Record<string, any>>({
                     setSearch('');
                     setPage(0);
                   }}
-                  style={({ hovered }: any) => [
+                  hoverColor={`${colors.primary}20`}
+                  style={[
                     s.clearBtn,
-                    {
-                      backgroundColor: hovered
-                        ? `${colors.primary}20`
-                        : isDark
-                          ? 'rgba(255,255,255,0.06)'
-                          : 'rgba(0,0,0,0.05)',
-                    },
+                    { backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)' },
                   ]}
                   hitSlop={6}
                 >
@@ -308,14 +303,8 @@ export function DataTable<T extends Record<string, any>>({
               setSearch('');
               setPage(0);
             }}
-            style={({ hovered }: any) => [
-              s.filterClearBtn,
-              {
-                backgroundColor: hovered
-                  ? `${colors.primary}14`
-                  : 'transparent',
-              },
-            ]}
+            hoverColor={`${colors.primary}14`}
+            style={s.filterClearBtn}
           >
             <Text style={[s.filterClear, { color: colors.textTertiary }]}>
               Clear
@@ -697,21 +686,13 @@ export function DataTable<T extends Record<string, any>>({
                   accessibilityLabel={label}
                   onPress={onPress}
                   disabled={disabled}
-                  style={({ hovered }: any) => [
+                  hoverColor={colors.hover}
+                  style={[
                     s.pageBtn,
-                    {
-                      opacity: disabled ? 0.3 : 1,
-                      backgroundColor:
-                        hovered && !disabled
-                          ? isDark
-                            ? 'rgba(255,255,255,0.06)'
-                            : 'rgba(0,0,0,0.04)'
-                          : colors.clayInnerLight,
-                    },
+                    { opacity: disabled ? 0.3 : 1, backgroundColor: colors.clayInnerLight },
                     Platform.OS === 'web'
                       ? ({
                           cursor: disabled ? 'not-allowed' : 'pointer',
-                          transition: 'background-color 120ms ease',
                         } as any)
                       : {},
                   ]}
@@ -753,21 +734,13 @@ export function DataTable<T extends Record<string, any>>({
                   accessibilityLabel={label}
                   onPress={onPress}
                   disabled={disabled}
-                  style={({ hovered }: any) => [
+                  hoverColor={colors.hover}
+                  style={[
                     s.pageBtn,
-                    {
-                      opacity: disabled ? 0.3 : 1,
-                      backgroundColor:
-                        hovered && !disabled
-                          ? isDark
-                            ? 'rgba(255,255,255,0.06)'
-                            : 'rgba(0,0,0,0.04)'
-                          : colors.clayInnerLight,
-                    },
+                    { opacity: disabled ? 0.3 : 1, backgroundColor: colors.clayInnerLight },
                     Platform.OS === 'web'
                       ? ({
                           cursor: disabled ? 'not-allowed' : 'pointer',
-                          transition: 'background-color 120ms ease',
                         } as any)
                       : {},
                   ]}

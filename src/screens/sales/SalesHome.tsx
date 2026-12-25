@@ -13,6 +13,7 @@ import {
 import { useAuth } from '../../hooks/useAuth';
 import { useCluster } from '../../contexts/ClusterContext';
 import { useTerritory } from '../../contexts/TerritoryContext';
+import { ScanBookAction } from '../../components/media/ScanBookAction';
 import { MotionPressable } from '../../components/ui/MotionPressable';
 import { MotionSection } from '../../components/ui/MotionSection';
 import { Button } from '../../components/ui/Button';
@@ -90,13 +91,16 @@ function SalesSession({ scope }: { scope: string }) {
         actionLabel={personal ? 'Find a school' : 'New opportunity'}
       />
       {isFounder && (
-        <Button
-          title="Company dashboard"
-          variant="outline"
-          size="sm"
-          style={{ alignSelf: 'flex-start' }}
-          onPress={() => go('/(app)/console')}
-        />
+        <>
+          <Button
+            title="Company dashboard"
+            variant="outline"
+            size="sm"
+            style={{ alignSelf: 'flex-start' }}
+            onPress={() => go('/(app)/console')}
+          />
+          <ScanBookAction />
+        </>
       )}
       <MotionSection index={1}>
         <SalesMetrics

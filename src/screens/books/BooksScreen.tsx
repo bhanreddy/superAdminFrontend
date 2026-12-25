@@ -1199,15 +1199,15 @@ export default function BooksScreen() {
                   accessibilityRole="tab"
                   accessibilityState={{ selected: key === module }} aria-selected={key === module}
                   onPress={() => navigate(key)}
-                  style={({ hovered }) => [
+                  hoverColor={key !== module ? colors.hover : undefined}
+                  style={[
                     ui.row,
                     {
                       paddingHorizontal: 11,
                       paddingVertical: 7,
                       minHeight: 36,
                       borderRadius: 8,
-                      backgroundColor:
-                        key === module ? colors.primaryMuted : hovered ? colors.hover : 'transparent',
+                      backgroundColor: key === module ? colors.primaryMuted : 'transparent',
                       minWidth: 0,
                     },
                   ]}

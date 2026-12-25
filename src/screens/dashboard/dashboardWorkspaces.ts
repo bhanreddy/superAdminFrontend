@@ -137,6 +137,14 @@ export const dashboardWorkspaces = [
     icon: 'MessagesSquare',
   },
   {
+    title: 'Tasks & Progress',
+    detail: 'Assign work, track dependencies and review submissions',
+    category: 'People & content',
+    route: '/(app)/tasks',
+    icon: 'ClipboardCheck',
+    permission: 'tasks.read',
+  },
+  {
     title: 'Team management',
     detail: 'Manage staff and reporting lines',
     category: 'People & content',

@@ -281,12 +281,12 @@ export const superAdminApi = {
   createInternalUser: async (payload: {
     full_name: string;
     email: string;
-    phone?: string;
+    phone?: string | null;
     role: string;
-    job_title?: string;
+    job_title?: string | null;
     employee_id?: string;
-    manager_id?: string;
-    territory?: string;
+    manager_id?: string | null;
+    territory?: string | null;
     password?: string;
     status?: 'ACTIVE' | 'INACTIVE' | 'SUSPENDED' | 'INVITED';
     assigned_schools?: number[];

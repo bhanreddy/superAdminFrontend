@@ -1,3 +1,4 @@
+import { ScanBookAction } from '../../components/media/ScanBookAction';
 import React, { useCallback, useMemo, useState } from 'react';
 import {
   RefreshControl,
@@ -115,6 +116,7 @@ function ExecutiveWorkspace({ scope }: { scope: string }) {
             : undefined
         }
       />
+      <ScanBookAction />
       <MotionSection index={1}>
         <NetworkOverview
           data={d}

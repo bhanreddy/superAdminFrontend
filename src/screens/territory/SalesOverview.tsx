@@ -1,3 +1,4 @@
+import { ScanBookAction } from '../../components/media/ScanBookAction';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -56,6 +57,7 @@ export function FounderSalesDashboard() {
   useRefreshOnReturn(refresh);
   return (
     <Page scrollRef={scrollRef}>
+      <ScanBookAction />
       <SalesOverview
         dashboard
         onQueueJump={(y) => scrollRef.current?.scrollTo({ y: Math.max(0, y - 12), animated: !reducedMotion })}
@@ -217,8 +219,9 @@ export function SalesOverview({ dashboard = false, initialQueue, onSchools, onDa
                 const paint = getCardTone(config.tone, isDark);
                 return <MotionPressable key={`${row.kind}-${row.id ?? row.account_id}`} accessibilityRole="button"
                   accessibilityLabel={`${label}, ${row.school_name}${detail ? `, ${detail}` : ''}`} onPress={() => openSchool(row)}
-                  style={({ hovered, focused }) => [styles.queueRow, { borderColor: focused ? palette.action : palette.line,
-                    backgroundColor: hovered || focused ? palette.inset : palette.surface }]}>
+                  hoverColor={palette.inset}
+                  style={({ focused }) => [styles.queueRow, { borderColor: focused ? palette.action : palette.line,
+                    backgroundColor: focused ? palette.inset : palette.surface }]}>
                   <SalesIcon icon={config.icon} tone={config.tone} />
                   <View style={styles.queueText}>
                     <Text style={[styles.queueKind, { color: paint.accent }]}>{label}</Text>

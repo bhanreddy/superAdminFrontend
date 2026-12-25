@@ -128,7 +128,7 @@ export function getWorkspaceModule(path: string): WorkspaceModule {
     ].includes(section)
   )
     return 'finance';
-  if (section === 'users') return 'team';
+  if (section === 'users' || section === 'tasks') return 'team';
   if (
     [
       'sales',
@@ -165,6 +165,7 @@ export function getWorkspaceModule(path: string): WorkspaceModule {
       'manage-content',
       'content-programs',
       'festival-posters',
+      'smartqr',
       'media-qr',
       'dcgd',
       'dcgdContent',

@@ -217,9 +217,7 @@ export default function SchoolsListScreen() {
               style={({ pressed, hovered }: any) => [
                 st.iconButton,
                 {
-                  backgroundColor: hovered
-                    ? isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.03)'
-                    : colors.clayInnerLight,
+                  backgroundColor: colors.clayInnerLight,
                   borderColor: colors.clayBorderColor,
                   borderWidth: 1,
                 },
@@ -377,15 +375,9 @@ export default function SchoolsListScreen() {
                 <Pressable accessibilityRole="button"
                   key={filter}
                   onPress={() => setStatusFilter(filter)}
-                  style={({ pressed, hovered }: any) => [
+                  style={({ pressed }) => [
                     st.filterPill,
-                    {
-                      backgroundColor: active
-                        ? colors.primary
-                        : hovered
-                          ? isDark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.03)'
-                          : 'transparent',
-                    },
+                    { backgroundColor: active ? colors.primary : 'transparent' },
                     active && Platform.OS === 'web' ? {
                       boxShadow: isDark
                         ? 'inset 2px 2px 4px rgba(255,255,255,0.35), inset -3px -3px 6px rgba(0,0,0,0.4), 2px 4px 8px rgba(129,140,248,0.16)'

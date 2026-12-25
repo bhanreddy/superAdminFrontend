@@ -101,9 +101,10 @@ export function AreaFilters({ value, onChange }: { value: Area; onChange: (area:
                 accessibilityRole="radio"
                 accessibilityState={{ checked: name === value[open] }}
                 onPress={() => select(name)}
-                style={({ hovered, focused }) => [
+                hoverColor={name === value[open] ? undefined : palette.inset}
+                style={({ focused }) => [
                   styles.option,
-                  (hovered || focused || name === value[open]) && { backgroundColor: palette.inset },
+                  (focused || name === value[open]) && { backgroundColor: palette.inset },
                 ]}
               >
                 <Text style={[styles.optionText, { color: palette.ink }]}>{name || `All ${open}s`}</Text>

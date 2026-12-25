@@ -573,14 +573,12 @@ export default function MedicalShopsListScreen() {
                   accessibilityLabel={action.label}
                   onPress={action.onPress}
                   disabled={actionLoading}
-                  style={({ pressed, hovered }: any) => [
+                  style={({ pressed }) => [
                     st.actionItem,
                     {
                       backgroundColor: pressed
                         ? isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)'
-                        : hovered
-                          ? isDark ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.02)'
-                          : 'transparent',
+                        : 'transparent',
                       opacity: actionLoading ? 0.5 : 1,
                     },
                     i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: isDark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.06)' },
@@ -615,11 +613,7 @@ export default function MedicalShopsListScreen() {
             {/* Back to options */}
             <Pressable accessibilityRole="button"
               onPress={() => setEditMode(false)}
-              style={({ hovered }: any) => [
-                st.backBtn,
-                { backgroundColor: hovered ? (isDark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.03)') : 'transparent' },
-                Platform.OS === 'web' ? { cursor: 'pointer', transition: 'background-color 0.15s' } as any : {},
-              ]}
+              style={st.backBtn}
             >
               <ArrowLeft size={16} color={colors.textSecondary} />
               <Text style={[st.backBtnText, { color: colors.textSecondary }]}>Back to options</Text>

@@ -145,12 +145,12 @@ export function SchoolPortfolio({
                       },
                     } as any)
                   }
-                  style={({ hovered, pressed }: any) => [
+                  hoverColor={p.inset}
+                  style={({ pressed }) => [
                     st.schoolRow,
                     {
                       borderTopWidth: i ? 1 : 0,
                       borderColor: p.line,
-                      backgroundColor: hovered ? p.inset : 'transparent',
                       opacity: pressed ? 0.75 : 1,
                     },
                   ]}

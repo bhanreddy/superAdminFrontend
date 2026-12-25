@@ -13,6 +13,10 @@ export type Role =
   | 'OPERATIONS_MANAGER'
   | 'ACCOUNTS_MANAGER'
   | 'TECHNICAL_SUPPORT'
+  | 'TASK_CONTRIBUTOR'
+  | 'TECHNICAL_MANAGER'
+  | 'SOFTWARE_ENGINEER'
+  | 'TECHNICAL_INTERN'
   | 'QA'
   | 'DEPLOYMENT_MANAGER'
   | 'VIEW_ONLY_ADMIN';
@@ -32,6 +36,10 @@ export const ROLES: Record<string, Role> = {
   OPERATIONS_MANAGER: 'OPERATIONS_MANAGER',
   ACCOUNTS_MANAGER: 'ACCOUNTS_MANAGER',
   TECHNICAL_SUPPORT: 'TECHNICAL_SUPPORT',
+  TASK_CONTRIBUTOR: 'TASK_CONTRIBUTOR',
+  TECHNICAL_MANAGER: 'TECHNICAL_MANAGER',
+  SOFTWARE_ENGINEER: 'SOFTWARE_ENGINEER',
+  TECHNICAL_INTERN: 'TECHNICAL_INTERN',
   QA: 'QA',
   DEPLOYMENT_MANAGER: 'DEPLOYMENT_MANAGER',
   VIEW_ONLY_ADMIN: 'VIEW_ONLY_ADMIN',
@@ -52,6 +60,10 @@ export const ROLE_LABELS: Record<Role, string> = {
   OPERATIONS_MANAGER: 'Operations Manager',
   ACCOUNTS_MANAGER: 'Accounts Manager',
   TECHNICAL_SUPPORT: 'Technical Support',
+  TASK_CONTRIBUTOR: 'Task contributor',
+  TECHNICAL_MANAGER: 'Technical Lead',
+  SOFTWARE_ENGINEER: 'Software Engineer',
+  TECHNICAL_INTERN: 'Technical Intern',
   QA: 'QA Engineer',
   DEPLOYMENT_MANAGER: 'Deployment Manager',
   VIEW_ONLY_ADMIN: 'View-Only Admin',
@@ -72,6 +84,10 @@ export const ROLE_BADGE_COLORS: Record<Role, { bg: string; text: string; border:
   OPERATIONS_MANAGER: { bg: 'rgba(94, 92, 230, 0.15)', text: '#5E5CE6', border: 'rgba(94, 92, 230, 0.3)' },
   ACCOUNTS_MANAGER: { bg: 'rgba(51, 95, 144, 0.15)', text: '#335F90', border: 'rgba(51, 95, 144, 0.3)' },
   TECHNICAL_SUPPORT: { bg: 'rgba(255, 149, 0, 0.15)', text: '#FF9500', border: 'rgba(255, 149, 0, 0.3)' },
+  TASK_CONTRIBUTOR: { bg: 'rgba(150,33,57,0.12)', text: '#BA3852', border: 'rgba(150,33,57,0.3)' },
+  TECHNICAL_MANAGER: { bg: 'rgba(94,92,230,0.12)', text: '#6865D7', border: 'rgba(94,92,230,0.3)' },
+  SOFTWARE_ENGINEER: { bg: 'rgba(16,155,129,0.12)', text: '#11826F', border: 'rgba(16,155,129,0.3)' },
+  TECHNICAL_INTERN: { bg: 'rgba(0,132,205,0.12)', text: '#187EB4', border: 'rgba(0,132,205,0.3)' },
   QA: { bg: 'rgba(191, 90, 242, 0.15)', text: '#BF5AF2', border: 'rgba(191, 90, 242, 0.3)' },
   DEPLOYMENT_MANAGER: { bg: 'rgba(255, 69, 58, 0.15)', text: '#FF453A', border: 'rgba(255, 69, 58, 0.3)' },
   VIEW_ONLY_ADMIN: { bg: 'rgba(142, 142, 147, 0.15)', text: '#8E8E93', border: 'rgba(142, 142, 147, 0.3)' },
@@ -79,6 +95,14 @@ export const ROLE_BADGE_COLORS: Record<Role, { bg: string; text: string; border:
 
 /** Permission names are shared with the backend RBAC catalogue. */
 export const PERMISSIONS = {
+  TASKS_READ: 'tasks.read',
+  TASKS_CONTRIBUTE: 'tasks.contribute',
+  TASKS_MANAGE: 'tasks.manage',
+  TASKS_REVIEW: 'tasks.review',
+  TASKS_REVIEW_OVERRIDE: 'tasks.review.override',
+  TASKS_IMPORT: 'tasks.import',
+  TASKS_EXPORT: 'tasks.export',
+  TASKS_ADMIN: 'tasks.admin',
   SCHOOLS_READ_ALL: 'schools.read.all',
   SCHOOLS_READ_ASSIGNED: 'schools.read.assigned',
   SCHOOLS_CREATE: 'schools.create',
@@ -148,6 +172,10 @@ export function isSupportRole(role: string | null | undefined): boolean {
   return norm === 'SUPPORT_MANAGER' || norm === 'SUPPORT_EXECUTIVE';
 }
 
+export function isTaskWorkspaceRole(role: string | null | undefined): boolean {
+  return ['TECHNICAL_MANAGER', 'SOFTWARE_ENGINEER', 'TECHNICAL_INTERN', 'TASK_CONTRIBUTOR'].includes(role || '');
+}
+
 export function canManageRole(managerRole: string | null | undefined, targetRole: string | null | undefined): boolean {
   if (!managerRole || !targetRole) return false;
   const m = managerRole.trim().toUpperCase();
@@ -158,7 +186,9 @@ export function canManageRole(managerRole: string | null | undefined, targetRole
   if (m === 'SALES_MANAGER') return t === 'SALES_EXECUTIVE';
   if (m === 'IMPLEMENTATION_MANAGER') return t === 'IMPLEMENTATION_EXECUTIVE';
   if (m === 'SUPPORT_MANAGER') return t === 'SUPPORT_EXECUTIVE' || t === 'TECHNICAL_SUPPORT';
-  if (m === 'OPERATIONS_MANAGER') return t === 'ACCOUNTS_MANAGER' || t === 'VIEW_ONLY_ADMIN';
+  if (m === 'TECHNICAL_MANAGER') {
+    return ['SOFTWARE_ENGINEER', 'TECHNICAL_INTERN', 'TASK_CONTRIBUTOR', 'QA', 'TECHNICAL_SUPPORT', 'DEPLOYMENT_MANAGER'].includes(t);
+  }
   if (m === 'DEPLOYMENT_MANAGER') return t === 'QA';
   return false;
 }
