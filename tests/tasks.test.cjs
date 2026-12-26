@@ -62,3 +62,60 @@ test('unknown hours stay unknown and case-sensitive prerequisite IDs survive ent
   assert.equal(estimate({ hours_low: 4, hours_high: 6 }), '4–6 h');
   assert.deepEqual(split(' A1, a1 , MP02, '), ['A1', 'a1', 'MP02']);
 });
+
+test('SchoolIMS surfaces a NexMaxx-only intern for access editing without making them eligible', () => {
+  const { ownerChoices } = loader()(path.join(frontend, 'src/screens/tasks/owners.ts'));
+  const intern = {
+    id: 'intern', active: true, own: true, role: 'TECHNICAL_INTERN', workforce: 'intern',
+    products: ['NexMaxx'], teams: [],
+  };
+  const employee = { ...intern, id: 'employee', workforce: 'employee', role: 'SOFTWARE_ENGINEER' };
+  const task = { product: 'SchoolIMS', workforce: 'intern', available_owner_ids: ['employee'] };
+  const people = [employee, intern];
+  const choices = (admin) => ownerChoices(people, task, admin).map((c) => [c.person.id, c.eligible]);
+  assert.deepEqual(choices(false), [['employee', true]]);
+  assert.deepEqual(choices(true), [['intern', false], ['employee', true]]);
+  intern.products.push('SchoolIMS');
+  // A workload change alone must not enable preview before the new task list arrives.
+  assert.deepEqual(choices(true), [['employee', true]]);
+  task.available_owner_ids.push('intern');
+  assert.deepEqual(choices(true), [['intern', true], ['employee', true]]);
+});
+
+test('scope hints respect team grants, unclassified technical interns and restricted directory data', () => {
+  const { needsTaskAccess, ownerChoices } = loader()(path.join(frontend, 'src/screens/tasks/owners.ts'));
+  const task = {
+    product: 'SchoolIMS', team: 'QA', workforce: 'intern', available_owner_ids: [],
+    owner_id: 'current', reviewer_id: 'reviewer',
+  };
+  const intern = { id: 'new', role: 'TECHNICAL_INTERN', active: true, own: true, products: [], teams: [] };
+  assert.ok(needsTaskAccess(intern, task));
+  assert.equal(needsTaskAccess({ ...intern, teams: ['QA'] }, task), false);
+  assert.equal(needsTaskAccess({ ...intern, rights: ['tasks.admin'] }, task), false);
+  const people = [
+    intern,
+    { ...intern, id: 'current' },
+    { ...intern, id: 'reviewer' },
+    { ...intern, id: 'inactive', active: false },
+    { ...intern, id: 'denied', own: false },
+    { ...intern, id: 'redacted', products: undefined, teams: undefined },
+  ];
+  assert.deepEqual(ownerChoices(people, task, true).map((c) => c.person.id), ['new']);
+});
+
+test('bulk assignment groups missing access by owner and accepts a team or product for each task', () => {
+  const { coversTask, missingOwnerAccess, requiredAccess } = loader()(path.join(frontend, 'src/screens/tasks/owners.ts'));
+  const first = { id: 'first', active: true, own: true, products: ['NexMaxx'], teams: [] };
+  const second = { ...first, id: 'second' };
+  const school = { product: 'SchoolIMS', team: 'QA' };
+  const medical = { product: 'Medical POS' };
+  const rows = [school, school, medical, { product: 'NexMaxx' }, medical];
+  const values = rows.map((_, i) => ({ owner_id: i === 4 ? second.id : first.id }));
+  const missing = missingOwnerAccess([first, second], rows, values);
+  assert.deepEqual(missing.map((g) => [g.person.id, requiredAccess(g.tasks)]), [
+    ['first', 'SchoolIMS or team QA, Medical POS'],
+    ['second', 'Medical POS'],
+  ]);
+  assert.ok(missing[0].tasks.every((t) => coversTask(['Medical POS'], ['QA'], t)));
+  assert.ok(!missing[0].tasks.every((t) => coversTask(['Medical POS'], [], t)));
+});

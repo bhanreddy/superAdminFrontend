@@ -14,6 +14,7 @@ import {
   Load,
 } from '../../api/tasks';
 import { Action, Card, Row, Txt, Pill, Field, s, useAction, useForm } from './ui';
+import { coversTask, missingOwnerAccess, ownerChoices, ownerWorkforce, requiredAccess } from './owners';
 type Finish = { finish: (notice: string) => void };
 export const personOptions = (people: Member[]) =>
   people.map((p) => [
@@ -32,8 +33,9 @@ type AssignmentProps = (
 ) & {
   load: Load;
   onPreview?: () => void;
+  onAccessSaved?: () => void;
 } & Finish;
-export function Assign({ rows, load, finish, recipient, onPreview, ownerOnly }: AssignmentProps) {
+export function Assign({ rows, load, finish, recipient, onPreview, ownerOnly, onAccessSaved }: AssignmentProps) {
   const { run, busy, error } = useAction(),
     [preview, setPreview] = useState<any>(null);
   const [reason, setReason] = useState(''),
@@ -49,9 +51,25 @@ export function Assign({ rows, load, finish, recipient, onPreview, ownerOnly }: 
     }))
   );
   const [expand, setExpand] = useState(rows.length === 1 ? rows[0].id : '');
-  const candidates = ownerOnly
-    ? load.people.filter((p) => p.active && p.own && rows[0].available_owner_ids?.includes(p.id))
-    : [];
+  const [editing, setEditing] = useState<string>();
+  const candidates = ownerOnly ? ownerChoices(load.people, rows[0], !!onAccessSaved) : [];
+  const ownerReady = !ownerOnly || candidates.some((c) => c.eligible && c.person.id === values[0].owner_id);
+  const missing = onAccessSaved && !(ownerOnly && ownerReady) ? missingOwnerAccess(load.people, rows, values) : [];
+  const edit = missing.find(({ person }) => person.id === editing);
+  if (edit && onAccessSaved)
+    return (
+      <View style={s.stack}>
+        <Action title="Back to assignment" onPress={() => setEditing(undefined)} />
+        <AccessForm
+          person={edit.person}
+          required={edit.tasks}
+          finish={() => {
+            setEditing(undefined);
+            onAccessSaved();
+          }}
+        />
+      </View>
+    );
   const payload = {
     rows: values,
     reason,
@@ -160,11 +178,21 @@ export function Assign({ rows, load, finish, recipient, onPreview, ownerOnly }: 
                 <>
                   <Txt>{t.product} · {t.owner ? 'Currently assigned to ' + t.owner : 'Unassigned'}</Txt>
                   {t.stage === 'parked' && <Txt muted>Assigning an owner keeps this task parked.</Txt>}
+                  {!values[i].owner_id && candidates.some((c) => c.matches && !c.eligible) &&
+                    !candidates.some((c) => c.matches && c.eligible) && (
+                      <Txt bold>
+                        No eligible {t.workforce} for {t.product}. Choose a person marked “needs access” to
+                        update their task access.
+                      </Txt>
+                    )}
                   {candidates.length ? (
                     <Field
                       label="New owner"
                       blank="Choose one person"
-                      items={candidates.map((p) => [p.id, p.name + ' · ' + p.code])}
+                      items={candidates.map(({ person: p, eligible }) => [
+                        p.id,
+                        [p.name, ownerWorkforce(p), p.code, !eligible && 'needs access'].filter(Boolean).join(' · '),
+                      ])}
                       value={values[i].owner_id}
                       set={(id) => {
                         if (busy) return;
@@ -196,6 +224,20 @@ export function Assign({ rows, load, finish, recipient, onPreview, ownerOnly }: 
               )}
             </Card>
           ))}
+          {missing.map(({ person: p, tasks: needed }) => (
+            <Card key={p.id}>
+              <Txt bold>{p.name} needs task access to {requiredAccess(needed)}.</Txt>
+              <Txt muted>Current products · {p.products?.join(', ') || 'None'}</Txt>
+              <Action
+                title="Edit task access"
+                disabled={busy}
+                onPress={() => {
+                  setPreview(null);
+                  setEditing(p.id);
+                }}
+              />
+            </Card>
+          ))}
           {!ownerOnly && (!recipient || rows.some((t) => t.due_on)) && (
             <Field
               label="Reason for changing existing deadlines"
@@ -210,7 +252,7 @@ export function Assign({ rows, load, finish, recipient, onPreview, ownerOnly }: 
             <Action
               title={ownerOnly ? 'Preview assignment' : 'Preview assignments'}
               primary
-              disabled={busy || (ownerOnly && !values[0].owner_id)}
+              disabled={busy || !ownerReady || missing.length > 0}
               onPress={() =>
                 run(async () => {
                   setPreview(await tasks.post('/assign/preview', payload));
@@ -456,11 +498,13 @@ export function ImportForm({ finish }: Finish) {
 export function AccessForm({
   person: p,
   load,
+  required,
   finish,
   chooseTasks,
   assignmentWorkforce,
 }: {
   person: Member;
+  required?: Task[];
   assignmentWorkforce?: string;
   load?: Load;
   chooseTasks?: () => void;
@@ -470,22 +514,22 @@ export function AccessForm({
     values: v,
     set,
   } = useForm({
-    workforce: p.workforce || '',
+    workforce: required ? ownerWorkforce(p) : p.workforce || '',
     team: p.team,
     teams: p.teams?.join(', ') || '',
     capacity: p.capacity == null ? '' : String(p.capacity),
   });
-  const [selected, select] = useState(p.products || []);
+  const [selected, select] = useState(required ? [] : p.products || []);
+  const [teams, setTeams] = useState<string[]>([]);
+  const productOptions = required ? [...new Set(required.map((t) => t.product))] : products;
+  const teamOptions = required ? [...new Set(required.map((t) => t.team).filter(Boolean))] : [];
   const { run, busy, error } = useAction();
   function saveAccess(after: () => void) {
     return run(async () => {
-      await tasks.post('/access', {
-        ...v,
-        capacity: undefined,
-        user_id: p.id,
-        teams: split(v.teams),
-        products: selected,
-      });
+      const changes = required
+        ? { workforce: v.workforce, add_scopes: { products: selected, teams } }
+        : { ...v, capacity: undefined, teams: split(v.teams), products: selected };
+      await tasks.post('/access', { user_id: p.id, ...changes });
       after();
     });
   }
@@ -494,7 +538,13 @@ export function AccessForm({
       <Txt bold size={18}>
         {p.name} · {p.code}
       </Txt>
-      {load ? (
+      {required ? (
+        <>
+          <Txt>Choose task access for {requiredAccess(required)}.</Txt>
+          <Txt muted>Current products · {p.products?.join(', ') || 'None'}</Txt>
+          <Txt muted>Saving keeps existing access. You’ll review the assignment separately.</Txt>
+        </>
+      ) : load ? (
         <>
           <Txt>
             Grant task permissions in Team Management. Choose products or teams below to limit access.
@@ -506,18 +556,18 @@ export function AccessForm({
           Home team is for the directory. Access comes from authorised products and additional team scopes.
         </Txt>
       )}
-      {field('workforce', 'Workforce', {
+      {(!required || !p.workforce) && field('workforce', 'Workforce', {
         items: options(['intern', 'employee']),
         blank: 'Choose classification',
       })}
-      {field('team', 'Home team')}
-      {field(
+      {!required && field('team', 'Home team')}
+      {!required && field(
         'employee_code',
         p.employee ? 'Payroll code (linked, leave blank to keep)' : 'Payroll code (optional)'
       )}
-      <Txt bold>Authorised products</Txt>
+      <Txt bold>{required ? 'Add product access' : 'Authorised products'}</Txt>
       <Row>
-        {products.map((k) => (
+        {productOptions.map((k) => (
           <Pill
             key={k}
             label={k}
@@ -526,7 +576,22 @@ export function AccessForm({
           />
         ))}
       </Row>
-      {field('teams', 'Additional team scopes, comma separated')}
+      {!required && field('teams', 'Additional team scopes, comma separated')}
+      {!!teamOptions.length && (
+        <>
+          <Txt bold>Add team access</Txt>
+          <Row>
+            {teamOptions.map((k) => (
+              <Pill
+                key={k}
+                label={k}
+                active={teams.includes(k)}
+                onPress={() => setTeams(teams.includes(k) ? teams.filter((v) => v !== k) : [...teams, k])}
+              />
+            ))}
+          </Row>
+        </>
+      )}
       {chooseTasks && !p.own && (
         <Txt bold>To assign work, grant tasks.read and tasks.contribute under Overrides on this account.</Txt>
       )}
@@ -551,7 +616,7 @@ export function AccessForm({
       <Action
         title="Save access"
         primary={!chooseTasks}
-        disabled={busy}
+        disabled={busy || !v.workforce || required?.some((t) => !coversTask(selected, teams, t))}
         onPress={() => saveAccess(() => finish('Access updated'))}
       />
       {load && (

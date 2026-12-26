@@ -529,7 +529,7 @@ export default function Workspace() {
     [saved, setSaved] = useState<Fields>(),
     [notice, setNotice] = useState('');
   const [selected, select] = useState<Task[]>([]),
-    [ownerTask, setOwnerTask] = useState<Task>(),
+    [ownerTaskId, setOwnerTaskId] = useState<string>(),
     [refresh, update] = useState(0),
     [loading, setLoading] = useState(false),
     [err, setErr] = useState('');
@@ -629,6 +629,9 @@ export default function Workspace() {
     select([]);
   }
   const first = data?.rows.filter((t) => t.priority === 'P0') || [];
+  // Recheck the server's eligible owners after saving access without losing the selected person.
+  const ownerTask = data?.rows.find((t) => t.id === ownerTaskId);
+  const onAccessSaved = admin ? () => update((v) => v + 1) : undefined;
   const displayed = tab === 0 ? (first.length ? first : (data?.rows || []).slice(0, 5)) : data?.rows || [];
   const criteria = (k: string, label: string, items: string[][]) => (
     <Field label={label} value={query[k]} set={(v) => updateQuery({ [k]: v })} items={items} blank="Any" />
@@ -931,7 +934,7 @@ export default function Workspace() {
               rows={displayed}
               compact={tab === 0}
               open={(t) => go(t.id)}
-              assign={setOwnerTask}
+              assign={(t) => setOwnerTaskId(t.id)}
               selected={selected}
               pick={(t) =>
                 select((old) => (old.some((x) => x.id === t.id) ? old.filter((x) => x.id !== t.id) : [...old, t]))
@@ -963,19 +966,21 @@ export default function Workspace() {
           </>
         )}
       </ScrollView>
-      {ownerTask && load && (
+      {ownerTask?.available_owner_ids && load && (
         <Drawer
           visible
           title={(ownerTask.owner_id ? 'Reassign ' : 'Assign ') + ownerTask.external_id}
           width={520}
-          onClose={() => setOwnerTask(undefined)}
+          onClose={() => setOwnerTaskId(undefined)}
         >
           <Assign
+            key={ownerTask.id + ':' + ownerTask.version}
             ownerOnly
             rows={[ownerTask]}
             load={load}
+            onAccessSaved={onAccessSaved}
             finish={(message) => {
-              setOwnerTask(undefined);
+              setOwnerTaskId(undefined);
               setNotice(message);
               select((old) => old.filter((t) => t.id !== ownerTask.id));
               update((v) => v + 1);
@@ -985,7 +990,9 @@ export default function Workspace() {
       )}
       {!!panel && (
         <Drawer visible title={panel} width={590} onClose={() => setPanel('')}>
-          {panel === 'Assign work' && load && <Assign rows={selected} load={load} finish={finish} />}
+          {panel === 'Assign work' && load && (
+            <Assign rows={selected} load={load} onAccessSaved={onAccessSaved} finish={finish} />
+          )}
           {panel === 'Import backlog' && <ImportForm finish={finish} />}
           {panel === 'New task' && <PlanForm finish={finish} />}
           {panel === 'Access & capacity' && person && load && (

@@ -6,6 +6,7 @@ export type Member = {
   id: string;
   name: string;
   code: string;
+  role: string;
   team: string;
   workforce: string;
   active: boolean;

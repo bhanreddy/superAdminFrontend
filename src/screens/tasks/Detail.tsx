@@ -2,6 +2,7 @@ import React, { useState, useCallback } from 'react';
 import { View, ScrollView, Linking, ActivityIndicator, useWindowDimensions } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useFocusEffect } from '@react-navigation/native';
+import { useAuth } from '../../hooks/useAuth';
 import { Drawer } from '../../components/ui/Drawer';
 import { ScreenHeader } from '../../components/ui/ScreenHeader';
 import { tasks, Task, Fields, Load, show, options, estimate, problem } from '../../api/tasks';
@@ -151,6 +152,7 @@ function historyText(data: Record<string, any>) {
     .join('\n');
 }
 export default function Detail() {
+  const { can } = useAuth();
   const id = String(useLocalSearchParams().id),
     router = useRouter(),
     wide = useWindowDimensions().width >= 1150;
@@ -454,7 +456,12 @@ export default function Detail() {
       {!!panel && (
         <Drawer visible title={labels[panel]} onClose={() => open('')} width={570}>
           {panel === 'assign' && load ? (
-            <Assign rows={[t]} load={load} finish={finish} />
+            <Assign
+              rows={[t]}
+              load={load}
+              onAccessSaved={can('tasks.admin') ? () => run(async () => setLoad(await tasks.workload())) : undefined}
+              finish={finish}
+            />
           ) : panel === 'plan' ? (
             <PlanForm t={t} finish={finish} />
           ) : panel === 'batch' ? (
