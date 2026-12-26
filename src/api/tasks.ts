@@ -47,6 +47,7 @@ export type Task = {
   source_ref: string;
   owner: string;
   owner_id: string;
+  available_owner_ids?: string[];
   reviewer: string;
   reviewer_id: string;
   collaborators: string[];

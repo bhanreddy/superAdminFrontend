@@ -26,13 +26,14 @@ export const personOptions = (people: Member[]) =>
       (p.active ? (p.hours ?? '?') + ' h / ' + (p.capacity ?? '?') + ' h' : 'Unavailable'),
   ]);
 type AssignmentProps = (
-  | { rows: Task[]; recipient?: undefined }
-  | { rows: TeamBrief[]; recipient: Member }
+  | { rows: Task[]; recipient?: undefined; ownerOnly?: false }
+  | { rows: [Task]; recipient?: undefined; ownerOnly: true }
+  | { rows: TeamBrief[]; recipient: Member; ownerOnly?: false }
 ) & {
   load: Load;
   onPreview?: () => void;
 } & Finish;
-export function Assign({ rows, load, finish, recipient, onPreview }: AssignmentProps) {
+export function Assign({ rows, load, finish, recipient, onPreview, ownerOnly }: AssignmentProps) {
   const { run, busy, error } = useAction(),
     [preview, setPreview] = useState<any>(null);
   const [reason, setReason] = useState(''),
@@ -41,13 +42,16 @@ export function Assign({ rows, load, finish, recipient, onPreview }: AssignmentP
     rows.map((t) => ({
       id: t.id,
       version: t.version,
-      owner_id: recipient?.id || t.owner_id,
+      owner_id: ownerOnly ? '' : recipient?.id || t.owner_id,
       reviewer_id: t.reviewer_id,
       due_on: t.due_on,
       collaborators: t.collaborators,
     }))
   );
   const [expand, setExpand] = useState(rows.length === 1 ? rows[0].id : '');
+  const candidates = ownerOnly
+    ? load.people.filter((p) => p.active && p.own && rows[0].available_owner_ids?.includes(p.id))
+    : [];
   const payload = {
     rows: values,
     reason,
@@ -128,10 +132,12 @@ export function Assign({ rows, load, finish, recipient, onPreview }: AssignmentP
           {recipient.name} · {recipient.code}
         </Txt>
       )}
-      <Txt muted>
-        Load through {load.to} includes overdue work. Capacity covers {load.from} to {load.to}. A question
-        mark means unknown.
-      </Txt>
+      {!ownerOnly && (
+        <Txt muted>
+          Load through {load.to} includes overdue work. Capacity covers {load.from} to {load.to}. A question
+          mark means unknown.
+        </Txt>
+      )}
       {recipient && preview ? (
         <Action title="Edit reviewer and dates" onPress={() => setPreview(null)} disabled={busy} />
       ) : (
@@ -150,7 +156,31 @@ export function Assign({ rows, load, finish, recipient, onPreview }: AssignmentP
               <Txt muted>
                 {estimate(t)} · {t.suggested_role} · {t.review_role}
               </Txt>
-              {expand === t.id ? (
+              {ownerOnly ? (
+                <>
+                  <Txt>{t.product} · {t.owner ? 'Currently assigned to ' + t.owner : 'Unassigned'}</Txt>
+                  {t.stage === 'parked' && <Txt muted>Assigning an owner keeps this task parked.</Txt>}
+                  {candidates.length ? (
+                    <Field
+                      label="New owner"
+                      blank="Choose one person"
+                      items={candidates.map((p) => [p.id, p.name + ' · ' + p.code])}
+                      value={values[i].owner_id}
+                      set={(id) => {
+                        if (busy) return;
+                        setPreview(null);
+                        setValues([
+                          { ...values[i], owner_id: id, collaborators: t.collaborators.filter((v) => v !== id) },
+                        ]);
+                      }}
+                    />
+                  ) : (
+                    <Txt bold>
+                      No other eligible owner. Check contributor access for this product or team in Team workload.
+                    </Txt>
+                  )}
+                </>
+              ) : expand === t.id ? (
                 controls(i, values[i])
               ) : (
                 <Txt>
@@ -166,7 +196,7 @@ export function Assign({ rows, load, finish, recipient, onPreview }: AssignmentP
               )}
             </Card>
           ))}
-          {(!recipient || rows.some((t) => t.due_on)) && (
+          {!ownerOnly && (!recipient || rows.some((t) => t.due_on)) && (
             <Field
               label="Reason for changing existing deadlines"
               value={reason}
@@ -176,17 +206,19 @@ export function Assign({ rows, load, finish, recipient, onPreview }: AssignmentP
               }}
             />
           )}
-          <Action
-            title="Preview assignments"
-            primary
-            disabled={busy}
-            onPress={() =>
-              run(async () => {
-                setPreview(await tasks.post('/assign/preview', payload));
-                onPreview?.();
-              })
-            }
-          />
+          {(!ownerOnly || !preview || error) && (
+            <Action
+              title={ownerOnly ? 'Preview assignment' : 'Preview assignments'}
+              primary
+              disabled={busy || (ownerOnly && !values[0].owner_id)}
+              onPress={() =>
+                run(async () => {
+                  setPreview(await tasks.post('/assign/preview', payload));
+                  onPreview?.();
+                })
+              }
+            />
+          )}
         </>
       )}
       {preview && (

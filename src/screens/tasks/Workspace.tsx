@@ -20,6 +20,7 @@ import {
   SlidersHorizontal,
   ChevronRight,
   RefreshCw,
+  UserPlus,
 } from 'lucide-react-native';
 import { useAuth } from '../../hooks/useAuth';
 import { useTheme } from '../../contexts/ThemeContext';
@@ -158,6 +159,7 @@ function Stats({ data, open }: { data: Page; open: (key: string) => void }) {
 function Table({
   rows,
   open,
+  assign,
   selected,
   pick,
   board,
@@ -167,6 +169,7 @@ function Table({
 }: {
   rows: Task[];
   open: Pick;
+  assign: Pick;
   selected: Task[];
   pick: Pick;
   board: boolean;
@@ -176,6 +179,31 @@ function Table({
 }) {
   const { colors } = useTheme(),
     phone = useWindowDimensions().width < 880;
+  const ownerAction = (t: Task) => {
+    const label = t.owner_id ? 'Reassign' : 'Assign';
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label + ' ' + t.external_id}
+        onPress={() => assign(t)}
+        style={({ pressed }) => ({
+          alignSelf: 'flex-start',
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 6,
+          minHeight: 36,
+          paddingHorizontal: 9,
+          borderWidth: 1,
+          borderRadius: 10,
+          borderColor: colors.border,
+          backgroundColor: pressed ? colors.hover : colors.card,
+        })}
+      >
+        <UserPlus size={15} color={colors.textPrimary} />
+        <Text style={{ color: colors.textPrimary, fontSize: 13, fontWeight: '600' }}>{label}</Text>
+      </Pressable>
+    );
+  };
   const toggle = (t: Task) => {
     const chosen = selected.some((r) => r.id === t.id),
       Icon = chosen ? CheckSquare : Square;
@@ -243,6 +271,7 @@ function Table({
           </>
         )}
       </Pressable>
+      {t.manage && t.available_owner_ids && ownerAction(t)}
     </Card>
   );
   if (!rows.length)
@@ -282,6 +311,31 @@ function Table({
   ];
   if (compact) cols.splice(6);
   const width = cols.reduce((s, col) => s + col[2], 60);
+  const ownerIndex = cols.findIndex(([key]) => key === 'owner');
+  const cells = (t: Task, columns: typeof cols) =>
+    columns.map(([k, , w]) => (
+      <View key={k} style={{ width: w, flexGrow: k === 'title' ? 1 : 0, paddingRight: 10 }}>
+        {k === 'title' ? (
+          <>
+            <Txt bold>{t.title}</Txt>
+            <Txt size={12} muted>
+              {t.product}
+              {compact ? ' · ' + t.suggested_role : ''}
+            </Txt>
+          </>
+        ) : k === 'priority' || k === 'status' ? (
+          <Tag value={t[k]} />
+        ) : (
+          <Txt size={13} bold={k === 'external_id'} muted={k !== 'external_id'}>
+            {k === 'hours_low'
+              ? estimate(t)
+              : k === 'depends_on'
+              ? t.depends_on.join(', ') || '—'
+              : (t as any)[k] || '—'}
+          </Txt>
+        )}
+      </View>
+    ));
   return (
     <ScrollView horizontal contentContainerStyle={{ minWidth: '100%' }}>
       <View
@@ -329,38 +383,33 @@ function Table({
               accessibilityRole="button"
               accessibilityLabel={'Open ' + t.external_id + ' ' + t.title}
               onPress={() => open(t)}
-              style={({ pressed }) => ({
-                flex: 1,
-                flexDirection: 'row',
-                alignItems: 'center',
-                paddingVertical: 13,
-                backgroundColor: pressed ? colors.hover : colors.card,
-              })}
+              style={({ pressed }) => [
+                s.line,
+                { flex: 1, gap: 0, paddingVertical: 13, backgroundColor: pressed ? colors.hover : colors.card },
+              ]}
             >
-              {cols.map(([k, , w]) => (
-                <View key={k} style={{ width: w, flexGrow: k === 'title' ? 1 : 0, paddingRight: 10 }}>
-                  {k === 'title' ? (
-                    <>
-                      <Txt bold>{t.title}</Txt>
-                      <Txt size={12} muted>
-                        {t.product}
-                        {compact ? ' · ' + t.suggested_role : ''}
-                      </Txt>
-                    </>
-                  ) : k === 'priority' || k === 'status' ? (
-                    <Tag value={t[k]} />
-                  ) : (
-                    <Txt size={13} bold={k === 'external_id'} muted={k !== 'external_id'}>
-                      {k === 'hours_low'
-                        ? estimate(t)
-                        : k === 'depends_on'
-                        ? t.depends_on.join(', ') || '—'
-                        : (t as any)[k] || (k === 'owner' ? 'Unassigned' : '—')}
-                    </Txt>
-                  )}
-                </View>
-              ))}
+              {cells(t, cols.slice(0, ownerIndex))}
             </Pressable>
+            <View style={{ width: cols[ownerIndex][2], paddingRight: 10, paddingVertical: 6, gap: 3 }}>
+              {t.manage && t.available_owner_ids ? (
+                <>
+                  {!!t.owner && <Txt size={13}>{t.owner}</Txt>}
+                  {ownerAction(t)}
+                </>
+              ) : (
+                <Txt size={13} muted>{t.owner || 'Unassigned'}</Txt>
+              )}
+            </View>
+            {!compact && (
+              <Pressable
+                accessible={false}
+                tabIndex={-1}
+                onPress={() => open(t)}
+                style={[s.line, { gap: 0, paddingVertical: 13 }]}
+              >
+                {cells(t, cols.slice(ownerIndex + 1))}
+              </Pressable>
+            )}
           </View>
         ))}
       </View>
@@ -480,6 +529,7 @@ export default function Workspace() {
     [saved, setSaved] = useState<Fields>(),
     [notice, setNotice] = useState('');
   const [selected, select] = useState<Task[]>([]),
+    [ownerTask, setOwnerTask] = useState<Task>(),
     [refresh, update] = useState(0),
     [loading, setLoading] = useState(false),
     [err, setErr] = useState('');
@@ -519,6 +569,12 @@ export default function Workspace() {
           Promise.all([tasks.list(params), manager ? tasks.workload(period) : Promise.resolve(undefined)])
             .then(([page, team]) => {
               if (live) {
+                // Assigning the last unassigned task on a page can remove that page.
+                const lastPage = Math.max(1, Math.ceil(page.count / page.size));
+                if (page.page > lastPage) {
+                  goToPage(lastPage);
+                  return;
+                }
                 setData(page);
                 setLoad(team);
               }
@@ -553,9 +609,13 @@ export default function Workspace() {
     setNotice('');
     screen.current?.scrollTo({ y: 0, animated: false });
   }
-  function set(k: string, v: string) {
-    setQuery((q) => ({ ...q, [k]: v, page: '1' }));
+  function updateQuery(changes: Fields) {
+    setQuery((q) => ({ ...q, ...changes, page: changes.page ?? '1' }));
     select([]);
+  }
+  function goToPage(page: number) {
+    updateQuery({ page: String(page) });
+    screen.current?.scrollTo({ y: 0, animated: false });
   }
   function finish(message: string) {
     setPanel('');
@@ -565,13 +625,13 @@ export default function Workspace() {
   }
   function choose(v: string) {
     setWorkforce(v);
-    setQuery({});
+    setQuery(query.product ? { product: query.product } : {});
     select([]);
   }
   const first = data?.rows.filter((t) => t.priority === 'P0') || [];
   const displayed = tab === 0 ? (first.length ? first : (data?.rows || []).slice(0, 5)) : data?.rows || [];
   const criteria = (k: string, label: string, items: string[][]) => (
-    <Field label={label} value={query[k]} set={(v) => set(k, v)} items={items} blank="Any" />
+    <Field label={label} value={query[k]} set={(v) => updateQuery({ [k]: v })} items={items} blank="Any" />
   );
   const names = load?.people.map((p) => [p.id, p.name]) || [];
   const readyHours =
@@ -582,7 +642,7 @@ export default function Workspace() {
         ' h'
       : '';
   const moreCount = Object.keys(query).filter(
-    (k) => query[k] && !['q', 'page', 'sort', 'desc', 'metric'].includes(k)
+    (k) => query[k] && !['q', 'page', 'sort', 'desc', 'metric'].includes(k) && !(tab === 1 && k === 'product')
   ).length;
   return (
     <View style={{ flex: 1 }}>
@@ -663,7 +723,7 @@ export default function Workspace() {
                   label={board ? 'Table' : 'Board'}
                   onPress={() => {
                     setBoard(!board);
-                    set('page', '1');
+                    updateQuery({ page: '1' });
                   }}
                 />
               )}
@@ -699,19 +759,13 @@ export default function Workspace() {
                 placeholder="Search ID, title, role or brief"
                 accessibilityLabel="Search tasks"
                 value={query.q || ''}
-                onChangeText={(v) => set('q', v)}
+                onChangeText={(q) => updateQuery({ q })}
               />
             </View>
             {query.metric ? (
-              <Pill active label={metrics[query.metric] + ' ×'} onPress={() => set('metric', '')} />
+              <Pill active label={metrics[query.metric] + ' ×'} onPress={() => updateQuery({ metric: '' })} />
             ) : (
-              <Pill
-                label="Ready P0"
-                onPress={() => {
-                  set('metric', 'ready');
-                  set('priority', 'P0');
-                }}
-              />
+              <Pill label="Ready P0" onPress={() => updateQuery({ metric: 'ready', priority: 'P0' })} />
             )}
             <Pill label="Clear" onPress={() => change(1)} />
             {saved && (
@@ -729,7 +783,7 @@ export default function Workspace() {
         {filterPanel && data && (
           <Card>
             <Row>
-              {criteria('product', 'Product', options(data.products))}
+              {tab !== 1 && criteria('product', 'Product', options(data.products))}
               {criteria('team', 'Team', options(data.teams))}
               {criteria('priority', 'Priority', options(['P0', 'P1', 'P2']))}
               {criteria('stage', 'Stage', options(data.states))}
@@ -743,7 +797,7 @@ export default function Workspace() {
                   label={'Due ' + k}
                   placeholder="YYYY-MM-DD"
                   value={query[k]}
-                  set={(v) => set(k, v)}
+                  set={(v) => updateQuery({ [k]: v })}
                 />
               ))}
               {tab === 1 &&
@@ -782,9 +836,11 @@ export default function Workspace() {
           </Card>
         )}
         {!!notice && (
-          <Card>
-            <Txt bold>{notice}</Txt>
-            <Pill label="Dismiss" onPress={() => setNotice('')} />
+          <Card style={{ paddingVertical: 10 }}>
+            <Row style={{ justifyContent: 'space-between' }}>
+              <Txt bold style={s.grow}>{notice}</Txt>
+              <Pill label="Dismiss" onPress={() => setNotice('')} />
+            </Row>
           </Card>
         )}
         {error}
@@ -837,6 +893,18 @@ export default function Workspace() {
                   </Txt>
                 )}
               </View>
+              {tab === 1 && (
+                <Row style={{ flexGrow: 1, maxWidth: '100%' }}>
+                  {['', ...data.products].map((product) => (
+                    <Pill
+                      key={product}
+                      label={product || 'All products'}
+                      active={(query.product || '') === product}
+                      onPress={() => updateQuery({ product })}
+                    />
+                  ))}
+                </Row>
+              )}
               <Row>
                 {loading && <ActivityIndicator color={b.red} />}
                 {manager && !!displayed.length && (
@@ -863,6 +931,7 @@ export default function Workspace() {
               rows={displayed}
               compact={tab === 0}
               open={(t) => go(t.id)}
+              assign={setOwnerTask}
               selected={selected}
               pick={(t) =>
                 select((old) => (old.some((x) => x.id === t.id) ? old.filter((x) => x.id !== t.id) : [...old, t]))
@@ -870,33 +939,50 @@ export default function Workspace() {
               board={board || tab === 2 || tab === 4}
               order={params}
               sort={(k) => {
-                if (tab === 0) change(1, { metric: 'ready', sort: k });
-                else {
-                  set('sort', k);
-                  set('desc', query.sort === k && query.desc !== '1' ? '1' : '0');
-                }
+                if (tab === 0) change(1, { ...query, metric: 'ready', sort: k });
+                else updateQuery({ sort: k, desc: query.sort === k && query.desc !== '1' ? '1' : '0' });
               }}
             />
             {tab !== 0 && data.count > data.size && (
               <Row>
                 <Action
                   title="Previous"
-                  disabled={data.page === 1}
-                  onPress={() => set('page', String(data.page - 1))}
+                  disabled={loading || data.page === 1}
+                  onPress={() => goToPage(data.page - 1)}
                 />
                 <Txt>
                   Page {data.page} of {Math.ceil(data.count / data.size)}
                 </Txt>
                 <Action
                   title="Next"
-                  disabled={data.page * data.size >= data.count}
-                  onPress={() => set('page', String(data.page + 1))}
+                  disabled={loading || data.page * data.size >= data.count}
+                  onPress={() => goToPage(data.page + 1)}
                 />
               </Row>
             )}
           </>
         )}
       </ScrollView>
+      {ownerTask && load && (
+        <Drawer
+          visible
+          title={(ownerTask.owner_id ? 'Reassign ' : 'Assign ') + ownerTask.external_id}
+          width={520}
+          onClose={() => setOwnerTask(undefined)}
+        >
+          <Assign
+            ownerOnly
+            rows={[ownerTask]}
+            load={load}
+            finish={(message) => {
+              setOwnerTask(undefined);
+              setNotice(message);
+              select((old) => old.filter((t) => t.id !== ownerTask.id));
+              update((v) => v + 1);
+            }}
+          />
+        </Drawer>
+      )}
       {!!panel && (
         <Drawer visible title={panel} width={590} onClose={() => setPanel('')}>
           {panel === 'Assign work' && load && <Assign rows={selected} load={load} finish={finish} />}
