@@ -1,3 +1,4 @@
+import type { VisitChecklistPage } from '../types/visitChecklist';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as DocumentPicker from 'expo-document-picker';
 import { Platform, Linking } from 'react-native';
@@ -160,6 +161,7 @@ export const territoryApi = {
   assets: () => get<Asset[]>('/assets'),
   publish: (id: string, published: boolean) => put(`/assets/${id}/publication`,{published}),
   assetLink: (id: string) => get<{url:string}>(`/assets/${id}/link`),
+  visitChecklists: (rep: string, offset: number) => get<VisitChecklistPage>('/management/visits', {rep, offset}),
   report: () => get<TerritoryReport>('/management/report'),
   directory: () => get<DirectoryUser[]>('/management/directory'),
   research: (params: object) => get<{rows: ResearchRow[]; next: string|null}>('/management/research',params),
@@ -217,7 +219,7 @@ function shouldRetry(error: unknown) {
   return !status || status === 429 || status >= 500;
 }
 const draftKey = (user: string, school: string) => `territory:visit:v1:${user}:${school}`;
-export async function restoreVisit(user: string, school: string): Promise<{payload:VisitPayload; queued:boolean}|null> {
+export async function restoreVisit(user: string, school: string): Promise<{payload:VisitPayload; queued:boolean; checks?:string[]}|null> {
   const raw = await AsyncStorage.getItem(draftKey(user,school));
   return raw ? JSON.parse(raw) : null;
 }

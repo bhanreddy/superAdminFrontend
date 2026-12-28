@@ -2,6 +2,7 @@ import React, { useCallback, useState } from 'react';
 import { View } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { BarChart3 } from 'lucide-react-native';
+import { VisitChecklistHistory } from '../visits/VisitChecklistHistory';
 import { SkeletonCard } from '../../components/ui/Skeleton';
 import { Page, Copy, Choice } from '../territory/territoryUi';
 import { SalesHero, SalesPanel, SalesMetrics, useSalesLayout } from './salesUi';
@@ -88,6 +89,7 @@ function Score({
           );
         })}
       </View>
+      {manage && <VisitChecklistHistory rep={rep.id} name={rep.name} period={period} load={salesApi.visitChecklists} />}
       {manage && (
         <Button title={editing ? 'Cancel edits' : 'Set targets'} variant="ghost" onPress={() => edit(!editing)} />
       )}

@@ -43,6 +43,7 @@ test('the visit form selects brochure interests, visit dates, and conditional de
 
   choose('Demo delivered');
   assert.equal(screen.root.findAllByType('TextInput').length, 0);
+  choose('Features of interest');
   choose('Automated fee reminders');
   choose('Live bus tracking and stop alerts');
   choose('Purchase and ERP details');
@@ -58,7 +59,12 @@ test('the visit form selects brochure interests, visit dates, and conditional de
   choose('Review visit');
   assert.match(textOf(screen.root), /Automated fee reminders/);
   assert.match(textOf(screen.root), /2026-12-12/);
+  choose('Save visit'); // Even a direct call to the disabled handler must be rejected.
+  assert.equal(saved, undefined);
+  const { visitTasks } = load(join(frontend, 'src/content/salesFieldGuide.ts'));
+  for (const task of visitTasks) choose(task.label);
   choose('Save visit');
+  assert.deepEqual(saved.checklist, visitTasks.map(task => task.id));
   assert.equal(saved.outcome, 'DEMO');
   assert.deepEqual(saved.brochure_interests, ['FEE_RECOVERY', 'LIVE_BUS']);
   assert.equal(saved.next_visit_date, '2026-12-12');

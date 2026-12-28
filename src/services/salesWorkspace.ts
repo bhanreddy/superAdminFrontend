@@ -1,3 +1,4 @@
+import type { VisitChecklistPage, VisitChecklistRecord } from '../types/visitChecklist';
 import { crmClient } from '../api/crmClient';
 import type { SavedPlan } from '../screens/sales/schoolImsPricing';
 
@@ -180,7 +181,7 @@ export type Deal = {
   };
   visit?: {
     contact_name?: string;
-    visit_form?: { needs?: string[]; vendor?: string; timing?: string; approval?: string };
+    visit_form?: VisitChecklistRecord & { needs?: string[]; vendor?: string; timing?: string; approval?: string };
   };
 };
 export type Performance = {
@@ -222,6 +223,8 @@ export const salesApi = {
         expected_version: version,
       })
     ).data,
+  visitChecklists: async (rep: string, offset: number, period = 'all') =>
+    (await crmClient.get<VisitChecklistPage>(base + '/performance/visits', { params: { rep, period, offset } })).data,
   performance: async (period: string) =>
     (await crmClient.get<Performance>(base + '/performance', { params: { period } })).data,
   targets: async (owner_id: string, period: string, goals: Fields) =>

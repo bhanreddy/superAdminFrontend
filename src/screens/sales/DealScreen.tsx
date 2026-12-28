@@ -3,6 +3,7 @@ import { useToast } from '../../components/ui/Toast';
 import { Modal, ScrollView, View, Text } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ArrowLeft, School } from 'lucide-react-native';
+import { RecordedChecklist } from '../visits/RecordedChecklist';
 import { SkeletonCard } from '../../components/ui/Skeleton';
 import { Choice, Copy, formatTime, indiaTime } from '../territory/territoryUi';
 import { SalesButton as Button, Fact, Form, Day, When, Call, Line, ui } from './workspaceUi';
@@ -317,6 +318,7 @@ function Discovery({ deal, run, busy, editable }: PanelProps) {
       title="Discovery & forecast"
       description={v ? [v.approval, v.timing].filter(Boolean).map(label).join(' · ') : undefined}
     >
+      {v?.checklist && <RecordedChecklist title="Latest visit checklist" record={v} />}
       <Form
         {...form}
         items={[

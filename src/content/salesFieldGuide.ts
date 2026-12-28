@@ -126,13 +126,26 @@ export const researchSources = [
   { id: 'plans', label: 'Gollwitzer (1999) · Implementation intentions', url: 'https://www.socmot.uni-konstanz.de/sites/default/files/99_Gollwitzer_Implementation_Intentions.pdf' },
 ] as const;
 
-export const visitChecklist = [
-  'Confirm curriculum, student strength, current tools and renewal date.',
-  'Identify the approver, daily user and implementation contact.',
-  'Ask about parent languages, device access and alternative channels.',
-  'Verify demo records, language support and approved commercial terms.',
-  'Leave with one agreed action, an owner and a review date.',
+// Stable v1 CRM identifiers. Wording can change without invalidating a saved visit.
+export const visitTasks = [
+  { id: 'SCHOOL_PROFILE', label: 'Confirm curriculum, student strength, current tools and renewal date.' },
+  { id: 'DECISION_MAKERS', label: 'Identify the approver, daily user and implementation contact.' },
+  { id: 'PARENT_ACCESS', label: 'Ask about parent languages, device access and alternative channels.' },
+  { id: 'DEMO_TERMS', label: 'Verify demo records, language support and approved commercial terms.' },
+  { id: 'NEXT_STEP', label: 'Leave with one agreed action, an owner and a review date.' },
 ] as const;
+
+export const visitChecklist = visitTasks.map(task => task.label);
+
+export function hasCompleteChecklist(ids?: string[]) {
+  return Array.isArray(ids) && ids.length === visitTasks.length && visitTasks.every(task => ids.includes(task.id));
+}
+
+// Earlier local drafts used the display text as the key.
+export function restoreVisitChecks(saved?: string[]) {
+  if (!Array.isArray(saved)) return [];
+  return visitTasks.filter(task => saved.includes(task.id) || saved.includes(task.label)).map(task => task.id);
+}
 
 export const meetingPriorities = ['Fee follow-ups', 'Attendance', 'Parent communication', 'Management visibility'] as const;
 export const meetingStages = ['First conversation', 'Existing ERP review'] as const;

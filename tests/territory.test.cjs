@@ -42,7 +42,9 @@ test('offline drafts and retries keep the same visit key within the signed-in us
     sent.push([path,payload]);
     return {data:{id:'visit-1'}};
   });
+  const checks = ['SCHOOL_PROFILE', 'DECISION_MAKERS', 'PARENT_ACCESS', 'DEMO_TERMS', 'NEXT_STEP'];
   const draft={
+    visit_form: {outcome: 'NO_MEETING', reason: 'UNAVAILABLE', checklist: checks},
     outcome:'DM_UNAVAILABLE',contact_name:'Principal',notes:'Next week',next_action:'Call again',
     follow_at:'2026-12-08T10:00:00+05:30',qualification:{},location_note:'No fix',gps:null,
     client_key:'retry-visit',event_time:'2026-12-06T18:55:00+05:30',
@@ -50,8 +52,12 @@ test('offline drafts and retries keep the same visit key within the signed-in us
   assert.equal(await submitVisit('arun','office-a',draft),'queued');
   assert.equal(await restoreVisit('naveen','office-a'),null);
   const queued=await restoreVisit('arun','office-a');
+  assert.deepEqual(queued.payload.visit_form.checklist, checks);
+  assert.equal(queued.payload.checks, undefined);
   connected=true;
   assert.equal(await submitVisit('arun','office-a',queued.payload),'saved');
+  assert.deepEqual(sent[0][1].visit_form.checklist, checks);
+  assert.equal(sent[0][1].checks, undefined);
   assert.equal(sent[0][1].client_key,draft.client_key);
   assert.equal(sent[0][1].expected_actor_id,'arun');
   assert.equal(await restoreVisit('arun','office-a'),null);

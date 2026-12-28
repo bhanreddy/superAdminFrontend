@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Linking, ScrollView, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ArrowLeft, CalendarCheck, CalendarPlus, Phone, MapPin, MessageCircle, School as SchoolIcon } from 'lucide-react-native';
+import { RecordedChecklist } from '../visits/RecordedChecklist';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { MotionSection } from '../../components/ui/MotionSection';
@@ -11,6 +12,7 @@ import { School, TerritoryReport, errorText, newTerritoryKey, pinLabel, territor
 import { captureTerritoryLocation } from '../../services/territoryLocation';
 import { Busy, Choice, Copy, Page, Section, formatTime, indiaDate, indiaTime, territoryStyles, useTerritoryLayout } from './territoryUi';
 import { useRefreshOnReturn } from './SalesOverview';
+import { VisitPage } from '../visits/VisitPanel';
 import { TerritoryVisit } from './TerritoryVisit';
 import { SchoolVisitSummary, visitOutcomeLabel } from '../visits/SchoolVisitForm';
 import { TerritoryOutreach } from './TerritoryOutreach';
@@ -61,7 +63,7 @@ export default function TerritorySchool() {
   </Page>;
   const manager = today?.manager === true;
   const saved = async () => { await Promise.all([load(),refresh()]); };
-  return <Page scrollRef={scroll}>
+  return <VisitPage scrollRef={scroll}>
     <MotionSection style={{gap:12}}>
       <View style={territoryStyles.row}><Button title={fromDay ? "Back to route" : "Back to territory"} variant="ghost" size="sm"
         leftIcon={<ArrowLeft size={17} color={palette.action} />} onPress={()=>router.canGoBack() ? router.back() :
@@ -96,7 +98,7 @@ export default function TerritorySchool() {
       {panel==='outreach' && <TerritoryOutreach onOverview={()=>setPanel('overview')} school={school} sender={internalUser?.full_name || user?.user_metadata?.full_name || 'NexSyrus'} onSaved={saved} />}
       {panel==='map' && <SchoolLocation onVisit={()=>setPanel('visit')} school={school} manager={manager} onChange={saved} />}
     </MotionSection>
-  </Page>;
+  </VisitPage>;
 }
 
 function SchoolOverview({school,manager,onChange,wide}:{school:School;manager:boolean;onChange:()=>Promise<void>;wide:boolean}) {
@@ -170,6 +172,7 @@ function SchoolOverview({school,manager,onChange,wide}:{school:School;manager:bo
           {!visit.visit_form && visit.notes ? ` · ${visit.notes}` : ''}
         </Copy>
         {!!visit.visit_form && <SchoolVisitSummary form={visit.visit_form} contacts={school.contacts} contactName={visit.contact_name} />}
+        {visit.status === 'COMPLETED' && <RecordedChecklist record={visit.visit_form} />}
       </View>)}
       {school.events.filter((event)=>event.kind!=='VISIT_LOGGED').map((event)=><Copy key={event.id}>
         {formatTime(event.created_at)} · {event.kind.toLowerCase().replace(/_/g,' ')}

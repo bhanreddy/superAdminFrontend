@@ -54,9 +54,8 @@ type Summary = {
   totals: { distance_km: number; visited: number; qualified: number; demos: number; followups_breached: number };
 };
 const skipReasons = [
-  'Principal Unavailable',
-  'School Closed / Holiday',
-  'Rescheduled with Trustee',
+  'School cancelled before arrival',
+  'Rescheduled before arrival',
   'Traffic / Time Limit',
   'Other',
 ].map((reason) => [reason, reason] as const);
@@ -486,6 +485,7 @@ function VisitRow({
       {skipping ? (
         <>
           <Copy tone="strong">Why are you skipping this stop?</Copy>
+          <Copy>Skip only if you didn’t go to the school. If you went but couldn’t meet anyone, open the visit and choose No meeting.</Copy>
           <Choice items={skipReasons} value={reason} onChange={setReason} />
           <View style={territoryStyles.row}>
             <Button

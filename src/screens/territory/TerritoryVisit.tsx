@@ -1,5 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
+import { LocateFixed } from 'lucide-react-native';
+import { hasCompleteChecklist, restoreVisitChecks } from '../../content/salesFieldGuide';
+import { brandColors } from '../../constants/experienceColors';
 import { Button } from '../../components/ui/Button';
 import {
   type School,
@@ -12,7 +15,8 @@ import {
 } from '../../services/territoryService';
 import { captureTerritoryLocation } from '../../services/territoryLocation';
 import { locationReasons, SchoolVisitForm, type VisitContact } from '../visits/SchoolVisitForm';
-import { Choice, Copy, Section, formatTime, territoryStyles } from './territoryUi';
+import { LocationStatus } from '../visits/VisitPanel';
+import { Busy, Choice, Copy, Section, formatTime, territoryStyles } from './territoryUi';
 
 function blankVisit(): VisitPayload {
   return {
@@ -70,15 +74,19 @@ export function TerritoryVisit({
     restoreVisit(user, school)
       .then((saved) => {
         if (!active || !saved) return;
+        // Older offline submissions must be reviewed, never silently confirmed.
+        const queued = saved.queued && hasCompleteChecklist(saved.payload.visit_form?.checklist);
+        let checklist = restoreVisitChecks(saved.payload.visit_form?.checklist ?? saved.checks);
         if (
-          !saved.queued &&
+          !queued &&
           saved.payload.event_time &&
           Date.now() - Date.parse(saved.payload.event_time) > 7 * 86400000
         ) {
           saved.payload = { ...saved.payload, gps: null, location_note: '', event_time: '' };
+          checklist = [];
         }
-        if (saved.queued || saved.payload.visit_form) {
-          setDraft(saved.payload);
+        if (saved.payload.visit_form) {
+          setDraft({ ...saved.payload, visit_form: { ...saved.payload.visit_form, checklist } });
         } else {
           const legacy = saved.payload;
           const met = legacy.contact_name && contacts.find((person) => person.full_name === legacy.contact_name);
@@ -93,13 +101,15 @@ export function TerritoryVisit({
           setDraft({
             ...legacy,
             visit_form: {
+              checklist,
               outcome,
               met_contact_id: met ? met.id : undefined,
               reason: outcome === 'NO_MEETING' ? 'UNAVAILABLE' : undefined,
             },
           });
         }
-        setQueued(saved.queued);
+        if (saved.queued && !queued) setError('Review this offline visit and complete its checklist before saving.');
+        setQueued(queued);
       })
       .catch((cause) => {
         if (active) setError(errorText(cause));
@@ -114,7 +124,7 @@ export function TerritoryVisit({
   }, [user, school]);
 
   useEffect(() => {
-    if (!ready || queued || busy || (!draft.visit_form?.outcome && !draft.gps && !draft.location_note)) return;
+    if (!ready || queued || busy || (!draft.visit_form?.checklist && !draft.visit_form?.outcome && !draft.gps && !draft.location_note)) return;
     storageWrite.current = storageWrite.current.catch(() => {}).then(() => storeVisit(user, school, draft));
     storageWrite.current.catch(() => {});
   }, [draft, user, school, ready, queued, busy]);
@@ -133,6 +143,7 @@ export function TerritoryVisit({
     } catch (cause) {
       setGpsError(errorText(cause));
       setExceptions(true);
+      onStepChange();
     } finally {
       setLocating(false);
     }
@@ -170,7 +181,7 @@ export function TerritoryVisit({
     }
   };
 
-  if (!ready) return <Copy>Loading visit…</Copy>;
+  if (!ready) return <Busy />;
   if (queued)
     return (
       <Section title="Visit pending sync">
@@ -203,28 +214,30 @@ export function TerritoryVisit({
       </Section>
     );
   const accurate = draft.gps?.accuracy != null && draft.gps.accuracy <= 50;
+  const readyToContinue = accurate || !!draft.location_note;
   const location = {
-    ready: accurate || !!draft.location_note,
+    ready: readyToContinue,
+    capture: (
+      <Button title={gpsError || draft.gps ? 'Retry GPS' : 'Capture visit GPS'}
+        leftIcon={<LocateFixed size={18} color={brandColors.white} />} loading={locating} onPress={locate} />
+    ),
     summary: draft.location_note || `Visit GPS · ±${Math.round(draft.gps?.accuracy || 0)} m`,
     content: (
       <>
-        <Copy>Capture your location at the school. Aim for accuracy within 50 metres.</Copy>
-        <View style={territoryStyles.row}>
-          <Button
-            title={draft.gps ? 'Recapture GPS' : 'Capture visit GPS'}
-            variant="outline"
-            loading={locating}
-            onPress={locate}
-          />
-          {!!draft.gps && (
-            <Copy tone={draft.gps.accuracy != null && draft.gps.accuracy <= 50 ? 'success' : 'warning'}>
-              {draft.gps.accuracy == null
-                ? 'GPS accuracy unavailable'
-                : `GPS accuracy ±${Math.round(draft.gps.accuracy)} m`}
-            </Copy>
-          )}
-        </View>
-        {draft.gps && <Copy>Captured {formatTime(draft.gps.captured_at)}</Copy>}
+        <LocationStatus
+          ready={readyToContinue}
+          title={draft.location_note || (draft.gps ? draft.gps.accuracy == null ? 'GPS accuracy unavailable'
+            : `GPS accuracy ±${Math.round(draft.gps.accuracy)} m` : 'Confirm your location')}
+          detail={draft.location_note ? 'This reason will appear on your visit record.'
+            : accurate && draft.gps ? `Captured ${formatTime(draft.gps.captured_at)}`
+              : 'Use GPS at the school. Aim for accuracy within 50 metres.'}
+        />
+        {readyToContinue && <Button
+          title={draft.gps ? 'Recapture GPS' : 'Capture visit GPS'}
+          variant="outline"
+          loading={locating}
+          onPress={locate}
+        />}
         {!!gpsError && <Copy tone="warning">{gpsError}</Copy>}
         {!exceptions && !draft.location_note ? (
           <Button
@@ -240,8 +253,9 @@ export function TerritoryVisit({
               items={locationReasons}
               value={draft.location_note}
               onChange={(location_note) => {
-                if (!locating)
-                  patch({ location_note: location_note === draft.location_note ? '' : location_note });
+                if (locating) return;
+                setGpsError('');
+                patch({ location_note: location_note === draft.location_note ? '' : location_note });
               }}
             />
           </>

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Platform, View } from 'react-native';
 import { BarChart3, BookOpen, MapPinned, Route, Upload } from 'lucide-react-native';
+import { VisitChecklistHistory } from '../visits/VisitChecklistHistory';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { useRouter } from 'expo-router';
@@ -79,9 +80,12 @@ function TeamReport() {
         <Button title="Refresh report" variant="outline" loading={busy} onPress={load}/>
         <Button title="Export territories CSV" variant="outline" disabled={busy} onPress={()=>run(exportData)}/>
       </View>
-      {report?.reps.map((rep)=><View key={rep.user_id} style={territoryStyles.row}>
-        <View style={territoryStyles.field}><Copy tone="strong">{rep.source_label} · {rep.schools} assigned schools</Copy></View>
-        <Copy>{rep.visits} visits · {rep.demos_booked} booked demos · {rep.overdue} overdue · {rep.unresolved_pins} pins to verify</Copy>
+      {report?.reps.map((rep)=><View key={rep.user_id} style={{gap: 8}}>
+        <View style={territoryStyles.row}>
+          <View style={territoryStyles.field}><Copy tone="strong">{rep.source_label} · {rep.schools} assigned schools</Copy></View>
+          <Copy>{rep.visits} visits · {rep.demos_booked} booked demos · {rep.overdue} overdue · {rep.unresolved_pins} pins to verify</Copy>
+        </View>
+        <VisitChecklistHistory rep={rep.user_id} name={rep.source_label} load={territoryApi.visitChecklists} total={rep.visits} />
       </View>)}
       {report&&<Copy>{report.market.reference_schools} government and aided records · {report.market.coverage_rows} geographic coverage rows</Copy>}
       {feedback}
